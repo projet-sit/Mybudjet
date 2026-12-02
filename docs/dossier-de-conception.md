@@ -167,7 +167,7 @@ Règle clé : `Wallet.available() = max(0, balance − savingsAmount)`. Les six 
 - **API** : Node 20+, Express 5, PostgreSQL (`pg`), JWT maison (access 1 h / refresh 30 j hashé SHA-256, rotation), bcryptjs, zod + validation manuelle, express-rate-limit, helmet, morgan + logger JSON.
 - **Hébergement** : Docker sur Render (free), Neon PostgreSQL (`sslmode=require`), migrations au démarrage.
 - **CI** : GitHub Actions — build de l'APK arm64 release + publication sur release `latest`.
-- **Hors périmètre** : Firebase/FCM (abandonné), détection de notifications (non implémentée, voir `docs/detection-notifications.md`).
+- **Hors périmètre** : Firebase/FCM (abandonné). La détection locale Android est livrée pour le flavor `direct` (voir `docs/detection-notifications.md`).
 
 ## Sécurité
 
@@ -201,8 +201,8 @@ Règle clé : `Wallet.available() = max(0, balance − savingsAmount)`. Les six 
 
 1. ACL Play Store : remplir le formulaire de sécurité des données + publier l'AAB signé.
 2. Restauration de session PN automatique + réveil silencieux déjà en place (à capitaliser).
-3. Détection de transactions sur le terminal (étude de faisabilité) — voir `docs/detection-notifications.md`.
-4. Alertes push via un canal standard Android (capacités `POST_NOTIFICATIONS`), sans lecture des notifications.
+3. Faire valider juridiquement la politique de confidentialité, y compris la détection locale facultative des paiements.
+4. La détection locale des notifications est implémentée dans le flavor Android `direct`, avec activation explicite et confirmation des propositions ; les alertes de budget restent séparées.
 5. Plan payant Render ou migration Neon→instance dédiée en cas de montée en charge.
 6. Externalisation des crash reports vers Sentry/Logtail (le hook `ErrorReporter` est prêt).
 

@@ -54,6 +54,8 @@ flowchart LR
 | Transverse | `lib/core/**` | Thème, `date_format.dart` (JJ/MM/AAAA local), `money.dart` (`formatMoney`, neuf devises), `search/` (recherche insensible accents), widgets partagés (dont `app_feedback.dart` : feedback) |
 | Navigation | `lib/routing/**` | `app_router.dart` (GoRouter + `refreshListenable`), `app_redirect.dart` (fonction pure de redirection) |
 
+La détection des paiements par notifications utilise un `NotificationListenerService` Android seulement dans `direct`, piloté par l'écran Profil → Détection des paiements ; la lecture et l'extraction sont locales, l'ajout demande une confirmation dans le formulaire ordinaire.
+
 L'architecture n'applique **pas** à la lettre le trio data/domain/presentation : les modèles vivent dans `models/` et la logique de données dans `services/` ; c'est volontaire et cohérent pour la taille du projet.
 
 ## State management : Riverpod
@@ -122,7 +124,6 @@ Dépendances de production : `flutter_riverpod`, `go_router`, `dio`, `intl`, `fl
 ## Ce qui n'existe PAS
 
 - Firebase (Auth, Firestore, FCM, Crashlytics) — abandonné en novembre 2026. Voir `docs/PHASE1_ARCHITECTURE.md`.
-- Détection automatique des transactions par notifications Android (lecture des notifs Mobile Money) — non implémentée (voir `docs/detection-notifications.md`).
 - Les alertes de budget sont des **notifications locales** (jamais d'envoi serveur), une seule fois par seuil (80 % / 100 %) et par période ; l'interrupteur « Alertes de budget » du profil les coupe ou les demande (permission Android 13 `POST_NOTIFICATIONS`).
 - Routes Ciel (`/stats/monthly`, `/export/*`, `/alerts/check`) : héritage d'un client « ciel.app ». Les requêtes SQL internes référencent des colonnes inexistantes et renvoient silencieusement des résultats vides ; `firebase-admin` n'étant pas installé, `verifyIdToken` retombe sur un fallback JWT/test. **À considérer comme obsolètes.**
 - `web/` et `ios/` existent (scaffolds) mais ne sont pas maintenus ni testés.

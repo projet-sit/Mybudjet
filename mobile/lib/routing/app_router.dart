@@ -12,6 +12,8 @@ import '../features/onboarding/onboarding_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/help/help_screen.dart';
 import '../features/profile/privacy_policy_screen.dart';
+import '../features/profile/notification_detection_screen.dart';
+import '../features/enterprise/enterprise_documents_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
@@ -48,17 +50,46 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/', redirect: (_, _) => '/home'),
-      GoRoute(path: '/onboarding', builder: (context, state) => const OnboardingScreen()),
-      GoRoute(path: '/splash', builder: (context, state) => const SplashScreen()),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
-      GoRoute(path: '/forgot-password', builder: (context, state) => const ForgotPasswordScreen()),
-      GoRoute(path: '/wallet-setup', builder: (context, state) => const WalletSetupScreen()),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/wallet-setup',
+        builder: (context, state) => const WalletSetupScreen(),
+      ),
       GoRoute(path: '/home', builder: (context, state) => const MainShell()),
-      GoRoute(path: '/savings', builder: (context, state) => const SavingsScreen()),
+      GoRoute(
+        path: '/savings',
+        builder: (context, state) => const SavingsScreen(),
+      ),
       GoRoute(path: '/stats', builder: (context, state) => const StatsScreen()),
       GoRoute(path: '/help', builder: (context, state) => const HelpScreen()),
-      GoRoute(path: '/privacy-policy', builder: (context, state) => const PrivacyPolicyScreen()),
+      GoRoute(
+        path: '/privacy-policy',
+        builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: '/notification-detection',
+        builder: (context, state) => const NotificationDetectionScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise',
+        builder: (context, state) => const EnterpriseDocumentsScreen(),
+      ),
     ],
     errorBuilder: (context, state) => Scaffold(
       appBar: AppBar(title: const Text('Page introuvable')),

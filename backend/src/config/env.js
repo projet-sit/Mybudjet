@@ -31,6 +31,20 @@ const env = {
   // partagé. Cette option existe uniquement pour faciliter les essais locaux.
   exposeDevResetToken:
     process.env.NODE_ENV === 'development' && process.env.EXPOSE_DEV_RESET_TOKEN === 'true',
+  exposeDevRegistrationOtp:
+    process.env.NODE_ENV === 'development' && process.env.EXPOSE_DEV_REGISTRATION_OTP === 'true',
+  smtp: {
+    host: process.env.SMTP_HOST || null,
+    port: parseInt(process.env.SMTP_PORT || '587', 10),
+    secure: process.env.SMTP_SECURE === 'true',
+    user: process.env.SMTP_USER || null,
+    password: process.env.SMTP_PASSWORD || null,
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || null,
+  },
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || null,
+    from: process.env.RESEND_FROM || null,
+  },
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10),
     max: parseInt(process.env.RATE_LIMIT_MAX || '120', 10),

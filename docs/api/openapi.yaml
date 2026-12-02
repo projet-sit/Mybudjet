@@ -101,8 +101,8 @@ paths:
   /auth/register:
     post:
       tags: [Auth]
-      summary: Créer un compte
-      description: Téléphone requis (`^\+[1-9]\d{7,14}$`) sauf rétrocompatibilité e-mail seul. E-mail optionnel, normalisé en minuscules. Mot de passe ≥ 6 caractères.
+      summary: Ancienne route d'inscription (désactivée)
+      description: Les nouvelles inscriptions doivent passer par les routes request-code puis verify-code.
       security: []
       operationId: register
       x-rate-limit: "30 requêtes / 15 min / IP"
@@ -118,12 +118,84 @@ paths:
               email: "awa@example.com"
               password: "exemple-factice"
       responses:
+        "400": { $ref: '#/components/responses/ValidationError' }
+
+  /auth/register/request-code:
+    post:
+      tags: [Auth]
+      summary: Demander un OTP d'inscription par e-mail
+      description: Nécessite un SMTP configuré. Le code expire après 10 minutes; 3 demandes par e-mail/téléphone et par heure.
+      security: []
+      operationId: requestRegistrationCode
+      x-rate-limit: "30 requêtes / 15 min / IP"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        "200":
+          description: Code demandé
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationChallengeResponse'
+        "400": { $ref: '#/components/responses/ValidationError' }
+        "409": { description: Adresse ou téléphone déjà utilisé }
+        "429": { $ref: '#/components/responses/RateLimited' }
+        "503": { description: SMTP non configuré ou envoi temporairement indisponible }
+
+  /auth/register/resend-code:
+    post:
+      tags: [Auth]
+      summary: Renvoyer le code OTP
+      security: []
+      operationId: resendRegistrationCode
+      x-rate-limit: "30 requêtes / 15 min / IP; délai serveur de 60 secondes"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId]
+              properties:
+                challengeId: { type: string, format: uuid }
+      responses:
+        "200": { description: Code renvoyé }
+        "400": { $ref: '#/components/responses/ValidationError' }
+        "409": { description: Challenge expiré ou code invalide }
+        "429": { $ref: '#/components/responses/RateLimited' }
+
+  /auth/register/verify-code:
+    post:
+      tags: [Auth]
+      summary: Vérifier le code et créer le compte
+      description: Code à 6 chiffres, usage unique, 5 essais maximum. La vérification et la création sont atomiques.
+      security: []
+      operationId: verifyRegistrationCode
+      x-rate-limit: "30 requêtes / 15 min / IP"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, code]
+              properties:
+                challengeId: { type: string, format: uuid }
+                code: { type: string, pattern: '^\d{6}$' }
+      responses:
         "201":
-          description: Compte créé
+          description: Compte créé et session ouverte
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
+        "400": { $ref: '#/components/responses/ValidationError' }
+        "409": { description: Challenge expiré ou limite de renvoi atteinte }
+        "429": { $ref: '#/components/responses/RateLimited' }
         "400": { $ref: '#/components/responses/ValidationError' }
         "409":
           description: Identifiant déjà pris
@@ -1550,15 +1622,26 @@ components:
     # ---------- Auth ----------
     RegisterRequest:
       type: object
-      required: [displayName, password]
+      required: [displayName, email, phone, password]
       properties:
         displayName: { type: string, minLength: 2, maxLength: 100 }
-        email: { type: [string, "null"], format: email, description: "Optionnel (rétrocompatibilité)" }
-        phone: { type: [string, "null"], pattern: '^\+[1-9]\d{7,14}$', description: "Requis sauf compte historique e-mail" }
+        email: { type: string, format: email, description: "Adresse requise pour le code OTP" }
+        phone: { type: string, pattern: '^\+[1-9]\d{7,14}$' }
         password: { type: string, minLength: 6 }
-      anyOf:
-        - required: [phone]
-        - required: [email]
+    RegistrationChallengeResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          type: object
+          required: [challengeId, channel, destination, expiresAt, expiresInSeconds]
+          properties:
+            challengeId: { type: string, format: uuid }
+            channel: { type: string, enum: [email] }
+            destination: { type: string, example: a***@example.com }
+            expiresAt: { type: string, format: date-time }
+            expiresInSeconds: { type: integer, example: 600 }
     LoginRequest:
       type: object
       required: [password]

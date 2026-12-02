@@ -5,11 +5,16 @@ const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 const userRepository = require('../repositories/userRepository');
 const tokenRepository = require('../repositories/tokenRepository');
+const { query, withTransaction } = require('../config/db');
+const emailDeliveryService = require('./emailDeliveryService');
 
 const BCRYPT_ROUNDS = 10;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Numéro international : + suivi du code pays puis 7 à 14 chiffres (ex. +22997000000)
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
+const REGISTRATION_OTP_TTL_MINUTES = 10;
+const REGISTRATION_OTP_MAX_ATTEMPTS = 5;
+const REGISTRATION_OTP_MAX_RESENDS = 2;
 
 function signAccessToken(payload) {
   return jwt.sign(payload, env.jwt.secret, { expiresIn: env.jwt.accessExpiresIn });
@@ -78,6 +83,182 @@ async function register({ displayName, email, phone, password }) {
   const user = await userRepository.create({ displayName: name, email: mail, phone: tel || null, passwordHash });
   const tokens = await issueTokens(user.id);
   return { user, tokens };
+}
+
+function registrationValues({ displayName, email, phone, password }) {
+  const name = clean(displayName);
+  const mail = String(email || '').trim().toLowerCase();
+  const tel = String(phone || '').trim();
+  const pass = String(password || '');
+  if (name.length < 2 || name.length > 100) {
+    throw ApiError.validation('Le nom complet doit contenir entre 2 et 100 caractères', { field: 'displayName' });
+  }
+  if (!PHONE_RE.test(tel)) {
+    throw ApiError.validation('Numéro de téléphone invalide', { field: 'phone' });
+  }
+  if (!EMAIL_RE.test(mail)) {
+    throw ApiError.validation('Une adresse e-mail valide est requise pour vérifier le compte', { field: 'email' });
+  }
+  if (pass.length < 6) {
+    throw ApiError.validation('Le mot de passe doit contenir au moins 6 caractères', { field: 'password' });
+  }
+  return { name, mail, tel, pass };
+}
+
+function registrationCodeHash(challengeId, code) {
+  return crypto.createHmac('sha256', env.jwt.secret)
+    .update(`registration-otp:${challengeId}:${code}`)
+    .digest('hex');
+}
+
+function maskEmail(email) {
+  const [local, domain] = email.split('@');
+  return `${local.slice(0, 1)}${'*'.repeat(Math.max(2, Math.min(local.length - 1, 6)))}@${domain}`;
+}
+
+async function deliverRegistrationCode({ challengeId, email, code, expiresAt }) {
+  await emailDeliveryService.sendRegistrationCode({
+    email,
+    code,
+    expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
+  });
+  return {
+    challengeId,
+    channel: 'email',
+    destination: maskEmail(email),
+    expiresAt: expiresAt.toISOString(),
+    expiresInSeconds: REGISTRATION_OTP_TTL_MINUTES * 60,
+  };
+}
+
+async function requestRegistrationCode(input) {
+  const { name, mail, tel, pass } = registrationValues(input);
+  await query(
+    `DELETE FROM registration_otp_challenges
+     WHERE expires_at < now() - interval '24 hours'
+        OR consumed_at < now() - interval '24 hours'`,
+  );
+  if (await userRepository.findByPhone(tel)) {
+    throw ApiError.conflict('PHONE_ALREADY_IN_USE', 'Un compte existe déjà avec ce numéro', { field: 'phone' });
+  }
+  if (await userRepository.findByEmail(mail)) {
+    throw ApiError.conflict('EMAIL_ALREADY_IN_USE', 'Un compte existe déjà avec cet e-mail', { field: 'email' });
+  }
+
+  const rate = await query(
+    `SELECT COUNT(*)::int AS count FROM registration_otp_challenges
+     WHERE (email = $1 OR phone = $2) AND created_at > now() - interval '1 hour'`,
+    [mail, tel],
+  );
+  if (rate.rows[0].count >= 3) {
+    throw new ApiError(429, 'OTP_RATE_LIMITED', 'Trop de codes demandés. Réessaie dans une heure.');
+  }
+
+  const passwordHash = await bcrypt.hash(pass, BCRYPT_ROUNDS);
+  const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const challengeId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + REGISTRATION_OTP_TTL_MINUTES * 60_000);
+  const inserted = await query(
+    `INSERT INTO registration_otp_challenges
+      (id, display_name, email, phone, password_hash, code_hash, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [challengeId, name, mail, tel, passwordHash, registrationCodeHash(challengeId, code), expiresAt],
+  );
+  const createdChallengeId = inserted.rows[0].id;
+  try {
+    return await deliverRegistrationCode({ challengeId: createdChallengeId, email: mail, code, expiresAt });
+  } catch (error) {
+    await query('DELETE FROM registration_otp_challenges WHERE id = $1 AND consumed_at IS NULL', [createdChallengeId]);
+    throw error;
+  }
+}
+
+async function resendRegistrationCode({ challengeId }) {
+  if (!challengeId || !/^[0-9a-f-]{36}$/i.test(String(challengeId))) {
+    throw ApiError.validation('Demande de vérification invalide', { field: 'challengeId' });
+  }
+  const locked = await query(
+    `SELECT id, email, resend_count, consumed_at, expires_at, last_sent_at
+     FROM registration_otp_challenges WHERE id = $1 LIMIT 1`,
+    [challengeId],
+  );
+  const row = locked.rows[0];
+  if (!row || row.consumed_at || new Date(row.expires_at) <= new Date()) {
+    throw ApiError.conflict('OTP_CHALLENGE_EXPIRED', 'La demande a expiré. Recommence l’inscription.');
+  }
+  if (row.resend_count >= REGISTRATION_OTP_MAX_RESENDS) {
+    throw new ApiError(429, 'OTP_RESEND_LIMITED', 'Limite de renvoi atteinte. Recommence l’inscription.');
+  }
+  if (Date.now() - new Date(row.last_sent_at).getTime() < 60_000) {
+    throw new ApiError(429, 'OTP_RESEND_TOO_SOON', 'Attends une minute avant de demander un autre code.');
+  }
+  const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+  const expiresAt = new Date(Date.now() + REGISTRATION_OTP_TTL_MINUTES * 60_000);
+  await query(
+    `UPDATE registration_otp_challenges
+     SET code_hash = $1, expires_at = $2, resend_count = resend_count + 1, last_sent_at = now()
+     WHERE id = $3 AND consumed_at IS NULL`,
+    [registrationCodeHash(challengeId, code), expiresAt, challengeId],
+  );
+  try {
+    return await deliverRegistrationCode({ challengeId, email: row.email, code, expiresAt });
+  } catch (error) {
+    // Do not leave an undisclosed active secret after a delivery error.
+    await query('UPDATE registration_otp_challenges SET consumed_at = now() WHERE id = $1', [challengeId]);
+    throw error;
+  }
+}
+
+async function verifyRegistrationCode({ challengeId, code }) {
+  const id = String(challengeId || '');
+  const entered = String(code || '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^\d{6}$/.test(entered)) {
+    throw ApiError.validation('Code de vérification invalide', { field: 'code' });
+  }
+  const result = await withTransaction(async (client) => {
+    const selected = await client.query(
+      'SELECT * FROM registration_otp_challenges WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    const row = selected.rows[0];
+    if (!row || row.consumed_at || new Date(row.expires_at) <= new Date()) {
+      return { error: 'expired' };
+    }
+    if (row.attempts >= REGISTRATION_OTP_MAX_ATTEMPTS) {
+      return { error: 'attempts' };
+    }
+    const expected = Buffer.from(row.code_hash, 'hex');
+    const actual = Buffer.from(registrationCodeHash(id, entered), 'hex');
+    if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
+      const attempts = row.attempts + 1;
+      await client.query(
+        `UPDATE registration_otp_challenges
+         SET attempts = $1, consumed_at = CASE WHEN $1 >= $2 THEN now() ELSE consumed_at END
+         WHERE id = $3`,
+        [attempts, REGISTRATION_OTP_MAX_ATTEMPTS, id],
+      );
+      return { error: attempts >= REGISTRATION_OTP_MAX_ATTEMPTS ? 'attempts' : 'invalid' };
+    }
+    const created = await client.query(
+      `INSERT INTO users (display_name, email, phone, password_hash)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [row.display_name, row.email, row.phone, row.password_hash],
+    );
+    // Successful challenges no longer need to retain the submitted PII or hashes.
+    await client.query('DELETE FROM registration_otp_challenges WHERE id = $1', [id]);
+    return { user: userRepository.toPublicUser(created.rows[0]) };
+  });
+  if (result.error === 'expired') {
+    throw ApiError.conflict('OTP_CHALLENGE_EXPIRED', 'Le code a expiré. Recommence l’inscription.');
+  }
+  if (result.error === 'attempts') {
+    throw ApiError.conflict('OTP_ATTEMPTS_EXCEEDED', 'Trop de codes incorrects. Recommence l’inscription.');
+  }
+  if (result.error) {
+    throw ApiError.conflict('OTP_INVALID', 'Code incorrect. Vérifie le code reçu et réessaie.');
+  }
+  const tokens = await issueTokens(result.user.id);
+  return { user: result.user, tokens };
 }
 
 async function login({ email, phone, password }) {
@@ -219,8 +400,6 @@ async function updateProfile(uid, { displayName, photoUrl, currency }) {
   return userRepository.toPublicUser(updated);
 }
 
-const { withTransaction } = require('../config/db');
-
 async function deleteAccount(uid) {
   await userRepository.deleteById(uid);
   return true;
@@ -251,6 +430,9 @@ async function resetData(uid, { failBeforeCommit = false } = {}) {
     await client.query('DELETE FROM periods WHERE user_id = $1', [uid]);
     // Catégories personnalisées de l'utilisateur uniquement (les défauts système sont conservées).
     await client.query('DELETE FROM categories WHERE user_id = $1', [uid]);
+    // L'espace Entreprise est aussi supprimé par le flux « Supprimer tout ».
+    // Les devis, factures et séquences sont liés au profil avec ON DELETE CASCADE.
+    await client.query('DELETE FROM enterprise_profiles WHERE user_id = $1', [uid]);
     await client.query('UPDATE users SET data_epoch = data_epoch + 1, updated_at = now() WHERE id = $1', [uid]);
     if (failBeforeCommit) {
       // Test e2e : provoque un rollback complet pour prouver qu'aucun paquetage n'est écrit.
@@ -263,6 +445,9 @@ async function resetData(uid, { failBeforeCommit = false } = {}) {
 
 module.exports = {
   register,
+  requestRegistrationCode,
+  resendRegistrationCode,
+  verifyRegistrationCode,
   login,
   refresh,
   logout,

@@ -24,9 +24,18 @@ import '../../services/category_repository.dart';
 /// Saisie rapide (maquette) : Dépense/Revenu, montant, catégories, pavé numérique.
 /// Sert aussi à modifier une opération existante.
 class QuickAddSheet extends ConsumerStatefulWidget {
-  const QuickAddSheet({super.key, this.editing});
+  const QuickAddSheet({
+    super.key,
+    this.editing,
+    this.initialAmountXof,
+    this.initialType,
+    this.onSaved,
+  });
 
   final Transaction? editing;
+  final int? initialAmountXof;
+  final String? initialType;
+  final Future<void> Function()? onSaved;
 
   @override
   ConsumerState<QuickAddSheet> createState() => _QuickAddSheetState();
@@ -52,6 +61,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       _amount = _editableAmount(tx.amount);
       _category = tx.category;
       _categoryId = tx.categoryId;
+    } else if (widget.initialAmountXof != null) {
+      _mode = widget.initialType == 'income' ? 'income' : 'expense';
+      _amount = _editableAmount(widget.initialAmountXof!);
     }
     // Aperçu en direct des champs (aperçu « Essence · 2 000 FCFA », bouton, etc.).
     _customNameController.addListener(_customNameRebuildListener);
@@ -333,6 +345,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       txN: txN,
       messenger: messenger,
       successMessage: successMessage,
+      onSaved: widget.onSaved,
     );
   }
 
@@ -347,11 +360,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     required TransactionsController txN,
     required ScaffoldMessengerState messenger,
     required String successMessage,
+    required Future<void> Function()? onSaved,
   }) async {
     try {
       final confirmed = isEdit
           ? await txN.updateTransaction(walletId, tx)
           : await txN.createTransaction(tx);
+      await onSaved?.call();
       if (confirmed) {
         HapticFeedback.mediumImpact();
         messenger.showSnackBar(

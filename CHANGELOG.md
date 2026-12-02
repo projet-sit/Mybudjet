@@ -5,12 +5,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 
 ## Sommaire
 
+- [Non publié](#non-publié)
 - [1.2.0 (2026-11-18)](#120-2026-11-18)
 - [1.3.5 (2026-12-02)](#135-2026-12-02)
 - [1.3.4 (2026-11-18)](#134-2026-11-18)
 - [1.1.0 (2026-11-15)](#110-2026-11-15) - lecture : APK arm64 signé release
 - [1.0.1 (2026-11-14)](#101-2026-11-14)
 - [1.0.0 (2026-11-14)](#100-2026-11-14)
+
+## Non publié
+
+### Ajouté
+
+- Détection locale facultative des paiements depuis des applications choisies (APK directe Android uniquement), avec examen obligatoire avant création d'une opération.
+- Espace Entreprise : profil, devis et factures PDF multipages, calculs XOF côté serveur, séquences annuelles, aperçu/partage et verrouillage des documents émis.
+- Compteur animé du « Reste » après confirmation serveur, désactivé lorsque le téléphone réduit les animations.
+- Vérification d'inscription par code à usage unique envoyé par e-mail et mémorisation locale du numéro de connexion (sans mot de passe).
+- Brouillon de politique de confidentialité mis à jour ; la validation juridique reste à faire avant toute publication publique.
 
 ## 1.3.5 (2026-12-02)
 

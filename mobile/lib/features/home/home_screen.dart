@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../core/widgets/animated_number_counter.dart';
 import '../../models/dashboard.dart';
 import '../../models/transaction.dart';
 import '../../models/wallet.dart';
@@ -81,6 +82,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       _lastWallet = walletState.value;
     }
     final wallet = walletState.value ?? _lastWallet;
+    final mutationEvent = ref.watch(transactionMutationProvider);
     final dashboardState = ref.watch(dashboardControllerProvider);
     final sync = ref.watch(syncInfoProvider);
     final notice = ref.watch(syncNoticeProvider);
@@ -216,6 +218,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _HeroCard(
               wallet: wallet,
               dashboard: dashboardState.value,
+              animationTrigger:
+                  mutationEvent?.walletId == wallet.id &&
+                      mutationEvent?.newAvailable == wallet.available
+                  ? mutationEvent?.sequence
+                  : null,
               greeting: _greeting(),
               onAvatarTap: () {
                 HapticFeedback.selectionClick();
@@ -342,80 +349,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 }
 
 class _ResteCounter extends StatefulWidget {
-  const _ResteCounter({required this.value});
+  const _ResteCounter({
+    super.key,
+    required this.value,
+    required this.animationTrigger,
+  });
 
   final int value;
+  final Object? animationTrigger;
 
   @override
   State<_ResteCounter> createState() => _ResteCounterState();
 }
 
-class _ResteCounterState extends State<_ResteCounter>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Tween<int> _tween;
-  int _from = 0;
-
+class _ResteCounterState extends State<_ResteCounter> {
   @override
-  void initState() {
-    super.initState();
-    _from = widget.value;
-    _tween = Tween<int>(begin: _from, end: widget.value);
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 650),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _ResteCounter oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) {
-      _tween = Tween<int>(begin: oldWidget.value, end: widget.value);
-      _controller
-        ..reset()
-        ..forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        final value = _tween
-            .transform(_controller.value.clamp(0.0, 1.0))
-            .round();
-        return Text(
-          formatMoneyCurrent(value),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 30,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.5,
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => AnimatedNumberCounter(
+    value: widget.value,
+    animationTrigger: widget.animationTrigger,
+    holdUntriggeredChanges: true,
+    formatValue: formatMoneyCurrent,
+    style: const TextStyle(
+      color: Colors.white,
+      fontSize: 30,
+      fontWeight: FontWeight.w900,
+      letterSpacing: -0.5,
+    ),
+  );
 }
 
 class _HeroCard extends StatelessWidget {
   const _HeroCard({
     required this.wallet,
     required this.dashboard,
+    required this.animationTrigger,
     required this.greeting,
     required this.onAvatarTap,
   });
 
   final Wallet wallet;
   final DashboardData? dashboard;
+  final Object? animationTrigger;
   final String greeting;
   final VoidCallback onAvatarTap;
 
@@ -518,7 +492,11 @@ class _HeroCard extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: _ResteCounter(value: available),
+              child: _ResteCounter(
+                key: ValueKey(wallet.id),
+                value: available,
+                animationTrigger: animationTrigger,
+              ),
             ),
           ),
           const SizedBox(height: 12),

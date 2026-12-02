@@ -51,10 +51,11 @@ Mots de passe hashés bcrypt, JWT access 1 h + refresh 30 j hashé SHA-256 et ro
 | Nom d'affichage | Oui | Personnalisation |
 | Devise, langue et thème (préférences locales) | Non | Mise en forme de l'appareil ; conversion à l'affichage, stockage toujours en XOF |
 | Portefeuilles, transactions, budgets, périodes, objectifs, épargne | Oui | Fonctionnement de l'app |
+| Coordonnées entreprise, logos, clients et documents commerciaux (devis/factures, paiements, mentions) | Facultatif | Gestion de l'espace Entreprise |
 | Catégories personnalisées (nom de catégorie choisi par l'utilisateur) | Oui (si créées) | Opérations, budgets, recherche, statistiques |
 | Rapports de plantage (message, stack tronquée, écran, version) | Optionnel | Stabilité |
 
-**Non collectés** : localisation, contacts, photos, micro, contenu des SMS/notifications, identifiants publicitaires.
+**Non collectés côté serveur** : localisation, contacts, photos, micro, contenu des SMS/notifications et identifiants publicitaires. Dans le flavor direct Android, si l'utilisateur active la détection et sélectionne des applications, le texte de notification est traité temporairement sur l'appareil ; seules les propositions extraites restent localement jusqu'à confirmation ou suppression.
 
 ## Traitement local sur l'appareil
 
@@ -69,9 +70,10 @@ Mots de passe hashés bcrypt, JWT access 1 h + refresh 30 j hashé SHA-256 et ro
 - Profil → « Supprimer mes données » : irréversible, confirmation forte ; supprime en cascade le compte et toutes les données métier.
 - Recommandation : exporter le PDF avant l'un ou l'autre.
 
-## Notifications locales
+## Alertes et détection des paiements
 
-- Seules les alertes de budget sont notifiées, via le système de notification Android — **jamais** via le contenu d'autres applications (MyBudget ne lit aucune notification/SMS de tiers).
+- Les alertes de budget sont des notifications locales, indépendantes du contenu d'autres applications.
+- Dans le flavor Android `direct`, la détection facultative lit temporairement les notifications des applications explicitement choisies par l'utilisateur. Leur texte brut est traité localement puis ignoré ; aucune notification ou SMS tiers n'est transmis au serveur. Une proposition doit être confirmée dans le formulaire de transaction habituel.
 - Une seule alerte par seuil (80 % / 100 %) et par période, désactivable d'un interrupteur.
 - À la désinstallation, les notifications disparaissent avec l'app.
 

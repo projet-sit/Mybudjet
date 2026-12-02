@@ -21,9 +21,9 @@ Toute la documentation du projet vit ici. Les fichiers `.md` sont la source ; le
 | [`modele-de-donnees.md`](modele-de-donnees.md) | Schéma PostgreSQL réel (tables, index, triggers, snapshots) |
 | [`regles-metier.md`](regles-metier.md) | Solde, Reste, épargne, budgets 50/80/100 %, périodes, dates, devises (XOF, XAF, EUR, USD, GBP, NGN, GHS, MAD, CAD) |
 | [`hors-ligne-et-synchronisation.md`](hors-ligne-et-synchronisation.md) | Persistance locale, outbox, indicateur de synchro, règles anti-erreur |
-| [`detection-notifications.md`](detection-notifications.md) | Détection par notifications : **non implémentée** (état réel) |
+| [`detection-notifications.md`](detection-notifications.md) | Détection locale des paiements par notifications (Android, flavor direct) |
 | [`securite-et-confidentialite.md`](securite-et-confidentialite.md) | Auth, isolation, données collectées, suppression de compte |
-| [`politique-confidentialite.md`](politique-confidentialite.md) | Texte public (brouillon à faire valider) |
+| [`politique-confidentialite.md`](politique-confidentialite.md) | Texte public à faire valider juridiquement avant publication |
 | [`DEPLOIEMENT.md`](DEPLOIEMENT.md) | Déploiement Render + Neon (Procédure complète, health check, veille, migration, rollback) |
 | [`tests.md`](tests.md) | Tests mobile/backend, e2e pg-mem, recette manuelle |
 | [`depannage.md`](depannage.md) | Erreurs fréquentes et correctifs |

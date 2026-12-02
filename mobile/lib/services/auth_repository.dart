@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user.dart';
 import 'api_client.dart';
@@ -72,7 +73,54 @@ class AuthRepository {
     }
   }
 
-  Future<AuthSession> login({required String phone, required String password}) async {
+  Future<RegistrationChallenge> requestRegistrationCode({
+    required String displayName,
+    required String phone,
+    required String password,
+    required String email,
+  }) async {
+    final response = await _postWithWakeRetry('/auth/register/request-code', {
+      'displayName': displayName,
+      'phone': phone,
+      'email': email.trim(),
+      'password': password,
+    });
+    return RegistrationChallenge.fromJson(
+      response.data['data'] as Map<String, dynamic>,
+    );
+  }
+
+  Future<RegistrationChallenge> resendRegistrationCode(
+    String challengeId,
+  ) async {
+    final response = await _postWithWakeRetry('/auth/register/resend-code', {
+      'challengeId': challengeId,
+    });
+    return RegistrationChallenge.fromJson(
+      response.data['data'] as Map<String, dynamic>,
+    );
+  }
+
+  Future<AuthSession> verifyRegistrationCode({
+    required String challengeId,
+    required String code,
+  }) async {
+    final response = await _postWithWakeRetry('/auth/register/verify-code', {
+      'challengeId': challengeId,
+      'code': code,
+    });
+    return _saveSession(response.data['data'] as Map<String, dynamic>);
+  }
+
+  Future<String?> rememberedIdentifier() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('mybudget.remembered_identifier');
+  }
+
+  Future<AuthSession> login({
+    required String phone,
+    required String password,
+  }) async {
     final response = await _postWithWakeRetry('/auth/login', {
       'phone': phone,
       'password': password,
@@ -85,9 +133,13 @@ class AuthRepository {
     return User.fromJson(response.data['data']['user'] as Map<String, dynamic>);
   }
 
-  Future<void> logout() async {    final session = await _storage.loadSession();
+  Future<void> logout() async {
+    final session = await _storage.loadSession();
     try {
-      await _dio.post('/auth/logout', data: {'refreshToken': session?.refreshToken});
+      await _dio.post(
+        '/auth/logout',
+        data: {'refreshToken': session?.refreshToken},
+      );
     } catch (_) {
       // La déconnexion locale prime sur les erreurs réseau.
     }
@@ -95,11 +147,16 @@ class AuthRepository {
   }
 
   Future<String> forgotPassword({required String email}) async {
-    final response = await _postWithWakeRetry('/auth/forgot-password', {'email': email});
+    final response = await _postWithWakeRetry('/auth/forgot-password', {
+      'email': email,
+    });
     return (response.data['data']['resetToken'] ?? '') as String;
   }
 
-  Future<void> resetPassword({required String token, required String newPassword}) async {
+  Future<void> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
     await _postWithWakeRetry('/auth/reset-password', {
       'token': token,
       'newPassword': newPassword,
@@ -120,9 +177,10 @@ class AuthRepository {
   /// Renouvelle la session via le refresh token (jeton d'accès expiré) :
   /// nouveaux jetons puis /auth/me pour recharger le profil.
   Future<AuthSession> refresh(String refreshToken) async {
-    final response = await _dio.post('/auth/refresh', data: {
-      'refreshToken': refreshToken,
-    });
+    final response = await _dio.post(
+      '/auth/refresh',
+      data: {'refreshToken': refreshToken},
+    );
     final tokens = response.data['data']['tokens'] as Map<String, dynamic>;
     final accessToken = tokens['accessToken'] as String;
     final newRefreshToken = (tokens['refreshToken'] ?? refreshToken) as String;
@@ -148,12 +206,21 @@ class AuthRepository {
     final session = AuthSession.fromJson(data);
     ApiClient.instance.setAccessToken(session.accessToken);
     await _storage.saveSession(session);
+    if (session.user.phone != null && session.user.phone!.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'mybudget.remembered_identifier',
+        session.user.phone!,
+      );
+    }
     return session;
   }
 
   Future<void> deleteAccount() async {
     await _dio.delete('/auth/me');
     await clearSession();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('mybudget.remembered_identifier');
   }
 
   /// Réinitialisation complète du compte : supprime TOUTES les données côté
@@ -179,4 +246,28 @@ class AuthRepository {
     await _storage.clearSession();
     await CacheService.instance.clearWallet();
   }
+}
+
+class RegistrationChallenge {
+  const RegistrationChallenge({
+    required this.id,
+    required this.channel,
+    required this.destination,
+    required this.expiresAt,
+  });
+
+  final String id;
+  final String channel;
+  final String destination;
+  final DateTime expiresAt;
+
+  factory RegistrationChallenge.fromJson(Map<String, dynamic> json) =>
+      RegistrationChallenge(
+        id: json['challengeId'] as String,
+        channel: json['channel'] as String? ?? 'email',
+        destination: json['destination'] as String? ?? '',
+        expiresAt:
+            DateTime.tryParse(json['expiresAt'] as String? ?? '') ??
+            DateTime.now().add(const Duration(minutes: 10)),
+      );
 }

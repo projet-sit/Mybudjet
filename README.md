@@ -22,7 +22,7 @@ Règle d'or : `solde = montant initial + Σ revenus − Σ dépenses`, recalcul�
 - [Sécurité](#sécurité)
 - [Contact](#contact)
 
-**Résumé en 3 lignes** : MyBudget aide à suivre dépenses et revenus en FCFA (ou en euros/dollars, convertis), à gérer son épargne et ses budgets par catégorie, avec un mode hors-ligne complet. Le backend est une API Express + PostgreSQL hébergée sur Render ; l'app mobile Flutter s'y connecte en HTTPS. Tout fonctionne sans Firebase ni aucun service externe payant.
+**Résumé en 3 lignes** : MyBudget aide à suivre dépenses et revenus, l'épargne et les budgets hors-ligne. L'app Flutter se connecte en HTTPS à une API Express + PostgreSQL hébergée sur Render. Pas de Firebase ; l'inscription vérifiée par e-mail utilise Resend côté serveur.
 
 ## Ce que fait l'app
 
@@ -37,6 +37,8 @@ Règle d'or : `solde = montant initial + Σ revenus − Σ dépenses`, recalcul�
 - Export PDF des transactions (nom `operations_AAAA-MM-JJ.pdf`, devise active ; l'export CSV est disponible côté API : `GET /api/v1/wallets/:id/export`)
 - Aide et FAQ intégrée (Profil → Aide et FAQ), fonctionne hors-ligne
 - Préférences persistantes : thèmes clair/sombre/système, français/anglais et 9 devises d'affichage (montants conservés en XOF)
+- Espace Entreprise : devis et factures PDF, avec montants calculés côté serveur et documents verrouillés après émission
+- Inscription : code OTP par e-mail via Resend ; le téléphone est mémorisé localement pour la prochaine connexion, jamais le mot de passe
 
 ## Prérequis
 
@@ -109,6 +111,9 @@ Copie `backend/.env.example` vers `backend/.env` et renseigne les **noms** suiva
 | `JWT_REFRESH_EXPIRES_IN` | Durée refresh token (défaut `30d`) |
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | Fenêtre et quota du rate limiting global (défaut 60000 ms / 120) |
 | `EXPOSE_DEV_RESET_TOKEN` | `true` uniquement en développement local pour tester le reset de mot de passe |
+| `RESEND_API_KEY` / `RESEND_FROM` | Envoi principal des OTP. Clé Resend limitée à l'envoi et adresse d'un domaine vérifié requis en production. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Repli SMTP temporaire si Resend n'est pas configuré. |
+| `EXPOSE_DEV_REGISTRATION_OTP` | `true` en développement local seulement : le code OTP est écrit dans le journal backend au lieu d'un envoi e-mail. |
 
 > Exemple factice (à remplacer) : `JWT_SECRET=exemple-factice-a-remplacer-000`, `DATABASE_URL=postgresql://exemple:exemple@localhost:5434/mybudget`.
 
@@ -152,7 +157,8 @@ Endpoints principaux (tous préfixés `/api/v1`, authentification `Authorization
 | Endpoint | Description |
 |---|---|
 | `GET /health` | Sonde publique (service, version, connexion DB) — utilisée par Render |
-| `POST /auth/register` `POST /auth/login` `POST /auth/refresh` `POST /auth/logout` | Authentification JWT |
+| `POST /auth/register/request-code` `POST /auth/register/verify-code` `POST /auth/register/resend-code` | Inscription vérifiée par OTP e-mail (Resend configuré) |
+| `POST /auth/login` `POST /auth/refresh` `POST /auth/logout` | Authentification JWT |
 | `POST /auth/forgot-password` `POST /auth/reset-password` | Réinitialisation de mot de passe |
 | `GET/PATCH/DELETE /auth/me` | Profil / mise à jour / suppression définitive du compte |
 | `GET/POST /wallets` `GET /wallets/:id` | Portefeuilles |
@@ -246,7 +252,7 @@ docs/          documentation (architecture, données, métier, API, guide, conce
 
 ## Déploiement du backend (Render)
 
-Le backend est hébergé sur **Render** (plan gratuit) via `render.yaml` à la racine : runtime Docker, `healthCheckPath: /api/v1/health`, région `frankfurt`. Chaque push sur `main` redéploie automatiquement. La base est migrée au démarrage du conteneur (`node src/database/migrate.js && node src/server.js`).
+Le backend est hébergé sur **Render** (plan gratuit) via `render.yaml` à la racine : runtime Docker, `healthCheckPath: /api/v1/health`, région `frankfurt`. Chaque push sur `main` redéploie automatiquement. La base est migrée au démarrage du conteneur (`node src/database/migrate.js && node src/server.js`). Configurer `RESEND_API_KEY` et `RESEND_FROM` dans l'environnement du service Render avant de compter sur l'inscription OTP en production.
 
 - **URL de prod** : `https://mybudjet-rslh.onrender.com/api/v1`
 - **Plan gratuit** : le service s'endort après ~15 min d'inactivité ; le premier appel le réveille (~30–60 s). Pour éviter tout sommeil (et tout risque de mise en veille du plan gratuit), passer au plan payant ou utiliser un cron externe.

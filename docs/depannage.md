@@ -58,7 +58,7 @@ Remove-Item -Recurse -Force .dart_tool ; flutter pub get
 | Écran « Hors ligne » permanent alors que le réseau marche | mauvaise URL API (ex. ancien LAN 192.168.100.26) ou serveur endormi | pointer `mobile/.env` vers l'URL Render, rebuild ; attendre le réveil (<60 s) |
 | App très lente au premier démarrage | cold start Render (plan gratuit) | normal ; l'app le réveille discrètement |
 | « Application non installée » | conflit de signature avec l'ancienne APK | désinstaller l'ancienne, puis installer |
-| Crash au lancement sur Android 13+ | permissions restreintes (rare) | MyBudget n'utilise **pas** de service d'écoute de notifications ; vérifier la version de l'APK et les logs via `POST /client-errors` |
+| Crash au lancement sur Android 13+ | permissions restreintes (rare) | La détection de paiements est facultative et limitée au flavor `direct` ; la désactiver dans Profil → Détection des paiements, puis vérifier les logs via `POST /client-errors` |
 | Catégorie personnalisée invisible après synchro | la fusion exige une récupération complète (déconnexion/reconnexion ou redémarrage) | rouvrir l'app ; la réconciliation se fait au prochain démarrage |
 | Notifications de budget absentes | interrupteur coupé ou permission Android refusée | Profil → Alertes de budget → activer et autoriser les notifications |
 | « Connexion requise pour réinitialiser » | hors-ligne au moment du reset | se connecter à Internet et réessayer |

@@ -26,21 +26,24 @@ class PrivacyPolicyCopy {
   static const french = _french;
   static const _french = PrivacyPolicyCopy(
     title: 'MYBUDGET — Politique de confidentialité',
-    updated: 'Dernière mise à jour : 18 novembre 2026',
+    updated: 'Dernière mise à jour : 2 décembre 2026',
     sections: [
       PrivacySectionCopy('Introduction', [
         'La présente politique décrit quelles données l’application MYBUDGET collecte, comment elles sont utilisées et quels sont vos droits. Elle s’applique à toutes les fonctionnalités de l’application.',
         'MYBUDGET est une application de suivi de revenus et de dépenses : elle ne vous demande aucune information sans rapport avec la gestion de votre budget, et n’affiche aucune publicité.',
       ]),
       PrivacySectionCopy('Données collectées', [
-        'Données de compte : le numéro de téléphone utilisé pour l’inscription et la connexion, le nom affiché que vous renseignez, et le mot de passe (stocké sous forme hachée, jamais en clair).',
+        'Données de compte : le numéro de téléphone utilisé pour la connexion, l’adresse e-mail vérifiée lors de l’inscription, le nom affiché et le mot de passe (stocké sous forme hachée, jamais en clair). Le code de vérification est stocké sous forme hachée et temporairement.',
         'Données de votre budget : vos opérations (type, montant, catégorie, description facultative, date et heure, mode de paiement), vos portefeuilles, catégories personnalisées, budgets par catégorie, épargne et objectifs éventuels.',
+        'Espace Entreprise (si utilisé) : coordonnées et logo de l’entreprise, coordonnées et IFU des clients, lignes de devis/factures, montants, paiements, conditions et mentions légales. Ces documents sont enregistrés sur le serveur pour permettre leur consultation et leur gestion.',
         'Données locales sur votre appareil : une copie de vos données récentes (cache pour un fonctionnement hors ligne), la photo de profil si vous en définissez une (stockée uniquement sur l’appareil), vos préférences (thème, langue, alertes de budget, devise) et un jeton de session permettant de rester connecté.',
+        'Détection facultative (version APK directe uniquement) : si vous l’activez, Android autorise MyBudget à recevoir les notifications de l’appareil. MyBudget ne traite que les applications que vous avez choisies. Le texte des notifications est analysé temporairement sur l’appareil et n’est ni conservé ni envoyé. Les détections en attente (montant, type, nom de l’application source) sont stockées localement jusqu’à votre confirmation ou suppression.',
         'Données techniques minimales : en cas de plantage, un rapport anonymisé (message d’erreur, écran concerné, version de l’application) est envoyé au serveur pour diagnostic. Aucun identifiant publicitaire, aucune géolocalisation et aucune liste de contacts ne sont collectés.',
       ]),
       PrivacySectionCopy('Utilisation des données', [
-        'Les données collectées sont utilisées exclusivement pour faire fonctionner l’application : authentification, affichage de votre portefeuille et de vos opérations, recherche, statistiques, alertes de budget (notifications locales) et export PDF de vos opérations.',
-        'Le jeton de session sert à sécuriser les échanges entre l’application et le serveur. Il est conservé sur l’appareil et renouvelé automatiquement.',
+        'Les données collectées sont utilisées exclusivement pour faire fonctionner l’application : authentification, affichage de votre portefeuille et de vos opérations, recherche, statistiques, alertes de budget (notifications locales), export PDF de vos opérations et gestion des devis/factures de l’espace Entreprise.',
+        'Le jeton de session sert à sécuriser les échanges entre l’application et le serveur. Il est conservé sur l’appareil et renouvelé automatiquement. L’adresse e-mail et le code à usage unique servent à vérifier l’inscription ; le code est envoyé par Resend et la demande temporaire est supprimée après validation ou nettoyage.',
+        'La détection de paiements reste facultative et désactivée tant que vous ne l’activez pas. Vous pouvez retirer l’accès dans les réglages Android ou désactiver la fonctionnalité dans le Profil.',
       ]),
       PrivacySectionCopy('Stockage et sécurité', [
         'Vos données sont hébergées sur un serveur sécurisé (base de données PostgreSQL) et échangées via des connexions chiffrées (HTTPS). Les mots de passe sont hachés et ne peuvent être ni lus ni récupérés.',
@@ -48,8 +51,8 @@ class PrivacyPolicyCopy {
         'La sécurité absolue n’existe pas : nous protégeons vos données avec des mesures raisonnables, mais aucun système n’est infaillible.',
       ]),
       PrivacySectionCopy('Partage des données', [
-        'Nous ne vendons pas vos données et ne les cédons à aucun tiers, à aucun prix, pour aucune finalité publicitaire.',
-        'Aucune donnée personnelle n’est transmise à des régies publicitaires, des courtiers en données ou des outils d’analyse tiers.',
+        'Nous ne vendons pas vos données et ne les partageons pas à des fins publicitaires. Le fournisseur d’e-mail configuré sur le serveur reçoit l’adresse e-mail et le code à usage unique pour livrer le message de vérification ; lorsque Resend est utilisé, ses conditions et sa politique de confidentialité s’appliquent à ce traitement.',
+        'Le contenu des notifications, les noms des applications sources et les détections en attente ne sont jamais transmis au serveur. Aucune donnée personnelle n’est transmise à des régies publicitaires, des courtiers en données ou des outils d’analyse tiers.',
         'Le seul partage possible est celui que vous déclenchez vous-même : l’export PDF de vos opérations, si vous choisissez de l’envoyer ou de le partager volontairement via une autre application.',
       ]),
       PrivacySectionCopy('Vos droits', [
@@ -75,21 +78,24 @@ class PrivacyPolicyCopy {
 
   static const _english = PrivacyPolicyCopy(
     title: 'MYBUDGET — Privacy policy',
-    updated: 'Last updated: November 18, 2026',
+    updated: 'Last updated: December 2, 2026',
     sections: [
       PrivacySectionCopy('Introduction', [
         'This policy explains what data the MYBUDGET app collects, how it is used, and what rights you have. It applies to every feature in the app.',
         'MYBUDGET helps you track income and expenses. It does not ask for information unrelated to managing your budget and displays no advertisements.',
       ]),
       PrivacySectionCopy('Data we collect', [
-        'Account data: the phone number used to register and sign in, the display name you provide, and your password (stored as a hash, never as plain text).',
+        'Account data: the phone number used to sign in, the email address verified during registration, your display name, and your password (stored as a hash, never as plain text). The verification code is hashed and kept temporarily.',
         'Budget data: your transactions (type, amount, category, optional description, date and time, payment method), wallets, custom categories, category budgets, savings, and any goals you create.',
+        'Business area (if used): your company details and logo, customer contact details and tax IDs, quote/invoice line items, amounts, payments, terms, and legal notices. These documents are stored on the server so you can view and manage them.',
         'Data stored on your device: a copy of recent data for offline use, your profile photo if you choose one (stored only on your device), your preferences (theme, language, budget alerts, and currency), and a session token that keeps you signed in.',
+        'Optional detection (direct APK only): if enabled, Android allows MyBudget to receive device notifications. MyBudget processes only apps you select. Notification text is analyzed temporarily on your device and is neither stored nor sent. Pending detections (amount, type, and source app name) are stored locally until you confirm or dismiss them.',
         'Minimal technical data: if the app crashes, an anonymized report (error message, affected screen, and app version) is sent to the server for diagnosis. We do not collect advertising identifiers, location data, or contact lists.',
       ]),
       PrivacySectionCopy('How we use data', [
-        'We use collected data only to operate the app: authentication, showing your wallet and transactions, search, statistics, budget alerts through local notifications, and PDF transaction exports.',
-        'Your session token secures communication between the app and the server. It is kept on your device and renewed automatically.',
+        'We use collected data only to operate the app: authentication, showing your wallet and transactions, search, statistics, budget alerts through local notifications, PDF transaction exports, and managing business quotes and invoices.',
+        'Your session token secures communication between the app and the server. It is kept on your device and renewed automatically. Your email address and one-time code are used to verify registration; Resend delivers the code and the temporary challenge is deleted after verification or cleanup.',
+        'Payment detection is optional and stays off until you enable it. You can revoke access in Android settings or turn the feature off in Profile.',
       ]),
       PrivacySectionCopy('Storage and security', [
         'Your data is hosted on a secured server using PostgreSQL and is exchanged over encrypted HTTPS connections. Passwords are hashed and cannot be read or recovered.',
@@ -97,8 +103,8 @@ class PrivacyPolicyCopy {
         'No system can guarantee absolute security. We use reasonable safeguards to protect your data, but no system is infallible.',
       ]),
       PrivacySectionCopy('Sharing data', [
-        'We do not sell your data or provide it to third parties for advertising, at any price or for any purpose.',
-        'We do not send personal data to advertising networks, data brokers, or third-party analytics tools.',
+        'We do not sell your data or share it for advertising. The email provider configured on the server receives your email address and one-time code to deliver the verification message; when Resend is used, its terms and privacy policy apply to that processing.',
+        'Notification content, source app names, and pending detections are never sent to our server. We do not send personal data to advertising networks, data brokers, or third-party analytics tools.',
         'The only sharing is initiated by you: for example, when you choose to send or share a PDF export of your transactions through another app.',
       ]),
       PrivacySectionCopy('Your rights', [

@@ -482,6 +482,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               Divider(height: 1, color: scheme.outline),
               ListTile(
+                leading: Icon(
+                  Icons.receipt_long_outlined,
+                  color: scheme.primary,
+                ),
+                title: const _TileTitle('Détection des paiements'),
+                subtitle: const _TileSubtitle(
+                  'Repérer les opérations depuis certaines notifications',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onTap: () => context.push('/notification-detection'),
+              ),
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
                 leading: Icon(Icons.payments_outlined, color: scheme.primary),
                 title: _TileTitle(l10n.currency),
                 subtitle: _TileSubtitle(_currencySubtitle(currency, l10n)),
@@ -552,6 +568,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: scheme.onSurfaceVariant,
                 ),
                 onTap: () => context.push('/help'),
+              ),
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
+                leading: Icon(
+                  Icons.business_center_outlined,
+                  color: scheme.primary,
+                ),
+                title: const _TileTitle('Espace Entreprise'),
+                subtitle: const _TileSubtitle(
+                  'Créer des devis et des factures PDF',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onTap: () => context.push('/enterprise'),
               ),
               Divider(height: 1, color: scheme.outline),
               ListTile(

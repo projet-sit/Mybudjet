@@ -84,11 +84,12 @@ Couvre : health, inscription 201/409/400, **concurrence de 2 dépenses parallèl
 10. **Déconnexion / reconnexion** : restauration de session ; suppression de compte (dernier recours).
 11. **Réveil serveur** : premier appel après 15 min d'inactivité (<60 s attendu).
 12. **FAQ** : Profil → Aide et FAQ, chaque accordéon s'ouvre sans overflow (360×640).
-13. **APK** : installer l'APK `direct` sur un Android 13+ d'entrée de gamme (Tecno/Infinix) + vérifier la permission notifications à la première activation des alertes.
+13. **APK** : installer l'APK `direct` sur un Android 13+ d'entrée de gamme (Tecno/Infinix) + vérifier la permission de notifications locales à la première activation des alertes.
+14. **Détection locale** : dans Profil → Détection des paiements, choisir une application source, activer l'écoute et autoriser l'accès Android ; vérifier qu'une notification sans devise/mot-clé est ignorée, qu'une proposition reconnue reste locale, puis tester Ajouter (formulaire prérempli) et Ignorer. Vérifier que `play` n'expose pas le service.
 
 ## Ce que les tests ne couvrent pas
 
 - Pas de test de l'écran Paiement Mobile Money (n'existe pas).
-- Pas de test de NotificationListenerService (n'existe pas).
+- Pas encore de test automatisé sur un appareil réel pour `NotificationListenerService` ; suivre le scénario manuel ci-dessus.
 - Pas d'e2e sur l'APK release obfusquée (couvert en CI uniquement au build).
 - pg-mem ne couvre pas les vrais verrous `FOR UPDATE` (voir test d'intégration ci-dessus).

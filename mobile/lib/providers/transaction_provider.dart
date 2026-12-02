@@ -14,6 +14,46 @@ import '../core/search/transaction_search.dart';
 import '../providers/sync_provider.dart';
 import 'wallet_provider.dart';
 
+class TransactionMutationEvent {
+  const TransactionMutationEvent({
+    required this.walletId,
+    required this.oldAvailable,
+    required this.newAvailable,
+    required this.sequence,
+  });
+
+  final String walletId;
+  final int oldAvailable;
+  final int newAvailable;
+  final int sequence;
+}
+
+class TransactionMutationController
+    extends Notifier<TransactionMutationEvent?> {
+  int _sequence = 0;
+
+  @override
+  TransactionMutationEvent? build() => null;
+
+  void emit({
+    required String walletId,
+    required int oldAvailable,
+    required int newAvailable,
+  }) {
+    state = TransactionMutationEvent(
+      walletId: walletId,
+      oldAvailable: oldAvailable,
+      newAvailable: newAvailable,
+      sequence: ++_sequence,
+    );
+  }
+}
+
+final transactionMutationProvider =
+    NotifierProvider<TransactionMutationController, TransactionMutationEvent?>(
+      TransactionMutationController.new,
+    );
+
 /// État de la liste paginée + filtres (Phase 7).
 class TransactionsState {
   const TransactionsState({
@@ -196,19 +236,64 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
   Future<bool> createTransaction(Transaction tx) async {
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return false;
+    final oldAvailable = wallet.available;
 
     final result = await Outbox.instance.createTransaction(wallet.id, tx);
 
     // Rafraîchit uniquement les valeurs concernées, sans repasser en chargement.
     await _refreshAfterWrite(queued: result.queued);
+    if (!result.queued) {
+      final refreshed = ref.read(walletControllerProvider).value;
+      if (refreshed != null) {
+        ref
+            .read(transactionMutationProvider.notifier)
+            .emit(
+              walletId: wallet.id,
+              oldAvailable: oldAvailable,
+              newAvailable: refreshed.available,
+            );
+      }
+    }
     return !result.queued;
   }
 
   /// Met à jour une opération via l'Outbox. Pas d'animation de succès.
   Future<bool> updateTransaction(String walletId, Transaction tx) async {
+    final before = ref.read(walletControllerProvider).value;
     final result = await Outbox.instance.updateTransaction(walletId, tx);
     // Rafraîchit uniquement les valeurs concernées, sans repasser en chargement.
     await _refreshAfterWrite(queued: result.queued);
+    if (!result.queued && before != null) {
+      final refreshed = ref.read(walletControllerProvider).value;
+      if (refreshed != null) {
+        ref
+            .read(transactionMutationProvider.notifier)
+            .emit(
+              walletId: walletId,
+              oldAvailable: before.available,
+              newAvailable: refreshed.available,
+            );
+      }
+    }
+    return !result.queued;
+  }
+
+  Future<bool> deleteTransaction(String walletId, Transaction tx) async {
+    final before = ref.read(walletControllerProvider).value;
+    final result = await Outbox.instance.deleteTransaction(walletId, tx);
+    await _refreshAfterWrite(queued: result.queued);
+    if (!result.queued && before != null) {
+      final refreshed = ref.read(walletControllerProvider).value;
+      if (refreshed != null) {
+        ref
+            .read(transactionMutationProvider.notifier)
+            .emit(
+              walletId: walletId,
+              oldAvailable: before.available,
+              newAvailable: refreshed.available,
+            );
+      }
+    }
     return !result.queued;
   }
 

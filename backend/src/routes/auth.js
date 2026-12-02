@@ -15,6 +15,9 @@ const authLimiter = rateLimit({
 });
 
 router.post('/register', authLimiter, authController.register);
+router.post('/register/request-code', authLimiter, authController.requestRegistrationCode);
+router.post('/register/resend-code', authLimiter, authController.resendRegistrationCode);
+router.post('/register/verify-code', authLimiter, authController.verifyRegistrationCode);
 router.post('/login', authLimiter, authController.login);
 router.post('/refresh', authLimiter, authController.refresh);
 router.post('/logout', authController.logout);

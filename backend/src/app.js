@@ -12,6 +12,7 @@ const statsRoutes = require('./routes/stats');
 const budgetRoutes = require('./routes/budgets');
 const periodRoutes = require('./routes/periods');
 const goalRoutes = require('./routes/goals');
+const enterpriseDocumentRoutes = require('./routes/enterpriseDocuments');
 const categoryRoutes = require('./routes/categories');
 const meRoutes = require('./routes/me');
 const cielRoutes = require('./routes/cielRoutes');
@@ -59,6 +60,7 @@ app.use('/api/v1/wallets', statsRoutes);
 app.use('/api/v1/wallets', budgetRoutes);
 app.use('/api/v1/wallets', periodRoutes);
 app.use('/api/v1/wallets', goalRoutes);
+app.use('/api/v1/enterprise', enterpriseDocumentRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

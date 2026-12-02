@@ -8,7 +8,6 @@ import '../../core/widgets/app_feedback.dart';
 import '../../models/transaction.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
-import '../../services/data_repository.dart';
 import '../../widgets/transaction_tile.dart';
 import 'quick_add_sheet.dart';
 
@@ -29,9 +28,14 @@ class TransactionDetailSheet extends ConsumerWidget {
           '${transaction.category} — ${formatMoneyCurrent(transaction.amount)}. Cette action est définitive.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Supprimer'),
           ),
@@ -40,11 +44,12 @@ class TransactionDetailSheet extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      await TransactionRepository.instance.delete(wallet.id, transaction.id);
-      await ref.read(transactionsProvider.notifier).refreshAll();
+      await ref
+          .read(transactionsProvider.notifier)
+          .deleteTransaction(wallet.id, transaction);
       if (!context.mounted) return;
       // La boîte de succès s'affiche AU-DESSUS de la fiche, puis on ferme la fiche.
-            if (context.mounted) Navigator.of(context).pop();
+      Navigator.of(context).pop();
     } catch (e) {
       if (!context.mounted) return;
       showErrorSnackBar(context, TransactionsController.messageFrom(e));
@@ -70,7 +75,9 @@ class TransactionDetailSheet extends ConsumerWidget {
     final isSavings = transaction.isSavings;
     final title = transactionTitle(transaction);
     final sign = isSavings ? '' : (isExpense ? '−' : '+');
-    final accent = isExpense ? scheme.error : (isSavings ? savingsNeutral : AppColors.incomeGreen);
+    final accent = isExpense
+        ? scheme.error
+        : (isSavings ? savingsNeutral : AppColors.incomeGreen);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -109,7 +116,11 @@ class TransactionDetailSheet extends ConsumerWidget {
           Center(
             child: Text(
               title,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: scheme.onSurface),
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
             ),
           ),
           const SizedBox(height: 20),
@@ -123,13 +134,21 @@ class TransactionDetailSheet extends ConsumerWidget {
             ),
             child: Column(
               children: [
-                _row(context, 'Type', isSavings ? 'Épargne' : (isExpense ? 'Dépense' : 'Revenu')),
+                _row(
+                  context,
+                  'Type',
+                  isSavings ? 'Épargne' : (isExpense ? 'Dépense' : 'Revenu'),
+                ),
                 Divider(color: scheme.outline),
                 _row(context, 'Catégorie', transaction.category),
                 Divider(color: scheme.outline),
                 _row(context, 'Date', formatDateFr(transaction.date)),
                 Divider(color: scheme.outline),
-                _row(context, 'Heure', DateFormatUtil.formatTime(transaction.time)),
+                _row(
+                  context,
+                  'Heure',
+                  DateFormatUtil.formatTime(transaction.time),
+                ),
                 if (transaction.paymentMethod != null) ...[
                   Divider(color: scheme.outline),
                   _row(context, 'Paiement', transaction.paymentMethod!),
@@ -172,11 +191,18 @@ class TransactionDetailSheet extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
           ),
           Text(
             value,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: scheme.onSurface),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
           ),
         ],
       ),

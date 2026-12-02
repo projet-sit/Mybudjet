@@ -26,8 +26,9 @@ class AuthNoticeController extends Notifier<AuthNotice?> {
   void set(AuthNotice? notice) => state = notice;
 }
 
-final authNoticeProvider =
-    NotifierProvider<AuthNoticeController, AuthNotice?>(AuthNoticeController.new);
+final authNoticeProvider = NotifierProvider<AuthNoticeController, AuthNotice?>(
+  AuthNoticeController.new,
+);
 
 /// Session courante (null si non connecté).
 /// États exposés : chargement / session / échec (messages en français).
@@ -93,10 +94,13 @@ class AuthController extends AsyncNotifier<AuthSession?> {
   /// Tente de renouveler la session via le refresh token.
   /// Retourne true si une nouvelle session est en place.
   Future<bool> _refreshSession() async {
-    final current = state.value ?? await AuthRepository.instance.restoreSession();
+    final current =
+        state.value ?? await AuthRepository.instance.restoreSession();
     if (current == null) return false;
     try {
-      final session = await AuthRepository.instance.refresh(current.refreshToken);
+      final session = await AuthRepository.instance.refresh(
+        current.refreshToken,
+      );
       await AuthRepository.instance.persistSession(session);
       state = AsyncData(session);
       return true;
@@ -142,6 +146,37 @@ class AuthController extends AsyncNotifier<AuthSession?> {
     }
   }
 
+  Future<RegistrationChallenge> requestRegistrationCode({
+    required String displayName,
+    required String phone,
+    required String email,
+    required String password,
+  }) => AuthRepository.instance.requestRegistrationCode(
+    displayName: displayName,
+    phone: phone,
+    email: email,
+    password: password,
+  );
+
+  Future<RegistrationChallenge> resendRegistrationCode(String challengeId) =>
+      AuthRepository.instance.resendRegistrationCode(challengeId);
+
+  Future<AuthSession> verifyRegistrationCode({
+    required String challengeId,
+    required String code,
+  }) => AuthRepository.instance.verifyRegistrationCode(
+    challengeId: challengeId,
+    code: code,
+  );
+
+  /// Publie la session après fermeture de la boîte OTP, afin que la
+  /// redirection du routeur ne détruise pas le dialogue pendant son animation.
+  void completeRegistration(AuthSession session) {
+    state = AsyncData(session);
+    ref.invalidate(walletControllerProvider);
+    ref.read(authNoticeProvider.notifier).set(AuthNotice.register);
+  }
+
   Future<void> login({required String phone, required String password}) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
@@ -164,6 +199,7 @@ class AuthController extends AsyncNotifier<AuthSession?> {
     ref.invalidate(walletControllerProvider);
     state = const AsyncData(null);
   }
+
   /// Message d'erreur lisible à partir d'une AsyncError.
   ///
   /// Retourne une chaîne VIDE pour les échecs de connectivité (timeout,
@@ -173,7 +209,8 @@ class AuthController extends AsyncNotifier<AuthSession?> {
   static String messageFrom(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
-      if (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>) {
+      if (data is Map<String, dynamic> &&
+          data['error'] is Map<String, dynamic>) {
         final err = data['error'] as Map<String, dynamic>;
         if (err['message'] is String) return err['message'] as String;
       }

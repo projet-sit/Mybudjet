@@ -212,6 +212,7 @@ void main() {
   Future<ProviderContainer> pumpOnboarding(
     WidgetTester tester, {
     bool seen = false,
+    ThemeMode themeMode = ThemeMode.light,
   }) async {
     final container = ProviderContainer(
       overrides: [
@@ -243,7 +244,12 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: themeMode,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -251,6 +257,28 @@ void main() {
   }
 
   group('OnboardingScreen', () {
+    testWidgets('les trois SVG restent rendus en thème clair et sombre', (
+      tester,
+    ) async {
+      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpOnboarding(tester, themeMode: mode);
+
+        expect(
+          find.bySemanticsLabel(
+            'Portefeuille avec des entrées de revenus et de dépenses',
+          ),
+          findsOneWidget,
+        );
+        for (var page = 1; page < 3; page++) {
+          await tester.tap(find.text('Suivant'));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+
     testWidgets('Passer → Inscription, marque l’onboarding vu', (tester) async {
       final container = await pumpOnboarding(tester);
 

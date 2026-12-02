@@ -1,22 +1,48 @@
 const { Pool } = require('pg');
+const crypto = require('crypto');
 const env = require('./env');
+const logger = require('../utils/logger');
+
+function statementFingerprint(sql) {
+  // A stable identifier for grouping timings; never write SQL text or values to logs.
+  return crypto.createHash('sha256').update(String(sql).replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 12);
+}
+
+async function measuredQuery(run, sql) {
+  const startedAt = process.hrtime.bigint();
+  try {
+    return await run();
+  } finally {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    if (durationMs >= env.database.slowQueryMs) {
+      logger.warn('db_slow_query', {
+        statementId: statementFingerprint(sql),
+        durationMs: Math.round(durationMs * 10) / 10,
+      });
+    }
+  }
+}
+
+const poolOptions = {
+  max: env.database.poolMax,
+  idleTimeoutMillis: env.database.idleTimeoutMillis,
+  connectionTimeoutMillis: env.database.connectionTimeoutMillis,
+};
 
 const pool = new Pool(
   env.database.connectionString
     ? {
+        ...poolOptions,
         connectionString: env.database.connectionString,
         ssl: env.database.ssl,
-        max: 10,
-        idleTimeoutMillis: 30000,
       }
     : {
+        ...poolOptions,
         host: env.database.host,
         port: env.database.port,
         database: env.database.database,
         user: env.database.user,
         password: env.database.password,
-        max: 10,
-        idleTimeoutMillis: 30000,
       }
 );
 
@@ -25,18 +51,21 @@ pool.on('error', (err) => {
 });
 
 async function query(text, params) {
-  return pool.query(text, params);
+  return measuredQuery(() => pool.query(text, params), text);
 }
 
 async function withTransaction(handler) {
   const client = await pool.connect();
+  const timedClient = {
+    query: (text, params) => measuredQuery(() => client.query(text, params), text),
+  };
   try {
-    await client.query('BEGIN');
-    const result = await handler(client);
-    await client.query('COMMIT');
+    await timedClient.query('BEGIN');
+    const result = await handler(timedClient);
+    await timedClient.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    await timedClient.query('ROLLBACK');
     throw err;
   } finally {
     client.release();

@@ -2,6 +2,10 @@ require('dotenv').config();
 const crypto = require('crypto');
 
 const required = (name) => process.env[name] || null;
+const boundedInteger = (value, fallback, min, max) => {
+  const parsed = Number.parseInt(value || '', 10);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
+};
 
 const databaseUrl = process.env.DATABASE_URL || null;
 // SSL requis par les Postgres managés (Neon, Render…). Activé si DATABASE_URL
@@ -21,6 +25,10 @@ const env = {
     database: process.env.DB_NAME || 'mybudget',
     user: process.env.DB_USER || 'mybudget',
     password: process.env.DB_PASSWORD || 'mybudget_dev_password',
+    poolMax: boundedInteger(process.env.DB_POOL_MAX, 10, 1, 50),
+    idleTimeoutMillis: boundedInteger(process.env.DB_IDLE_TIMEOUT_MS, 30000, 1000, 300000),
+    connectionTimeoutMillis: boundedInteger(process.env.DB_CONNECTION_TIMEOUT_MS, 5000, 250, 60000),
+    slowQueryMs: boundedInteger(process.env.DB_SLOW_QUERY_MS, 100, 1, 60000),
   },
   jwt: {
     secret: process.env.JWT_SECRET || null,

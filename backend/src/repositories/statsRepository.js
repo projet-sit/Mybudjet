@@ -32,15 +32,16 @@ async function dailyExpensesSeries(walletId, days = 7, periodId) {
     periodClause = `AND period_id = $${params.length}`;
   }
   const { rows } = await query(
-    `SELECT date AS day, amount
+    `SELECT date AS day, SUM(amount) AS expenses
      FROM transactions
-     WHERE wallet_id = $1 AND type = 'expense' AND date >= $2::date ${periodClause}`,
+     WHERE wallet_id = $1 AND type = 'expense' AND date >= $2::date ${periodClause}
+     GROUP BY date`,
     params
   );
   const byDay = new Map();
   for (const r of rows) {
     const key = new Date(r.day).toISOString().slice(0, 10);
-    byDay.set(key, (byDay.get(key) || 0) + Number(r.amount));
+    byDay.set(key, Number(r.expenses));
   }
   const result = [];
   const today = new Date(`${todayIso()}T00:00:00Z`);
@@ -101,19 +102,24 @@ async function monthlySeries(walletId, months = 6) {
     y -= 1;
   }
   const startIso = `${y}-${String(m).padStart(2, '0')}-01`;
+  const endIso = `${now.year}-${String(now.month).padStart(2, '0')}-${String(now.day).padStart(2, '0')}`;
   const { rows } = await query(
-    `SELECT date AS day, type, amount
+    `SELECT date AS day,
+            COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0) AS expenses,
+            COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0) AS incomes
      FROM transactions
-     WHERE wallet_id = $1 AND date >= $2::date`,
-    [walletId, startIso]
+     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date
+       AND type IN ('expense', 'income')
+     GROUP BY date`,
+    [walletId, startIso, endIso]
   );
   const byMonth = new Map();
   for (const r of rows) {
-    const key = new Date(r.day).toISOString().slice(0, 7);
-    const bucket = byMonth.get(key) || { expenses: 0, incomes: 0 };
-    if (r.type === 'expense') bucket.expenses += Number(r.amount);
-    else if (r.type === 'income') bucket.incomes += Number(r.amount);
-    byMonth.set(key, bucket);
+    const month = new Date(r.day).toISOString().slice(0, 7);
+    const bucket = byMonth.get(month) || { expenses: 0, incomes: 0 };
+    bucket.expenses += Number(r.expenses);
+    bucket.incomes += Number(r.incomes);
+    byMonth.set(month, bucket);
   }
   const result = [];
   for (let i = months - 1; i >= 0; i--) {

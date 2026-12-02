@@ -46,7 +46,9 @@ class WalletController extends AsyncNotifier<Wallet?> {
     if (cached != null) {
       return cached;
     }
-    throw StateError('Synchronisation indisponible et aucune donnée enregistrée');
+    throw StateError(
+      'Synchronisation indisponible et aucune donnée enregistrée',
+    );
   }
 
   Future<void> _refreshInBackground() async {
@@ -90,7 +92,9 @@ class WalletController extends AsyncNotifier<Wallet?> {
     final current = state.value;
     if (current == null) return;
     if (newAmount < 0 || newAmount > current.balance) {
-      throw StateError('Montant invalide - entre 0 et ${formatMoneyCurrent(current.balance)}');
+      throw StateError(
+        'Montant invalide - entre 0 et ${formatMoneyCurrent(current.balance)}',
+      );
     }
     final delta = newAmount - current.savingsAmount;
     if (delta == 0) {
@@ -105,7 +109,6 @@ class WalletController extends AsyncNotifier<Wallet?> {
     state = AsyncData(updated);
     ref.invalidate(transactionsProvider);
     ref.invalidate(dashboardControllerProvider);
-
   }
 
   Future<void> updateInitialAmount(int newAmount) async {
@@ -113,7 +116,10 @@ class WalletController extends AsyncNotifier<Wallet?> {
     if (current == null) return;
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
-      final updated = await WalletRepository.instance.updateInitialAmount(current.id, newAmount);
+      final updated = await WalletRepository.instance.updateInitialAmount(
+        current.id,
+        newAmount,
+      );
       await CacheService.instance.saveWallet(updated);
       return updated;
     });
@@ -141,10 +147,17 @@ class WalletController extends AsyncNotifier<Wallet?> {
     state = AsyncData(wallet);
   }
 
+  /// Met à jour l'état visible pendant une mutation en cours sans écrire un
+  /// solde provisoire dans le cache persistant.
+  void setOptimisticWallet(Wallet wallet) {
+    state = AsyncData(wallet);
+  }
+
   static String messageFrom(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
-      if (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>) {
+      if (data is Map<String, dynamic> &&
+          data['error'] is Map<String, dynamic>) {
         final err = data['error'] as Map<String, dynamic>;
         if (err['message'] is String) return err['message'] as String;
       }

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -336,7 +337,14 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     }
     final messenger = ScaffoldMessenger.of(context);
     final successMessage = AppLocalizations.of(context)!.success;
+    final renderTimer = Stopwatch()..start();
     Navigator.of(context).pop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      developer.log(
+        'mutation_sheet_close_first_frame_ms=${renderTimer.elapsedMilliseconds}',
+        name: 'mybudget.render',
+      );
+    });
     _saveRemote(
       tx: tx,
       walletId: wallet.id,

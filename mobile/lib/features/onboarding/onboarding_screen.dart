@@ -1,11 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../providers/onboarding_provider.dart';
-import 'onboarding_art.dart';
+import 'onboarding_art.dart' show panelGradient;
+
+const _onboardingIllustrations = [
+  _OnboardingIllustrationData(
+    asset: 'assets/onboarding/onboarding_1.svg',
+    description: 'Portefeuille avec des entrées de revenus et de dépenses',
+  ),
+  _OnboardingIllustrationData(
+    asset: 'assets/onboarding/onboarding_2.svg',
+    description: 'Budget mensuel avec objectifs et progression',
+  ),
+  _OnboardingIllustrationData(
+    asset: 'assets/onboarding/onboarding_3.svg',
+    description: 'Téléphone synchronisé et protégé, même hors connexion',
+  ),
+];
 
 /// Onboarding (3 écrans) — affiché UNE SEULE FOIS après installation,
 /// avant la connexion. Dégradé panneau deepGreenLight → deepGreenDark,
@@ -22,19 +38,23 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _pageController = PageController();
   int _page = 0;
+  bool _firstIllustrationPrecacheStarted = false;
 
   static const _pages = [
     _OnboardingPageData(
       title: 'Notez vos dépenses en quelques secondes',
-      body: 'Ajoutez une dépense ou un revenu, et voyez tout de suite combien il vous reste.',
+      body:
+          'Ajoutez une dépense ou un revenu, et voyez tout de suite combien il vous reste.',
     ),
     _OnboardingPageData(
       title: 'Gardez le contrôle de votre budget',
-      body: "Fixez des budgets par catégorie, suivez vos objectifs d'épargne et repartez à zéro chaque mois.",
+      body:
+          "Fixez des budgets par catégorie, suivez vos objectifs d'épargne et repartez à zéro chaque mois.",
     ),
     _OnboardingPageData(
       title: 'Disponible même sans internet',
-      body: 'Notez vos opérations hors-ligne : tout se synchronise dès que le réseau revient, et vos données restent privées.',
+      body:
+          'Notez vos opérations hors-ligne : tout se synchronise dès que le réseau revient, et vos données restent privées.',
     ),
   ];
 
@@ -44,6 +64,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void dispose() {
     _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_firstIllustrationPrecacheStarted) return;
+    _firstIllustrationPrecacheStarted = true;
+    // Charge et compile le premier SVG avant que l'utilisateur ne le voie.
+    SvgAssetLoader(
+      _onboardingIllustrations.first.asset,
+    ).loadBytes(context).ignore();
   }
 
   void _complete(String route) {
@@ -95,7 +126,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: isLandscape
                         ? _landscapeLayout(scheme, height)
                         : _portraitLayout(scheme, height, scale, vScale),
-
                   ),
                 ),
               ),
@@ -109,7 +139,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// Portrait téléphone / tablette (contenu centré et plafonné ≥ 720 px).
   /// Les espacements verticaux se réduisent sur les petits écrans (`vScale`)
   /// pour que le bouton principal reste visible sans défiler.
-  Widget _portraitLayout(ColorScheme scheme, double height, double scale, double vScale) {
+  Widget _portraitLayout(
+    ColorScheme scheme,
+    double height,
+    double scale,
+    double vScale,
+  ) {
     double g(double value) => value * vScale;
 
     final panelH = (height * 0.30).clamp(150.0, 372.0);
@@ -157,7 +192,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 _dots(scheme, alignEnd: true),
                 SizedBox(height: g(12)),
                 _mainButton(scheme, padded: false),
-                if (_isLast) Padding(padding: EdgeInsets.only(top: g(4)), child: _accountLink(scheme, alignEnd: true)),
+                if (_isLast)
+                  Padding(
+                    padding: EdgeInsets.only(top: g(4)),
+                    child: _accountLink(scheme, alignEnd: true),
+                  ),
               ],
             ),
           ),
@@ -167,10 +206,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Widget _headerRow(ColorScheme scheme, {required bool padded, double height = 56}) {
+  Widget _headerRow(
+    ColorScheme scheme, {
+    required bool padded,
+    double height = 56,
+  }) {
     return Container(
       height: height,
-      padding: padded ? const EdgeInsets.symmetric(horizontal: 20) : EdgeInsets.zero,
+      padding: padded
+          ? const EdgeInsets.symmetric(horizontal: 20)
+          : EdgeInsets.zero,
       child: Row(
         children: [
           const AppLogo(size: 40),
@@ -194,7 +239,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               style: TextButton.styleFrom(
                 minimumSize: const Size(64, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               child: const Text('Passer'),
             ),
@@ -209,7 +257,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return Container(
       width: width,
       height: height,
-      margin: width == null ? const EdgeInsets.symmetric(horizontal: 20) : EdgeInsets.zero,
+      margin: width == null
+          ? const EdgeInsets.symmetric(horizontal: 20)
+          : EdgeInsets.zero,
       decoration: const BoxDecoration(
         gradient: panelGradient,
         borderRadius: BorderRadius.all(Radius.circular(32)),
@@ -226,10 +276,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         child: PageView(
           controller: _pageController,
           onPageChanged: (page) => setState(() => _page = page),
-          children: const [
-            OnboardingIllustration(page: 0),
-            OnboardingIllustration(page: 1),
-            OnboardingIllustration(page: 2),
+          children: [
+            for (var i = 0; i < _onboardingIllustrations.length; i++)
+              _OnboardingIllustration(data: _onboardingIllustrations[i]),
           ],
         ),
       ),
@@ -249,7 +298,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         padding: EdgeInsets.symmetric(horizontal: alignEnd ? 0 : 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: alignEnd ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+          crossAxisAlignment: alignEnd
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
           children: [
             Text(
               _pages[_page].title,
@@ -283,7 +334,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return Semantics(
       label: 'Page ${_page + 1} sur ${_pages.length}',
       child: Row(
-        mainAxisAlignment: alignEnd ? MainAxisAlignment.start : MainAxisAlignment.center,
+        mainAxisAlignment: alignEnd
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.center,
         children: [
           for (var i = 0; i < _pages.length; i++)
             GestureDetector(
@@ -363,4 +416,40 @@ class _OnboardingPageData {
 
   final String title;
   final String body;
+}
+
+class _OnboardingIllustrationData {
+  const _OnboardingIllustrationData({
+    required this.asset,
+    required this.description,
+  });
+
+  final String asset;
+  final String description;
+}
+
+class _OnboardingIllustration extends StatelessWidget {
+  const _OnboardingIllustration({required this.data});
+
+  final _OnboardingIllustrationData data;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOut,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, child: child),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: SvgPicture.asset(
+          data.asset,
+          fit: BoxFit.contain,
+          semanticsLabel: data.description,
+          placeholderBuilder: (_) => const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
 }

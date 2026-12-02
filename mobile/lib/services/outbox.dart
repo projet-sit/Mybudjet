@@ -50,20 +50,22 @@ class OutboxOp {
   final DateTime createdAt;
 
   factory OutboxOp.fromJson(Map<String, dynamic> json) => OutboxOp(
-        id: json['id'] as String,
-        kind: json['kind'] as String,
-        walletId: (json['walletId'] ?? '') as String,
-        payload: Map<String, dynamic>.from(json['payload'] as Map),
-        createdAt: DateTime.tryParse((json['createdAt'] ?? '') as String) ?? DateTime.now(),
-      );
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    walletId: (json['walletId'] ?? '') as String,
+    payload: Map<String, dynamic>.from(json['payload'] as Map),
+    createdAt:
+        DateTime.tryParse((json['createdAt'] ?? '') as String) ??
+        DateTime.now(),
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'kind': kind,
-        'walletId': walletId,
-        'payload': payload,
-        'createdAt': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'kind': kind,
+    'walletId': walletId,
+    'payload': payload,
+    'createdAt': createdAt.toIso8601String(),
+  };
 }
 
 /// Résultat d'un flush : combien d'opérations rejouées + échecs définitifs.
@@ -77,7 +79,11 @@ class FlushResult {
 }
 
 class FlushFailure {
-  const FlushFailure({required this.opId, required this.kind, required this.message});
+  const FlushFailure({
+    required this.opId,
+    required this.kind,
+    required this.message,
+  });
 
   final String opId;
   final String kind;
@@ -86,12 +92,16 @@ class FlushFailure {
 
 /// Résultat d'une écriture : soit envoyée, soit mise en attente.
 class WriteResult {
-  const WriteResult._(this.queued, this.transaction);
-  const WriteResult.sent({Transaction? transaction}) : this._(false, transaction);
-  const WriteResult.queued() : this._(true, null);
+  const WriteResult._(this.queued, this.transaction, this.newBalance);
+  const WriteResult.sent({Transaction? transaction, int? newBalance})
+    : this._(false, transaction, newBalance);
+  const WriteResult.queued() : this._(true, null, null);
 
   final bool queued;
   final Transaction? transaction;
+
+  /// Solde confirmé renvoyé par l'API. Null pour une écriture hors ligne.
+  final int? newBalance;
 }
 
 class Outbox {
@@ -126,7 +136,10 @@ class Outbox {
 
   Future<void> _save(List<OutboxOp> ops) async {
     final prefs = await _prefs;
-    await prefs.setString(_opsKey, jsonEncode(ops.map((o) => o.toJson()).toList()));
+    await prefs.setString(
+      _opsKey,
+      jsonEncode(ops.map((o) => o.toJson()).toList()),
+    );
   }
 
   Future<int> count() async => (await _load()).length;
@@ -146,7 +159,9 @@ class Outbox {
   /// Met à jour le limitAmount d'une opération budgetUpsert en attente.
   Future<void> updatePendingUpsertAmount(String id, int limitAmount) async {
     final ops = await _load();
-    final idx = ops.indexWhere((o) => o.id == id && o.kind == OutboxKind.budgetUpsert);
+    final idx = ops.indexWhere(
+      (o) => o.id == id && o.kind == OutboxKind.budgetUpsert,
+    );
     if (idx < 0) return;
     final op = ops[idx];
     ops[idx] = OutboxOp(
@@ -191,7 +206,10 @@ class Outbox {
 
   Future<void> _savePendingTransactions(List<Transaction> txs) async {
     final prefs = await _prefs;
-    await prefs.setString(_pendingTxKey, jsonEncode(txs.map((t) => t.toJson()).toList()));
+    await prefs.setString(
+      _pendingTxKey,
+      jsonEncode(txs.map((t) => t.toJson()).toList()),
+    );
   }
 
   Future<Set<String>> deletedTransactionIds() async {
@@ -217,7 +235,10 @@ class Outbox {
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       return decoded.map(
-        (k, v) => MapEntry(k, Transaction.fromJson(Map<String, dynamic>.from(v as Map))),
+        (k, v) => MapEntry(
+          k,
+          Transaction.fromJson(Map<String, dynamic>.from(v as Map)),
+        ),
       );
     } catch (_) {
       return {};
@@ -272,31 +293,61 @@ class Outbox {
     final local = tx.id.isEmpty || isLocalId(tx.id);
     final toSend = local ? tx.copyWith(id: '') : tx;
     try {
-      final result = await TransactionRepository.instance.create(walletId, toSend);
-      return WriteResult.sent(transaction: result.transaction);
+      final result = await TransactionRepository.instance.create(
+        walletId,
+        toSend,
+      );
+      return WriteResult.sent(
+        transaction: result.transaction,
+        newBalance: result.newBalance,
+      );
     } on DioException catch (e) {
-      if (!_isNetworkish(e)) rethrow; // erreur métier : on laisse l'écran afficher
+      if (!_isNetworkish(e)) {
+        rethrow; // erreur métier : on laisse l'écran afficher
+      }
       final queuedTx = local
           ? tx.copyWith(id: newLocalId())
           : tx; // id serveur impossible hors-ligne : on garde l'id local
       await _applyCreateLocally(walletId, queuedTx);
-      await enqueue(OutboxOp(
-        id: queuedTx.id,
-        kind: OutboxKind.transactionCreate,
-        walletId: walletId,
-        payload: queuedTx.toRequest(),
-        createdAt: DateTime.now(),
-      ));
+      await enqueue(
+        OutboxOp(
+          id: queuedTx.id,
+          kind: OutboxKind.transactionCreate,
+          walletId: walletId,
+          payload: queuedTx.toRequest(),
+          createdAt: DateTime.now(),
+        ),
+      );
       return const WriteResult.queued();
     }
   }
 
   Future<WriteResult> updateTransaction(String walletId, Transaction tx) async {
     try {
-      final result = await TransactionRepository.instance.update(walletId, tx.id, tx);
-      return WriteResult.sent(transaction: result.transaction);
+      final result = await TransactionRepository.instance.update(
+        walletId,
+        tx.id,
+        tx,
+      );
+      return WriteResult.sent(
+        transaction: result.transaction,
+        newBalance: result.newBalance,
+      );
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
+      final pendingUpdates = await updatedTransactions();
+      final cachedTransactions = await CacheService.instance.loadTransactions(
+        walletId,
+      );
+      Transaction? previous = pendingUpdates[tx.id];
+      if (previous == null) {
+        for (final cached in cachedTransactions) {
+          if (cached.id == tx.id) {
+            previous = cached;
+            break;
+          }
+        }
+      }
       if (isLocalId(tx.id)) {
         // Modification d'une transaction pas encore synchronisée : on met à jour l'overlay.
         final pending = await pendingTransactions();
@@ -306,25 +357,32 @@ class Outbox {
           await _savePendingTransactions(pending);
         }
       } else {
-        final updates = await updatedTransactions();
-        updates[tx.id] = tx;
-        await _saveUpdatedTransactions(updates);
+        pendingUpdates[tx.id] = tx;
+        await _saveUpdatedTransactions(pendingUpdates);
       }
-      await enqueue(OutboxOp(
-        id: tx.id,
-        kind: OutboxKind.transactionUpdate,
-        walletId: walletId,
-        payload: {'id': tx.id, ...tx.toRequest()},
-        createdAt: DateTime.now(),
-      ));
+      if (previous != null) {
+        await _adjustCachedWalletForReplacement(walletId, previous, tx);
+      }
+      await enqueue(
+        OutboxOp(
+          id: tx.id,
+          kind: OutboxKind.transactionUpdate,
+          walletId: walletId,
+          payload: {'id': tx.id, ...tx.toRequest()},
+          createdAt: DateTime.now(),
+        ),
+      );
       return const WriteResult.queued();
     }
   }
 
   Future<WriteResult> deleteTransaction(String walletId, Transaction tx) async {
     try {
-      await TransactionRepository.instance.delete(walletId, tx.id);
-      return const WriteResult.sent();
+      final newBalance = await TransactionRepository.instance.delete(
+        walletId,
+        tx.id,
+      );
+      return WriteResult.sent(newBalance: newBalance);
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
       if (isLocalId(tx.id)) {
@@ -335,7 +393,9 @@ class Outbox {
         await _adjustCachedWalletForTx(walletId, tx, sign: -1);
         // Annule l'opération de création en attente s'il y en avait une.
         final ops = await _load();
-        ops.removeWhere((o) => o.id == tx.id && o.kind == OutboxKind.transactionCreate);
+        ops.removeWhere(
+          (o) => o.id == tx.id && o.kind == OutboxKind.transactionCreate,
+        );
         await _save(ops);
         return const WriteResult.queued();
       }
@@ -344,13 +404,15 @@ class Outbox {
       await _saveDeletedIds(deleted);
       // Effet optimiste : le solde reprend la contribution de la transaction supprimée.
       await _adjustCachedWalletForTx(walletId, tx, sign: -1);
-      await enqueue(OutboxOp(
-        id: tx.id,
-        kind: OutboxKind.transactionDelete,
-        walletId: walletId,
-        payload: {'id': tx.id, 'tx': tx.toJson()},
-        createdAt: DateTime.now(),
-      ));
+      await enqueue(
+        OutboxOp(
+          id: tx.id,
+          kind: OutboxKind.transactionDelete,
+          walletId: walletId,
+          payload: {'id': tx.id, 'tx': tx.toJson()},
+          createdAt: DateTime.now(),
+        ),
+      );
       return const WriteResult.queued();
     }
   }
@@ -358,7 +420,10 @@ class Outbox {
   /// Applique une opération locale de façon optimiste :
   /// ajoute la transaction aux opérations en attente et corrige les caches
   /// portefeuille + dashboard (solde, épargne, totaux, dernières opérations).
-  Future<void> applyPendingTransactionLocally(String walletId, Transaction tx) async {
+  Future<void> applyPendingTransactionLocally(
+    String walletId,
+    Transaction tx,
+  ) async {
     final pending = await pendingTransactions();
     if (!pending.any((t) => t.id == tx.id)) {
       pending.add(tx);
@@ -375,8 +440,7 @@ class Outbox {
     String walletId,
     Transaction tx, {
     int sign = 1,
-  }) =>
-      _adjustCachedWalletForTx(walletId, tx, sign: sign);
+  }) => _adjustCachedWalletForTx(walletId, tx, sign: sign);
 
   /// Contribution d'une transaction au solde (savings : 0, le solde ne bouge pas).
   static int balanceDeltaOf(Transaction tx) {
@@ -402,7 +466,11 @@ class Outbox {
     }
   }
 
-  Future<void> _adjustCachedWalletForTx(String walletId, Transaction tx, {required int sign}) async {
+  Future<void> _adjustCachedWalletForTx(
+    String walletId,
+    Transaction tx, {
+    required int sign,
+  }) async {
     final delta = balanceDeltaOf(tx) * sign;
     final savingsDelta = savingsDeltaOf(tx) * sign;
     if (delta == 0 && savingsDelta == 0) return;
@@ -410,7 +478,8 @@ class Outbox {
     final walletJson = await _readCachedWalletJson();
     if (walletJson != null && walletJson['id'] == walletId) {
       final balance = (walletJson['balance'] as num).toInt() + delta;
-      final savings = ((walletJson['savingsAmount'] as num?)?.toInt() ?? 0) + savingsDelta;
+      final savings =
+          ((walletJson['savingsAmount'] as num?)?.toInt() ?? 0) + savingsDelta;
       walletJson['balance'] = balance;
       walletJson['savingsAmount'] = savings < 0 ? 0 : savings;
       await _writeCachedWalletJson(walletJson);
@@ -419,19 +488,61 @@ class Outbox {
     if (dashRaw != null) {
       dashRaw['balance'] = ((dashRaw['balance'] as num?)?.toInt() ?? 0) + delta;
       if (tx.type == 'expense') {
-        dashRaw['totalExpenses'] = ((dashRaw['totalExpenses'] as num?)?.toInt() ?? 0) + sign * tx.amount;
+        dashRaw['totalExpenses'] =
+            ((dashRaw['totalExpenses'] as num?)?.toInt() ?? 0) +
+            sign * tx.amount;
       } else if (tx.type == 'income') {
-        dashRaw['totalIncomes'] = ((dashRaw['totalIncomes'] as num?)?.toInt() ?? 0) + sign * tx.amount;
+        dashRaw['totalIncomes'] =
+            ((dashRaw['totalIncomes'] as num?)?.toInt() ?? 0) +
+            sign * tx.amount;
       }
-      dashRaw['transactionsCount'] = ((dashRaw['transactionsCount'] as num?)?.toInt() ?? 0) + sign;
-      final latest = (dashRaw['latestTransactions'] as List?) ?? <Map<String, dynamic>>[];
+      dashRaw['transactionsCount'] =
+          ((dashRaw['transactionsCount'] as num?)?.toInt() ?? 0) + sign;
+      final latest =
+          (dashRaw['latestTransactions'] as List?) ?? <Map<String, dynamic>>[];
       if (sign > 0) {
-        dashRaw['latestTransactions'] = [tx.toJson(), ...latest].take(5).toList();
+        dashRaw['latestTransactions'] = [
+          tx.toJson(),
+          ...latest,
+        ].take(5).toList();
       } else {
         dashRaw['latestTransactions'] = latest
             .where((t) => (t as Map)['id'] != tx.id)
             .toList();
       }
+      await _writeCachedDashboard(walletId, dashRaw);
+    }
+  }
+
+  Future<void> _adjustCachedWalletForReplacement(
+    String walletId,
+    Transaction previous,
+    Transaction updated,
+  ) async {
+    final delta = balanceDeltaOf(updated) - balanceDeltaOf(previous);
+    final savingsDelta = savingsDeltaOf(updated) - savingsDeltaOf(previous);
+    if (delta == 0 && savingsDelta == 0) return;
+    final walletJson = await _readCachedWalletJson();
+    if (walletJson != null && walletJson['id'] == walletId) {
+      walletJson['balance'] =
+          ((walletJson['balance'] as num?)?.toInt() ?? 0) + delta;
+      final balance = (walletJson['balance'] as num).toInt();
+      walletJson['savingsAmount'] =
+          (((walletJson['savingsAmount'] as num?)?.toInt() ?? 0) + savingsDelta)
+              .clamp(0, balance);
+      await _writeCachedWalletJson(walletJson);
+    }
+    final dashRaw = await _readCachedDashboard(walletId);
+    if (dashRaw != null) {
+      dashRaw['balance'] = ((dashRaw['balance'] as num?)?.toInt() ?? 0) + delta;
+      dashRaw['totalExpenses'] =
+          ((dashRaw['totalExpenses'] as num?)?.toInt() ?? 0) +
+          (updated.isExpense ? updated.amount : 0) -
+          (previous.isExpense ? previous.amount : 0);
+      dashRaw['totalIncomes'] =
+          ((dashRaw['totalIncomes'] as num?)?.toInt() ?? 0) +
+          (updated.isIncome ? updated.amount : 0) -
+          (previous.isIncome ? previous.amount : 0);
       await _writeCachedDashboard(walletId, dashRaw);
     }
   }
@@ -463,7 +574,10 @@ class Outbox {
     }
   }
 
-  Future<void> _writeCachedDashboard(String walletId, Map<String, dynamic> json) async {
+  Future<void> _writeCachedDashboard(
+    String walletId,
+    Map<String, dynamic> json,
+  ) async {
     final prefs = await _prefs;
     await prefs.setString('cache_dashboard_$walletId', jsonEncode(json));
   }
@@ -493,16 +607,20 @@ class Outbox {
             category: category.isNotEmpty ? category : old.category,
             limitAmount: limit > 0 ? limit : old.limitAmount,
             spent: old.spent,
-            percent: limit > 0 ? ((old.spent / limit) * 100).round() : old.percent,
+            percent: limit > 0
+                ? ((old.spent / limit) * 100).round()
+                : old.percent,
             alertLevel: old.alertLevel,
           );
         } else if (category.isNotEmpty && limit > 0) {
-          result.add(Budget(
-            id: id,
-            walletId: op.walletId,
-            category: category,
-            limitAmount: limit,
-          ));
+          result.add(
+            Budget(
+              id: id,
+              walletId: op.walletId,
+              category: category,
+              limitAmount: limit,
+            ),
+          );
         }
       }
     }
@@ -511,7 +629,9 @@ class Outbox {
 
   bool _isNetworkish(DioException e) {
     final status = e.response?.statusCode;
-    if (status == null) return true; // pas de réponse = réseau/backend injoignable
+    if (status == null) {
+      return true; // pas de réponse = réseau/backend injoignable
+    }
     if (status >= 500) return true;
     return false;
   }
@@ -533,14 +653,20 @@ class Outbox {
       try {
         await _execute(op);
       } on DioException catch (e) {
-        if (_isNetworkish(e)) break; // encore injoignable : on réessaie plus tard
+        if (_isNetworkish(e)) {
+          break; // encore injoignable : on réessaie plus tard
+        }
         await _rollbackOp(op);
-        failures.add(FlushFailure(opId: op.id, kind: op.kind, message: _errorMessage(e)));
+        failures.add(
+          FlushFailure(opId: op.id, kind: op.kind, message: _errorMessage(e)),
+        );
         await _remove(op.id);
         continue;
       } catch (e) {
         await _rollbackOp(op);
-        failures.add(FlushFailure(opId: op.id, kind: op.kind, message: _errorMessage(e)));
+        failures.add(
+          FlushFailure(opId: op.id, kind: op.kind, message: _errorMessage(e)),
+        );
         await _remove(op.id);
         continue;
       }
@@ -560,11 +686,14 @@ class Outbox {
   static String _errorMessage(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
-      if (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>) {
+      if (data is Map<String, dynamic> &&
+          data['error'] is Map<String, dynamic>) {
         final message = (data['error'] as Map<String, dynamic>)['message'];
         if (message is String && message.trim().isNotEmpty) return message;
       }
-      if (data is Map && data['message'] is String && (data['message'] as String).trim().isNotEmpty) {
+      if (data is Map &&
+          data['message'] is String &&
+          (data['message'] as String).trim().isNotEmpty) {
         return data['message'] as String;
       }
       return 'Synchronisation indisponible — réessayez';
@@ -624,7 +753,9 @@ class Outbox {
         if (op.id.startsWith('local_')) {
           // Budget jamais créé côté serveur : le purger du cache local.
           try {
-            final budgets = await CacheService.instance.loadBudgets(op.walletId);
+            final budgets = await CacheService.instance.loadBudgets(
+              op.walletId,
+            );
             if (budgets.any((b) => b.id == op.id)) {
               await CacheService.instance.saveBudgets(
                 op.walletId,
@@ -692,7 +823,10 @@ class Outbox {
     final dio = ApiClient.instance.dio;
     switch (op.kind) {
       case OutboxKind.transactionCreate:
-        await dio.post('/wallets/${op.walletId}/transactions', data: op.payload);
+        await dio.post(
+          '/wallets/${op.walletId}/transactions',
+          data: op.payload,
+        );
         break;
       case OutboxKind.transactionUpdate:
         final id = op.payload['id'] as String;
@@ -704,12 +838,16 @@ class Outbox {
         await dio.delete('/wallets/${op.walletId}/transactions/$id');
         break;
       case OutboxKind.savingsDeposit:
-        await dio.post('/wallets/${op.walletId}/savings/deposit',
-            data: {'amount': op.payload['amount']});
+        await dio.post(
+          '/wallets/${op.walletId}/savings/deposit',
+          data: {'amount': op.payload['amount']},
+        );
         break;
       case OutboxKind.savingsWithdraw:
-        await dio.post('/wallets/${op.walletId}/savings/withdraw',
-            data: {'amount': op.payload['amount']});
+        await dio.post(
+          '/wallets/${op.walletId}/savings/withdraw',
+          data: {'amount': op.payload['amount']},
+        );
         break;
       case OutboxKind.savingsWithdrawAll:
         await dio.post('/wallets/${op.walletId}/savings/withdraw-all');
@@ -718,13 +856,18 @@ class Outbox {
         final data = op.payload;
         final id = data['id'] as String?;
         if (id == null || id.startsWith('local_')) {
-          await dio.post('/wallets/${op.walletId}/budgets', data: {
-            'category': data['category'],
-            'limitAmount': data['limitAmount'],
-          });
+          await dio.post(
+            '/wallets/${op.walletId}/budgets',
+            data: {
+              'category': data['category'],
+              'limitAmount': data['limitAmount'],
+            },
+          );
         } else {
-          await dio.patch('/wallets/${op.walletId}/budgets/$id',
-              data: {'limitAmount': data['limitAmount']});
+          await dio.patch(
+            '/wallets/${op.walletId}/budgets/$id',
+            data: {'limitAmount': data['limitAmount']},
+          );
         }
         break;
       case OutboxKind.budgetDelete:
@@ -733,14 +876,19 @@ class Outbox {
       case OutboxKind.categoryCreate:
         final data = op.payload;
         try {
-          await dio.post('/categories', data: {
-            'id': data['id'],
-            'type': data['type'],
-            'name': data['name'],
-          });
+          await dio.post(
+            '/categories',
+            data: {
+              'id': data['id'],
+              'type': data['type'],
+              'name': data['name'],
+            },
+          );
         } on DioException catch (e) {
           final body = e.response?.data;
-          final error = (body is Map && body['error'] is Map) ? body['error'] as Map : null;
+          final error = (body is Map && body['error'] is Map)
+              ? body['error'] as Map
+              : null;
           final details = error?['details'];
           // Fusion idempotente : la catégorie existe déjà côté serveur → succès côté file.
           if (e.response?.statusCode == 409 &&
@@ -819,19 +967,26 @@ class Outbox {
       return res.category;
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
-      final temp = Category(id: clientId, name: name, type: type, isDefault: false);
+      final temp = Category(
+        id: clientId,
+        name: name,
+        type: type,
+        isDefault: false,
+      );
       final cached = await CategoryRepository.instance.loadCache();
       final exists = cached.any((c) => c.id == temp.id);
       if (!exists) {
         await CategoryRepository.instance.saveCache([...cached, temp]);
       }
-      await enqueue(OutboxOp(
-        id: clientId,
-        kind: OutboxKind.categoryCreate,
-        walletId: walletId ?? '',
-        payload: {'id': clientId, 'type': type, 'name': name},
-        createdAt: DateTime.now(),
-      ));
+      await enqueue(
+        OutboxOp(
+          id: clientId,
+          kind: OutboxKind.categoryCreate,
+          walletId: walletId ?? '',
+          payload: {'id': clientId, 'type': type, 'name': name},
+          createdAt: DateTime.now(),
+        ),
+      );
       return temp;
     }
   }
@@ -856,13 +1011,14 @@ class Outbox {
     int? amount,
     String? txId,
   }) async {
-    await enqueue(OutboxOp(
-      id: '${kind}_${DateTime.now().millisecondsSinceEpoch}',
-      kind: kind,
-      walletId: walletId,
-      payload: {'amount': ?amount, 'txId': ?txId},
-      createdAt: DateTime.now(),
-    ));
+    await enqueue(
+      OutboxOp(
+        id: '${kind}_${DateTime.now().millisecondsSinceEpoch}',
+        kind: kind,
+        walletId: walletId,
+        payload: {'amount': ?amount, 'txId': ?txId},
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 }
-

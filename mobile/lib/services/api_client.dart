@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 
 import 'package:dio/dio.dart';
 
@@ -22,6 +23,7 @@ class ApiClient {
         headers: {'Content-Type': 'application/json'},
       ),
     );
+    _dio.interceptors.add(_timingInterceptor());
     _dio.interceptors.add(_retryInterceptor());
     _dio.interceptors.add(_authInterceptor());
   }
@@ -53,6 +55,46 @@ class ApiClient {
 
   String? get accessToken => _accessToken;
 
+  /// Chronomètre chaque tentative réseau sans journaliser les données envoyées.
+  InterceptorsWrapper _timingInterceptor() {
+    return InterceptorsWrapper(
+      onRequest: (options, handler) {
+        options.extra['_mybudget_request_timer'] = Stopwatch()..start();
+        handler.next(options);
+      },
+      onResponse: (response, handler) {
+        _logNetworkTiming(response.requestOptions, response.statusCode, null);
+        handler.next(response);
+      },
+      onError: (error, handler) {
+        _logNetworkTiming(
+          error.requestOptions,
+          error.response?.statusCode,
+          error.type.name,
+        );
+        handler.next(error);
+      },
+    );
+  }
+
+  void _logNetworkTiming(
+    RequestOptions options,
+    int? statusCode,
+    String? errorType,
+  ) {
+    final timer = options.extra['_mybudget_request_timer'];
+    if (timer is! Stopwatch) return;
+    final route = options.uri.path.replaceAll(
+      RegExp(r'/[0-9a-fA-F-]{20,}'),
+      '/:id',
+    );
+    developer.log(
+      'method=${options.method} route=$route status=${statusCode ?? '-'} '
+      'durationMs=${timer.elapsedMilliseconds}${errorType == null ? '' : ' error=$errorType'}',
+      name: 'mybudget.network',
+    );
+  }
+
   /// Nouvel essai automatique pour les LECTURES uniquement (idempotentes) :
   /// 2 tentatives supplémentaires avec délai croissant (1 s puis 3 s).
   InterceptorsWrapper _retryInterceptor() {
@@ -61,7 +103,8 @@ class ApiClient {
         final options = error.requestOptions;
         final isGet = options.method.toUpperCase() == 'GET';
         final attempt = (options.extra['retry_attempt'] as int?) ?? 0;
-        final retriable = isGet &&
+        final retriable =
+            isGet &&
             attempt < 2 &&
             (error.type == DioExceptionType.connectionTimeout ||
                 error.type == DioExceptionType.receiveTimeout ||
@@ -71,7 +114,9 @@ class ApiClient {
           return handler.next(error);
         }
         options.extra['retry_attempt'] = attempt + 1;
-        final delay = attempt == 0 ? const Duration(seconds: 1) : const Duration(seconds: 3);
+        final delay = attempt == 0
+            ? const Duration(seconds: 1)
+            : const Duration(seconds: 3);
         await Future<void>.delayed(delay);
         try {
           final response = await _dio.fetch<dynamic>(options);

@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/dashboard.dart';
 import '../models/transaction.dart';
+import '../models/wallet.dart';
 import '../services/cache_service.dart';
 import '../services/data_repository.dart';
 import '../services/outbox.dart';
@@ -157,7 +159,7 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
       final merged = await Outbox.instance.applyOverlay(page.transactions);
       return TransactionsState(
         items: merged,
-        total: merged.length,
+        total: page.total + (merged.length - page.transactions.length),
         totalExpenses: page.totalExpenses,
         totalIncomes: page.totalIncomes,
         page: page.page,
@@ -234,85 +236,341 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
   /// Crée une opération via l'Outbox et émet l'événement de succès UNIQUEMENT
   /// dans la branche de succès (local ou serveur).
   Future<bool> createTransaction(Transaction tx) async {
+    final timer = Stopwatch()..start();
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return false;
     final oldAvailable = wallet.available;
+    final previousTransactions = state.value;
+    final optimisticId = Outbox.instance.newLocalId();
+    final optimistic = tx.copyWith(id: optimisticId);
+    final balanceDelta = Outbox.balanceDeltaOf(tx);
 
-    final result = await Outbox.instance.createTransaction(wallet.id, tx);
-
-    // Rafraîchit uniquement les valeurs concernées, sans repasser en chargement.
-    await _refreshAfterWrite(queued: result.queued);
-    if (!result.queued) {
-      final refreshed = ref.read(walletControllerProvider).value;
-      if (refreshed != null) {
-        ref
-            .read(transactionMutationProvider.notifier)
-            .emit(
-              walletId: wallet.id,
-              oldAvailable: oldAvailable,
-              newAvailable: refreshed.available,
-            );
+    // Affichage immédiat en mémoire. Le cache persistant reste à l'Outbox pour
+    // éviter de compter deux fois le solde si la requête bascule hors ligne.
+    _patchTransactionList(optimistic);
+    _setOptimisticBalance(wallet, wallet.balance + balanceDelta);
+    try {
+      final result = await Outbox.instance.createTransaction(
+        wallet.id,
+        optimistic,
+      );
+      _removeFromTransactionList(optimisticId);
+      if (result.queued) {
+        await _applyOutboxState(wallet.id);
+      } else {
+        final confirmed = result.transaction ?? tx;
+        _patchTransactionList(confirmed);
+        final balance = result.newBalance;
+        if (balance != null) {
+          _setConfirmedBalance(wallet, balance);
+          ref
+              .read(transactionMutationProvider.notifier)
+              .emit(
+                walletId: wallet.id,
+                oldAvailable: oldAvailable,
+                newAvailable: (balance - wallet.savingsAmount)
+                    .clamp(0, balance)
+                    .toInt(),
+              );
+        } else {
+          _setConfirmedBalance(wallet, wallet.balance);
+        }
       }
+      _refreshAfterWrite();
+      _logMutationTiming(
+        'create',
+        timer.elapsedMilliseconds,
+        confirmed: !result.queued,
+      );
+      return !result.queued;
+    } catch (_) {
+      // Validation métier (dont budget restant) : rollback de l'aperçu local.
+      if (previousTransactions != null) {
+        state = AsyncData(previousTransactions);
+      } else {
+        _removeFromTransactionList(optimisticId);
+      }
+      ref.read(walletControllerProvider.notifier).setWallet(wallet);
+      rethrow;
     }
-    return !result.queued;
   }
 
   /// Met à jour une opération via l'Outbox. Pas d'animation de succès.
   Future<bool> updateTransaction(String walletId, Transaction tx) async {
+    final timer = Stopwatch()..start();
     final before = ref.read(walletControllerProvider).value;
-    final result = await Outbox.instance.updateTransaction(walletId, tx);
-    // Rafraîchit uniquement les valeurs concernées, sans repasser en chargement.
-    await _refreshAfterWrite(queued: result.queued);
-    if (!result.queued && before != null) {
-      final refreshed = ref.read(walletControllerProvider).value;
-      if (refreshed != null) {
-        ref
-            .read(transactionMutationProvider.notifier)
-            .emit(
-              walletId: walletId,
-              oldAvailable: before.available,
-              newAvailable: refreshed.available,
-            );
+    final previousTransactions = state.value;
+    Transaction? oldTransaction;
+    for (final item in previousTransactions?.items ?? const <Transaction>[]) {
+      if (item.id == tx.id) {
+        oldTransaction = item;
+        break;
       }
     }
-    return !result.queued;
+    _patchTransactionList(tx, replace: true);
+    if (before != null && oldTransaction != null) {
+      final balanceDelta =
+          Outbox.balanceDeltaOf(tx) - Outbox.balanceDeltaOf(oldTransaction);
+      final savingsDelta =
+          Outbox.savingsDeltaOf(tx) - Outbox.savingsDeltaOf(oldTransaction);
+      _setOptimisticBalance(
+        before,
+        before.balance + balanceDelta,
+        savingsAmount: before.savingsAmount + savingsDelta,
+      );
+    }
+    try {
+      final result = await Outbox.instance.updateTransaction(walletId, tx);
+      if (result.queued) {
+        await _applyOutboxState(walletId);
+      } else {
+        _patchTransactionList(result.transaction ?? tx, replace: true);
+        if (before != null && result.newBalance != null) {
+          final balance = result.newBalance!;
+          final savingsDelta = oldTransaction == null
+              ? 0
+              : Outbox.savingsDeltaOf(tx) -
+                    Outbox.savingsDeltaOf(oldTransaction);
+          _setConfirmedBalance(
+            before,
+            balance,
+            savingsAmount: before.savingsAmount + savingsDelta,
+          );
+          ref
+              .read(transactionMutationProvider.notifier)
+              .emit(
+                walletId: walletId,
+                oldAvailable: before.available,
+                newAvailable: (balance - before.savingsAmount)
+                    .clamp(0, balance)
+                    .toInt(),
+              );
+        }
+      }
+      _refreshAfterWrite();
+      _logMutationTiming(
+        'update',
+        timer.elapsedMilliseconds,
+        confirmed: !result.queued,
+      );
+      return !result.queued;
+    } catch (_) {
+      if (previousTransactions != null) state = AsyncData(previousTransactions);
+      if (before != null) {
+        ref.read(walletControllerProvider.notifier).setWallet(before);
+      }
+      rethrow;
+    }
   }
 
   Future<bool> deleteTransaction(String walletId, Transaction tx) async {
+    final timer = Stopwatch()..start();
     final before = ref.read(walletControllerProvider).value;
-    final result = await Outbox.instance.deleteTransaction(walletId, tx);
-    await _refreshAfterWrite(queued: result.queued);
-    if (!result.queued && before != null) {
-      final refreshed = ref.read(walletControllerProvider).value;
-      if (refreshed != null) {
-        ref
-            .read(transactionMutationProvider.notifier)
-            .emit(
-              walletId: walletId,
-              oldAvailable: before.available,
-              newAvailable: refreshed.available,
-            );
-      }
+    final previousTransactions = state.value;
+    _removeFromTransactionList(tx.id);
+    if (before != null) {
+      _setOptimisticBalance(before, before.balance - Outbox.balanceDeltaOf(tx));
     }
-    return !result.queued;
+    try {
+      final result = await Outbox.instance.deleteTransaction(walletId, tx);
+      if (result.queued) {
+        await _applyOutboxState(walletId);
+      } else {
+        _removeFromTransactionList(tx.id);
+        if (before != null && result.newBalance != null) {
+          final balance = result.newBalance!;
+          _setConfirmedBalance(before, balance);
+          ref
+              .read(transactionMutationProvider.notifier)
+              .emit(
+                walletId: walletId,
+                oldAvailable: before.available,
+                newAvailable: (balance - before.savingsAmount)
+                    .clamp(0, balance)
+                    .toInt(),
+              );
+        }
+      }
+      _refreshAfterWrite();
+      _logMutationTiming(
+        'delete',
+        timer.elapsedMilliseconds,
+        confirmed: !result.queued,
+      );
+      return !result.queued;
+    } catch (_) {
+      if (previousTransactions != null) state = AsyncData(previousTransactions);
+      if (before != null) {
+        ref.read(walletControllerProvider.notifier).setWallet(before);
+      }
+      rethrow;
+    }
   }
 
-  /// Met à jour l'accueil et les listes impactées après une écriture réussie.
-  /// Ne bascule jamais vers un état « chargement » quand des données existent.
-  Future<void> _refreshAfterWrite({required bool queued}) async {
-    await Future.wait([
-      ref.read(transactionsProvider.notifier).refresh(),
-      ref.read(dashboardControllerProvider.notifier).refresh(),
-      ref.read(walletControllerProvider.notifier).refresh(),
-    ]);
+  void _patchTransactionList(Transaction tx, {bool replace = false}) {
+    final current = state.value;
+    if (current == null) return;
+    final items = [...current.items];
+    final index = items.indexWhere((item) => item.id == tx.id);
+    final previous = index >= 0 ? items[index] : null;
+    var inserted = false;
+    if (index >= 0) {
+      items[index] = tx;
+    } else if (!replace && _matchesCurrentFilter(current, tx)) {
+      items.insert(0, tx);
+      inserted = true;
+    }
+    items.sort((a, b) {
+      final dateOrder = b.date.compareTo(a.date);
+      return dateOrder != 0 ? dateOrder : b.time.compareTo(a.time);
+    });
+    final oldExpenses = previous?.isExpense == true ? previous!.amount : 0;
+    final oldIncomes = previous?.isIncome == true ? previous!.amount : 0;
+    final newExpenses = tx.isExpense && (previous != null || inserted)
+        ? tx.amount
+        : 0;
+    final newIncomes = tx.isIncome && (previous != null || inserted)
+        ? tx.amount
+        : 0;
+    state = AsyncData(
+      current.copyWith(
+        items: items.take(30).toList(),
+        total: current.total + (inserted ? 1 : 0),
+        totalExpenses: current.totalExpenses - oldExpenses + newExpenses,
+        totalIncomes: current.totalIncomes - oldIncomes + newIncomes,
+      ),
+    );
+  }
+
+  bool _matchesCurrentFilter(TransactionsState current, Transaction tx) {
+    if (current.typeFilter == 'expense' && !tx.isExpense) return false;
+    if (current.typeFilter == 'income' && !tx.isIncome) return false;
+    if (current.typeFilter == 'savings' && !tx.isSavings) return false;
+    if (current.categoryFilter != null &&
+        current.categoryFilter != tx.category) {
+      return false;
+    }
+    final search = current.search?.trim().toLowerCase();
+    if (search != null &&
+        search.isNotEmpty &&
+        !'${tx.category} ${tx.description ?? ''}'.toLowerCase().contains(
+          search,
+        )) {
+      return false;
+    }
+    return true;
+  }
+
+  void _removeFromTransactionList(String id) {
+    final current = state.value;
+    if (current == null) return;
+    Transaction? removed;
+    for (final tx in current.items) {
+      if (tx.id == id) {
+        removed = tx;
+        break;
+      }
+    }
+    if (removed == null) return;
+    final items = current.items.where((tx) => tx.id != id).toList();
+    state = AsyncData(
+      current.copyWith(
+        items: items,
+        total: (current.total - 1).clamp(0, current.total),
+        totalExpenses:
+            current.totalExpenses - (removed.isExpense ? removed.amount : 0),
+        totalIncomes:
+            current.totalIncomes - (removed.isIncome ? removed.amount : 0),
+      ),
+    );
+  }
+
+  void _setConfirmedBalance(Wallet wallet, int balance, {int? savingsAmount}) {
+    if (ref.read(walletControllerProvider).value?.id != wallet.id) return;
+    ref
+        .read(walletControllerProvider.notifier)
+        .setWallet(
+          Wallet(
+            id: wallet.id,
+            userId: wallet.userId,
+            name: wallet.name,
+            initialAmount: wallet.initialAmount,
+            startDate: wallet.startDate,
+            currency: wallet.currency,
+            balance: balance,
+            savingsAmount: (savingsAmount ?? wallet.savingsAmount).clamp(
+              0,
+              balance,
+            ),
+          ),
+        );
+  }
+
+  void _setOptimisticBalance(Wallet wallet, int balance, {int? savingsAmount}) {
+    if (ref.read(walletControllerProvider).value?.id != wallet.id) return;
+    ref
+        .read(walletControllerProvider.notifier)
+        .setOptimisticWallet(
+          Wallet(
+            id: wallet.id,
+            userId: wallet.userId,
+            name: wallet.name,
+            initialAmount: wallet.initialAmount,
+            startDate: wallet.startDate,
+            currency: wallet.currency,
+            balance: balance,
+            savingsAmount: (savingsAmount ?? wallet.savingsAmount).clamp(
+              0,
+              balance,
+            ),
+          ),
+        );
+  }
+
+  Future<void> _applyOutboxState(String walletId) async {
+    try {
+      final cached = await CacheService.instance.loadTransactions(walletId);
+      final merged = await Outbox.instance.applyOverlay(cached);
+      final previous = state.value ?? const TransactionsState();
+      state = AsyncData(previous.copyWith(items: merged, total: merged.length));
+      final wallet = await CacheService.instance.loadWallet();
+      if (wallet?.id == walletId) {
+        ref.read(walletControllerProvider.notifier).setWallet(wallet!);
+      }
+    } catch (_) {
+      // L'outbox conserve ses écritures ; la prochaine lecture rechargera le cache.
+    }
+  }
+
+  /// Revalidation en arrière-plan : l'écran n'attend plus trois GET après le POST.
+  void _refreshAfterWrite() {
+    _ignoreRefresh(ref.read(transactionsProvider.notifier).refresh());
+    _ignoreRefresh(ref.read(dashboardControllerProvider.notifier).refresh());
+    _ignoreRefresh(ref.read(walletControllerProvider.notifier).refresh());
     // Ces écrans rafraîchiront leurs données seulement quand ils seront visibles.
     ref.invalidate(statsControllerProvider);
     ref.invalidate(budgetsControllerProvider);
-    try {
-      await ref.read(syncInfoProvider.notifier).refresh();
-    } catch (_) {
-      // L'icône de synchro se rattrapera au prochain retour sur l'écran.
-    }
+    _ignoreRefresh(ref.read(syncInfoProvider.notifier).refresh());
+  }
+
+  void _ignoreRefresh(Future<void> future) {
+    unawaited(
+      future.then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stackTrace) {},
+      ),
+    );
+  }
+
+  void _logMutationTiming(
+    String operation,
+    int durationMs, {
+    required bool confirmed,
+  }) {
+    if (kReleaseMode) return;
+    debugPrint(
+      'mybudget.mutation operation=$operation durationMs=$durationMs serverConfirmed=$confirmed',
+    );
   }
 
   Future<void> refresh() async {
@@ -503,20 +761,29 @@ final transactionsProvider =
 /// Phase 6 — tableau de bord. En cas de coupure réseau :
 /// fallback sur le dernier cache réel + bandeau hors-ligne.
 class DashboardController extends AsyncNotifier<DashboardData?> {
+  Future<void> _flushOutboxQuietly() async {
+    try {
+      await Outbox.instance.flush();
+    } catch (_) {
+      // Le cache reste consultable même si la synchronisation échoue.
+    }
+  }
+
   @override
   Future<DashboardData?> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return null;
-    await Outbox.instance.flush();
     final cachedRaw = await CacheService.instance.loadDashboard(wallet.id);
     if (cachedRaw != null) {
       // Cache affiché immédiatement ; revalidation en arrière-plan.
       unawaited(_refreshFromNetwork(wallet.id, cachedRaw));
+      unawaited(_flushOutboxQuietly());
       final fromCache = _fromCache(wallet.id, cachedRaw);
       return fromCache.withLatest(
         await Outbox.instance.applyOverlay(fromCache.latestTransactions),
       );
     }
+    unawaited(_flushOutboxQuietly());
     try {
       final data = await DataRepository.instance.dashboard(wallet.id);
       await CacheService.instance.saveDashboard(wallet.id, data);

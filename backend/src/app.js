@@ -1,5 +1,6 @@
 const express = require('express');
 const helmet = require('helmet');
+const compression = require('compression');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
@@ -22,6 +23,17 @@ const app = express();
 
 app.set('trust proxy', 1);
 app.use(helmet());
+// Compresse les réponses JSON suffisamment volumineuses, sans intercepter
+// les fichiers, téléchargements ou flux éventuels.
+app.use(
+  compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      const contentType = res.getHeader('Content-Type');
+      return typeof contentType === 'string' && /application\/(?:[\w.+-]*\+)?json\b/i.test(contentType);
+    },
+  })
+);
 app.use(express.json({ limit: '256kb' }));
 app.use(express.urlencoded({ extended: false }));
 

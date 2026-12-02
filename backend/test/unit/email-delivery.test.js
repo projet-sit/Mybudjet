@@ -6,7 +6,7 @@ const { sendRegistrationCode } = require('../../src/services/emailDeliveryServic
 const payload = {
   email: 'awa@example.com',
   code: '012345',
-  expiresMinutes: 10,
+  expiresMinutes: 5,
 };
 
 test('envoie le code avec Resend et ne divulgue pas le secret au client', async () => {
@@ -28,7 +28,7 @@ test('envoie le code avec Resend et ne divulgue pas le secret au client', async 
   assert.deepEqual(sent.to, ['awa@example.com']);
   assert.equal(sent.from, 'MyBudget <otp@example.test>');
   assert.match(sent.text, /012345/);
-  assert.match(sent.html, /10 minutes/);
+  assert.match(sent.html, /5 minutes/);
 });
 
 test('refuse de signaler une livraison si Resend retourne une erreur', async () => {

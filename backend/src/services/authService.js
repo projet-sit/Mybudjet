@@ -12,7 +12,7 @@ const BCRYPT_ROUNDS = 10;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Numéro international : + suivi du code pays puis 7 à 14 chiffres (ex. +22997000000)
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
-const REGISTRATION_OTP_TTL_MINUTES = 10;
+const REGISTRATION_OTP_TTL_MINUTES = 5;
 const REGISTRATION_OTP_MAX_ATTEMPTS = 5;
 const REGISTRATION_OTP_MAX_RESENDS = 2;
 

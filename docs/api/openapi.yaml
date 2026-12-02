@@ -124,7 +124,7 @@ paths:
     post:
       tags: [Auth]
       summary: Demander un OTP d'inscription par e-mail
-      description: Nécessite un SMTP configuré. Le code expire après 10 minutes; 3 demandes par e-mail/téléphone et par heure.
+      description: Nécessite un fournisseur d’e-mail configuré. Le code expire après 5 minutes; 3 demandes par e-mail/téléphone et par heure.
       security: []
       operationId: requestRegistrationCode
       x-rate-limit: "30 requêtes / 15 min / IP"
@@ -1641,7 +1641,7 @@ components:
             channel: { type: string, enum: [email] }
             destination: { type: string, example: a***@example.com }
             expiresAt: { type: string, format: date-time }
-            expiresInSeconds: { type: integer, example: 600 }
+            expiresInSeconds: { type: integer, example: 300 }
     LoginRequest:
       type: object
       required: [password]

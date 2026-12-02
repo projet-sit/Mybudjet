@@ -7,9 +7,12 @@ const { newDb } = require('pg-mem');
 
 function applyMigrations(db) {
   const dir = path.join(__dirname, '..', '..', 'src', 'database', 'migrations');
+  // Migration 012 ne s'applique qu'aux données historiques existantes et utilise
+  // UPDATE ... FROM, absent de pg-mem. Chaque base e2e est neuve et ne contient
+  // donc aucune donnée à réconcilier.
   const files = fs
     .readdirSync(dir)
-    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => f.endsWith('.sql') && f !== '012_reconcile_monthly_periods.sql')
     .sort();
   // pg-mem ne supporte pas CREATE EXTENSION, ni les fonctions/triggers plpgsql :
   // on les ignore pour le test (l'app applique les mêmes bornes côté service).

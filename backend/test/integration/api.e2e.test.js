@@ -64,12 +64,15 @@ test('santé publique + healthcheck', async () => {
 test('inscription → portefeuille → dépenses → budget → épargne → reset → annulation', async () => {
   app = await startApp();
   const { token, walletId } = await setupWallet();
+  // Les statistiques demandées plus bas portent sur le mois courant. Garder la
+  // date de l’opération dans ce mois rend le scénario indépendant du calendrier.
+  const today = new Date().toISOString().slice(0, 10);
 
   // 1. Dépense classique
   const expense = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 7000, category: 'Alimentation', description: 'Courses', date: '2026-11-15', time: '10:00' },
+    body: { type: 'expense', amount: 7000, category: 'Alimentation', description: 'Courses', date: today, time: '10:00' },
   });
   assert.equal(expense.status, 201);
   assert.equal(expense.json.data.newBalance, 93000);

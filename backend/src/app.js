@@ -18,6 +18,10 @@ const categoryRoutes = require('./routes/categories');
 const meRoutes = require('./routes/me');
 const cielRoutes = require('./routes/cielRoutes');
 const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
+const { readAdminConfig } = require('./admin/config');
+const { isAdminApiPath, applyAdminHttpPolicy } = require('./admin/http-policy');
+const adminAuthRoutes = require('./admin/authRoutes');
+const adminPlatformRoutes = require('./admin/platformRoutes');
 
 const app = express();
 
@@ -38,8 +42,22 @@ app.use(express.json({ limit: '256kb' }));
 app.use(express.urlencoded({ extended: false }));
 
 const corsOrigin = env.corsOrigin === '*' ? true : env.corsOrigin.split(',');
-app.use(cors({ origin: corsOrigin }));
-
+const publicCors = cors({ origin: corsOrigin });
+const adminCorsConfig = readAdminConfig();
+const adminCors = cors({
+  origin: adminCorsConfig.allowedOrigin || false,
+  credentials: true,
+  methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-CSRF', 'X-Admin-TOTP'],
+  maxAge: 600,
+});
+app.use((req, res, next) => {
+  if (!isAdminApiPath(req.path)) return publicCors(req, res, next);
+  return adminCors(req, res, (error) => {
+    if (error) return next(error);
+    return next();
+  });
+});
 if (env.nodeEnv !== 'test') {
   app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
 }
@@ -56,6 +74,7 @@ app.use(
     message: { success: false, error: { code: 'RATE_LIMITED', message: 'Trop de requêtes, réessaie plus tard' } },
   })
 );
+app.use(applyAdminHttpPolicy);
 
 // Endpoints Ciel Phase 5 (Directs & API v1)
 app.use('/', cielRoutes);
@@ -73,6 +92,8 @@ app.use('/api/v1/wallets', budgetRoutes);
 app.use('/api/v1/wallets', periodRoutes);
 app.use('/api/v1/wallets', goalRoutes);
 app.use('/api/v1/enterprise', enterpriseDocumentRoutes);
+app.use('/admin/api/v1/auth', adminAuthRoutes);
+app.use('/admin/api/v1', adminPlatformRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

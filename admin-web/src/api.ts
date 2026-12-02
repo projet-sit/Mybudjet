@@ -1,0 +1,177 @@
+const apiBase = ((import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined) ?? '/admin/api/v1').replace(/\/$/, '');
+import type { AdminCompanyRow, AdminUserRow, ListQuery, PageResult } from './modules/contracts';
+let accessToken: string | null = null;
+let csrfToken: string | null = null;
+let refreshInFlight: Promise<AdminSession & { csrfToken: string }> | null = null;
+
+export type AdminAccount = {
+  id: string;
+  email: string;
+  role: 'super_admin' | 'finance' | 'support' | 'lecture_seule';
+};
+
+export type AdminSession = {
+  admin: AdminAccount;
+  accessToken: string;
+  expiresIn: number;
+  backupCodes?: string[];
+};
+
+export type LoginChallenge = {
+  nextStep: 'totp' | 'setup';
+  challengeToken: string;
+};
+export type DashboardSummary = Record<string, number | string | null>;
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+export function csrfCookie() {
+  const entry = document.cookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('admin_csrf='));
+  return entry ? decodeURIComponent(entry.slice('admin_csrf='.length)) : null;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  includeAccess = true,
+  allowRefresh = true,
+): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  const headers = new Headers(options.headers);
+  if (options.body && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (includeAccess && accessToken) {
+    headers.set('Authorization', 'Bearer ' + accessToken);
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    const csrf = csrfToken ?? csrfCookie();
+    if (csrf) headers.set('X-Admin-CSRF', csrf);
+  }
+
+  const response = await fetch(apiBase + path, {
+    ...options,
+    method,
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (response.status === 401 && includeAccess && accessToken && allowRefresh) {
+    try {
+      const session = await refreshAccessToken();
+      setAccessToken(session.accessToken);
+      return request<T>(path, options, includeAccess, false);
+    } catch {
+      window.dispatchEvent(new Event('admin:session-expired'));
+      const error = new Error('ADMIN_SESSION_EXPIRED');
+      Object.assign(error, { status: 401 });
+      throw error;
+    }
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: { code?: string } } | null;
+    const error = new Error(body?.error?.code ?? 'ADMIN_REQUEST_FAILED');
+    Object.assign(error, { status: response.status });
+    throw error;
+  }
+  if (response.status === 204) return undefined as T;
+  if (response.headers.get('content-type')?.includes('text/csv')) return response.blob() as Promise<T>;
+  return response.json() as Promise<T>;
+}
+
+function listParams(query: Omit<ListQuery, 'signal'> & { filters?: { status?: string; country?: string } }) {
+  const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder });
+  if (query.filters?.status && query.filters.status !== 'all') params.set('status', query.filters.status === 'active' ? 'actif' : 'suspendu');
+  if (query.filters?.country) params.set('country', query.filters.country);
+  return params.toString();
+}
+
+function refreshAccessToken() {
+  if (!refreshInFlight) {
+    refreshInFlight = adminApi.refresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+export const adminApi = {
+  csrf() {
+    return request<{ csrfToken: string }>('/auth/csrf', {}, false).then(({ csrfToken: token }) => {
+      csrfToken = token;
+    });
+  },
+  login(email: string, password: string) {
+    return request<LoginChallenge>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }, false);
+  },
+  setupTotp(challengeToken: string) {
+    return request<{ qrCodeDataUrl: string }>('/auth/setup-totp', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + challengeToken },
+    }, false);
+  },
+  verifyTotp(challengeToken: string, value: { code: string } | { backupCode: string }) {
+    return request<AdminSession & { csrfToken: string }>('/auth/verify-totp', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + challengeToken },
+      body: JSON.stringify(value),
+    }, false).then((session) => {
+      csrfToken = session.csrfToken;
+      return session;
+    });
+  },
+  me() {
+    return request<{ admin: AdminAccount }>('/auth/me');
+  },
+  refresh() {
+    return request<AdminSession & { csrfToken: string }>('/auth/refresh', {
+      method: 'POST',
+      body: '{}',
+    }, false).then((session) => {
+      csrfToken = session.csrfToken;
+      return session;
+    });
+  },
+  logout() {
+    return request<void>('/auth/logout', { method: 'POST', body: '{}' });
+  },
+  dashboardSummary() {
+    return request<DashboardSummary>('/dashboard/summary');
+  },
+  users(query: Omit<ListQuery, 'signal'> & { filters: { status: string; country: string }; signal?: AbortSignal }) {
+    return request<PageResult<AdminUserRow>>(`/users?${listParams(query)}`, { signal: query.signal });
+  },
+  companies(query: Omit<ListQuery, 'signal'> & { filters: { status: string; country: string }; signal?: AbortSignal }) {
+    return request<PageResult<AdminCompanyRow>>(`/companies?${listParams(query)}`, { signal: query.signal });
+  },
+  exportUsers(query: { search: string; sortBy: string; sortOrder: 'asc' | 'desc'; filters: { status: string; country: string } }) {
+    return request<Blob>(`/users/export.csv?${listParams({ page: 1, pageSize: 100, ...query })}`);
+  },
+  exportCompanies(query: { search: string; sortBy: string; sortOrder: 'asc' | 'desc'; filters: { status: string; country: string } }) {
+    return request<Blob>(`/companies/export.csv?${listParams({ page: 1, pageSize: 100, ...query })}`);
+  },
+  reauthTotp(code: string) {
+    return request<{ accessToken: string }>('/auth/reauth-totp', { method: 'POST', body: JSON.stringify({ code }) }).then(({ accessToken: token }) => { setAccessToken(token); });
+  },
+  setUserStatus(id: string, status: 'actif' | 'suspendu') {
+    return request<{ user: { id: string; status: string } }>(`/users/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+  },
+  revokeUserSessions(id: string) {
+    return request<{ id: string; revokedRefreshTokens: number }>(`/users/${encodeURIComponent(id)}/revoke-sessions`, { method: 'POST', body: '{}' });
+  },
+  setCompanyStatus(id: string, status: 'actif' | 'suspendu') {
+    return request<{ company: { id: string; status: string } }>(`/companies/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+  },
+};
+
+export function isUnauthorized(error: unknown) {
+  return typeof error === 'object' && error !== null && 'status' in error && (error as { status: number }).status === 401;
+}

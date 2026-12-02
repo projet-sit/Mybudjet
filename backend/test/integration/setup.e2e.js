@@ -44,6 +44,7 @@ function applyMigrations(db) {
 /** Démarre tout : base mémoire + migrations + vrai app Express sur port aléatoire. */
 async function startApp() {
   const db = newDb();
+  const { DataType } = require('pg-mem');
   db.public.registerFunction({
     name: 'gen_random_uuid',
     returns: 'uuid',
@@ -52,7 +53,28 @@ async function startApp() {
     impure: true,
     implementation: () => require('crypto').randomUUID(),
   });
-  const { DataType } = require('pg-mem');
+  // PostgreSQL fournit jsonb_typeof pour le CHECK de la migration admin.
+  // pg-mem ne l'implémente pas; reproduire le type JSON observé par le test.
+  db.public.registerFunction({
+    name: 'jsonb_typeof',
+    args: [DataType.jsonb],
+    returns: DataType.text,
+    implementation: (value) => {
+      if (value === null) return 'null';
+      if (Array.isArray(value)) return 'array';
+      if (typeof value === 'object') return 'object';
+      if (typeof value === 'string') return 'string';
+      if (typeof value === 'boolean') return 'boolean';
+      if (typeof value === 'number') return 'number';
+      return null;
+    },
+  });
+  db.public.registerFunction({
+    name: 'btrim',
+    args: [DataType.text],
+    returns: DataType.text,
+    implementation: (value) => (value == null ? null : String(value).trim()),
+  });
   db.public.registerFunction({
     name: 'to_char',
     args: [DataType.date, DataType.text],
@@ -75,9 +97,23 @@ async function startApp() {
 
   const { Pool: MemPool } = db.adapters.createPg();
 
+  // Les variables doivent être en place avant le premier import de config/env
+  // (config/db l'importe), sinon les tokens de test sont signés avec un secret
+  // aléatoire généré avant l'initialisation du serveur.
+  process.env.NODE_ENV = 'test';
+  process.env.JWT_SECRET = 'e2e_secret_for_tests_only_not_for_production';
+  process.env.JWT_ACCESS_EXPIRES_IN = '1h';
+  process.env.JWT_REFRESH_EXPIRES_IN = '30d';
+
+  // Chaque test a une base neuve. Vider les modules applicatifs empêche les
+  // services mis en cache de garder la query function de la base précédente.
+  const sourceDir = path.join(__dirname, '..', '..', 'src');
+  for (const modulePath of Object.keys(require.cache)) {
+    if (modulePath.startsWith(sourceDir + path.sep)) delete require.cache[modulePath];
+  }
+
   // Branche le pool pg-mem sur la config db existante AVANT que l'app ne la charge.
   const configPath = require.resolve('../../src/config/db');
-  delete require.cache[configPath];
   const dbModule = require(configPath);
   const pool = new MemPool();
   dbModule.pool = pool;
@@ -100,12 +136,6 @@ async function startApp() {
     const r = await pool.query('SELECT 1 AS ok');
     return r.rows[0].ok === 1;
   };
-
-  // Variables d'environnement avant de charger l'app.
-  process.env.NODE_ENV = 'test';
-  process.env.JWT_SECRET = 'e2e_secret_for_tests_only_not_for_production';
-  process.env.JWT_ACCESS_EXPIRES_IN = '1h';
-  process.env.JWT_REFRESH_EXPIRES_IN = '30d';
 
   const app = require('../../src/app');
   const server = await new Promise((resolve) => {

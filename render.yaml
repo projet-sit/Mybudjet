@@ -28,4 +28,48 @@ services:
         value: MyBudget
       - key: CORS_ORIGIN
         value: "*"
+      # Admin API uses its own exact-origin CORS policy; public mobile CORS stays unchanged.
+      - key: ADMIN_JWT_SECRET
+        sync: false
+      - key: ADMIN_REFRESH_SECRET
+        sync: false
+      - key: ADMIN_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: ADMIN_ALLOWED_ORIGIN
+        sync: false
+      - key: ADMIN_IP_ALLOWLIST
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ADMIN_CHAT_ID
+        sync: false
+
+  - type: web
+    name: mybudget-admin
+    runtime: static
+    rootDir: admin-web
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://mybudjet-rslh.onrender.com; font-src 'self' data:"
+      - path: /*
+        name: Strict-Transport-Security
+        value: "max-age=63072000; includeSubDomains; preload"
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Robots-Tag
+        value: "noindex, nofollow, noarchive, nosnippet"
+    envVars:
+      - key: VITE_ADMIN_API_BASE_URL
+        value: https://mybudjet-rslh.onrender.com/admin/api/v1
 

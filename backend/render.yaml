@@ -14,3 +14,18 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      # Admin isolé: les routes restent fermées tant que ces valeurs ne sont pas définies.
+      - key: ADMIN_JWT_SECRET
+        sync: false
+      - key: ADMIN_REFRESH_SECRET
+        sync: false
+      - key: ADMIN_TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: ADMIN_ALLOWED_ORIGIN
+        sync: false
+      - key: ADMIN_IP_ALLOWLIST
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ADMIN_CHAT_ID
+        sync: false

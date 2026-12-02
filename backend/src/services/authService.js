@@ -81,7 +81,7 @@ async function register({ displayName, email, phone, password }) {
 
   const passwordHash = await bcrypt.hash(pass, BCRYPT_ROUNDS);
   const user = await userRepository.create({ displayName: name, email: mail, phone: tel || null, passwordHash });
-  const tokens = await issueTokens(user.id);
+  const tokens = await issueTokens(user.id, { recordLogin: false });
   return { user, tokens };
 }
 
@@ -257,7 +257,7 @@ async function verifyRegistrationCode({ challengeId, code }) {
   if (result.error) {
     throw ApiError.conflict('OTP_INVALID', 'Code incorrect. Vérifie le code reçu et réessaie.');
   }
-  const tokens = await issueTokens(result.user.id);
+  const tokens = await issueTokens(result.user.id, { recordLogin: false });
   return { user: result.user, tokens };
 }
 
@@ -280,15 +280,26 @@ async function login({ email, phone, password }) {
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
 
-  const tokens = await issueTokens(user.id);
+  if (user.admin_status === 'suspendu') {
+    throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
+  }
+  const tokens = await issueTokens(user.id, { recordLogin: true });
   return { user: userRepository.toPublicUser(user), tokens };
 }
 
-async function issueTokens(userId) {
+async function issueTokens(userId, { recordLogin = false } = {}) {
+  const { rows } = await query('SELECT admin_status,session_version FROM users WHERE id=$1 LIMIT 1', [userId]);
+  const currentUser = rows[0];
+  if (!currentUser || currentUser.admin_status === 'suspendu') {
+    throw ApiError.unauthorized('Session invalide, reconnecte-toi');
+  }
   const refreshToken = generateRefreshToken();
   const expiresAt = new Date(Date.now() + parseDurationMs(env.jwt.refreshExpiresIn));
   await tokenRepository.saveRefreshToken({ userId, tokenHash: hashToken(refreshToken), expiresAt });
-  const accessToken = signAccessToken({ sub: userId });
+  const accessToken = signAccessToken({ sub: userId, sv: Number(currentUser.session_version || 0) });
+  if (recordLogin) {
+    await query('UPDATE users SET last_login_at=now(),last_activity_at=now() WHERE id=$1', [userId]);
+  }
   return { accessToken, refreshToken };
 }
 
@@ -310,7 +321,7 @@ async function refresh({ refreshToken }) {
     throw ApiError.unauthorized('Session invalide, reconnecte-toi');
   }
   await tokenRepository.revokeRefreshToken(hashToken(refreshToken));
-  const tokens = await issueTokens(row.user_id);
+  const tokens = await issueTokens(row.user_id, { recordLogin: false });
   return tokens;
 }
 
@@ -369,8 +380,15 @@ async function resetPassword({ token, newPassword }) {
   return true;
 }
 
-async function getProfile(uid) {  const user = await userRepository.findById(uid);
+async function getProfile(uid, tokenVersion = null) {  const user = await userRepository.findById(uid);
   if (!user) throw ApiError.notFound('Utilisateur introuvable');
+  if (user.admin_status === 'suspendu' || (tokenVersion !== null && Number(user.session_version || 0) !== Number(tokenVersion || 0))) {
+    throw ApiError.unauthorized('Session invalide, reconnecte-toi');
+  }
+  const lastActivityMs = user.last_activity_at ? new Date(user.last_activity_at).getTime() : 0;
+  if (!lastActivityMs || Date.now() - lastActivityMs > 5 * 60 * 1000) {
+    await query('UPDATE users SET last_activity_at=now() WHERE id=$1', [uid]);
+  }
   return userRepository.toPublicUser(user);
 }
 

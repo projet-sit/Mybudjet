@@ -5,6 +5,7 @@
 
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
 const { startApp } = require('./setup.e2e');
 
 let app = null;
@@ -59,6 +60,89 @@ test('santé publique + healthcheck', async () => {
   const res = await api('/health');
   assert.equal(res.status, 200);
   assert.equal(res.json.data.service, 'MYBUDGET API');
+});
+
+test('migration admin: accepte les anciens JWT à la version initiale, révoque les sessions et bloque les comptes suspendus', async () => {
+  app = await startApp();
+  const { token } = await setupWallet();
+  const userId = jwt.decode(token).sub;
+  const jwtSecret = require('../../src/config/env').jwt.secret;
+  const legacyToken = jwt.sign({ sub: userId }, jwtSecret, { expiresIn: '1h' });
+
+  assert.equal((await api('/auth/me', { token: legacyToken })).status, 200);
+
+  await app.pool.query('UPDATE users SET session_version = session_version + 1 WHERE id = $1', [userId]);
+  assert.equal((await api('/auth/me', { token: token })).status, 401, 'l’ancienne session doit être révoquée');
+  assert.equal((await api('/auth/me', { token: legacyToken })).status, 401, 'un ancien JWT sans version vaut 0');
+
+  const currentToken = jwt.sign({ sub: userId, sv: 1 }, jwtSecret, { expiresIn: '1h' });
+  assert.equal((await api('/auth/me', { token: currentToken })).status, 200);
+  await app.pool.query("UPDATE users SET admin_status = 'suspendu' WHERE id = $1", [userId]);
+  assert.equal((await api('/auth/me', { token: currentToken })).status, 401, 'un compte suspendu ne doit plus utiliser son JWT');
+});
+
+test('admin platform: listes paginées sans données privées, export CSV et actions auditées avec permissions', async () => {
+  process.env.ADMIN_JWT_SECRET = 'e2e_admin_jwt_secret_only_for_tests_32_chars';
+  process.env.ADMIN_REFRESH_SECRET = 'e2e_admin_refresh_secret_only_for_tests_32_chars';
+  process.env.ADMIN_TOTP_ENCRYPTION_KEY = '11'.repeat(32);
+  process.env.ADMIN_ALLOWED_ORIGIN = 'http://localhost:4173';
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token-not-used';
+  process.env.TELEGRAM_ADMIN_CHAT_ID = 'test-chat-not-used';
+  app = await startApp();
+  const { token } = await setupWallet();
+  const userId = jwt.decode(token).sub;
+  await app.pool.query("INSERT INTO enterprise_profiles(user_id,name,sector,country_code) VALUES($1,'Atelier E2E','Artisanat','BJ')", [userId]);
+
+  const createAdminToken = async (role) => {
+    const adminId = require('crypto').randomUUID();
+    const sessionId = require('crypto').randomUUID();
+    const email = `${role}_${adminId.slice(0, 8)}@example.test`;
+    await app.pool.query('INSERT INTO admins(id,email,password_hash,role,totp_enabled,totp_secret_encrypted) VALUES($1,$2,\'unused\',$3,TRUE,\'encrypted-test\')', [adminId, email, role]);
+    await app.pool.query('INSERT INTO admin_sessions(id,admin_id,refresh_token_hash,csrf_token_hash,expires_at,last_activity_at,last_totp_verified_at) VALUES($1,$2,$3,$4,now()+interval \'1 hour\',now(),now())', [sessionId, adminId, `refresh-${sessionId}`, `csrf-${sessionId}`]);
+    return jwt.sign({ sid: sessionId, totpAt: Math.floor(Date.now() / 1000) }, process.env.ADMIN_JWT_SECRET, { algorithm: 'HS256', audience: 'admin', issuer: 'mybudget-admin', subject: adminId, expiresIn: '10m' });
+  };
+  const requestAdmin = async (path, adminToken, options = {}) => {
+    const base = app.baseUrl.replace(/\/api\/v1$/, '');
+    const response = await fetch(`${base}/admin/api/v1${path}`, { ...options, headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json', ...(options.headers || {}) } });
+    const body = response.headers.get('content-type')?.includes('text/csv') ? await response.text() : await response.json();
+    return { status: response.status, body };
+  };
+
+  const supportToken = await createAdminToken('support');
+  const summary = await requestAdmin('/dashboard/summary', supportToken);
+  assert.equal(summary.status, 200);
+  assert.equal(summary.body.users, 1);
+  const users = await requestAdmin('/users?page=1&pageSize=1&sortBy=name&sortOrder=asc', supportToken);
+  assert.equal(users.status, 200);
+  assert.equal(users.body.rows.length, 1);
+  assert.equal(users.body.rows[0].id, userId);
+  assert.equal('password_hash' in users.body.rows[0], false);
+  assert.equal('transaction' in users.body.rows[0], false);
+  assert.equal((await requestAdmin('/users?pageSize=101', supportToken)).status, 400);
+  assert.equal((await requestAdmin('/users?sortBy=unknown', supportToken)).status, 400);
+  const userCsv = await requestAdmin('/users/export.csv', supportToken);
+  assert.equal(userCsv.status, 200);
+  assert.match(userCsv.body, /"name","email","phone"/);
+  const companies = await requestAdmin('/companies?pageSize=100', supportToken);
+  assert.equal(companies.status, 200);
+  assert.equal(companies.body.rows[0].name, 'Atelier E2E');
+  assert.equal('invoiceCount' in companies.body.rows[0], false);
+  const companyId = companies.body.rows[0].id;
+
+  const financeToken = await createAdminToken('finance');
+  assert.equal((await requestAdmin('/users', financeToken)).status, 403);
+
+  const forceLogout = await requestAdmin(`/users/${userId}/revoke-sessions`, supportToken, { method: 'POST', body: '{}' });
+  assert.equal(forceLogout.status, 200);
+  assert.equal((await api('/auth/me', { token })).status, 401);
+  const suspend = await requestAdmin(`/users/${userId}/status`, supportToken, { method: 'PATCH', body: JSON.stringify({ status: 'suspendu' }) });
+  assert.equal(suspend.status, 200);
+  assert.equal(suspend.body.user.status, 'suspended');
+  const suspendCompany = await requestAdmin(`/companies/${companyId}/status`, supportToken, { method: 'PATCH', body: JSON.stringify({ status: 'suspendu' }) });
+  assert.equal(suspendCompany.status, 200);
+  assert.equal(suspendCompany.body.company.status, 'suspended');
+  const audit = await app.pool.query("SELECT action FROM admin_audit_log WHERE action='users.suspended'");
+  assert.equal(audit.rows.length, 1);
 });
 
 test('inscription → portefeuille → dépenses → budget → épargne → reset → annulation', async () => {

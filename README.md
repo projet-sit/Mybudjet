@@ -36,6 +36,7 @@ Règle d'or : `solde = montant initial + Σ revenus − Σ dépenses`, recalcul�
 - Réinitialisation complète du compte (« comme neuf ») : tout est supprimé définitivement, le compte est conservé
 - Export PDF des transactions (nom `operations_AAAA-MM-JJ.pdf`, devise active ; l'export CSV est disponible côté API : `GET /api/v1/wallets/:id/export`)
 - Aide et FAQ intégrée (Profil → Aide et FAQ), fonctionne hors-ligne
+- Préférences persistantes : thèmes clair/sombre/système, français/anglais et 9 devises d'affichage (montants conservés en XOF)
 
 ## Prérequis
 

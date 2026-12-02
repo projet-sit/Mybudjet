@@ -5,54 +5,79 @@ import 'date_format.dart';
 
 /// Devises supportées. Le montant est TOUJOURS stocké en base en XOF (entier) ;
 /// la devise n'influe que sur l'affichage et la saisie.
-const supportedCurrencies = ['XOF', 'EUR', 'USD'];
+const supportedCurrencies = [
+  'XOF',
+  'XAF',
+  'USD',
+  'EUR',
+  'GBP',
+  'NGN',
+  'GHS',
+  'MAD',
+  'CAD',
+];
 
 const currencyLabels = {
   'XOF': 'Franc CFA (FCFA)',
+  'XAF': 'Franc CFA d’Afrique centrale (FCFA)',
   'EUR': 'Euro (€)',
   'USD': 'Dollar américain (\$)',
+  'GBP': 'Livre sterling (£)',
+  'NGN': 'Naira nigérian (₦)',
+  'GHS': 'Cedi ghanéen (₵)',
+  'MAD': 'Dirham marocain (د.م.)',
+  'CAD': 'Dollar canadien (CA\$)',
 };
 
 const currencyShortLabels = {
   'XOF': 'FCFA (XOF)',
+  'XAF': 'FCFA (XAF)',
   'EUR': 'Euro (EUR)',
   'USD': 'Dollar (USD)',
+  'GBP': 'Livre (GBP)',
+  'NGN': 'Naira (NGN)',
+  'GHS': 'Cedi (GHS)',
+  'MAD': 'Dirham (MAD)',
+  'CAD': 'Dollar canadien (CAD)',
 };
+
+bool usesWholeCurrencyUnits(String code) => code == 'XOF' || code == 'XAF';
 
 /// Formatage monétaire selon la devise.
 /// - XOF : 0 décimale — « 25 000 FCFA »
 /// - EUR : 2 décimales (virgule) — « 38,11 € »
 /// - USD : 2 décimales — « 41.20 $ »
 /// [amountXof] est toujours l'entier stocké en base (XOF).
-String formatMoney(int amountXof, {bool withCurrency = true, String currency = 'XOF'}) {
+String formatMoney(
+  int amountXof, {
+  bool withCurrency = true,
+  String currency = 'XOF',
+}) {
   final code = supportedCurrencies.contains(currency) ? currency : 'XOF';
   final value = CurrencyService.convertFromXof(amountXof, code);
 
-  switch (code) {
-    case 'EUR':
-      final grouped = NumberFormat('#,##0.00', 'fr_FR')
-          .format(value)
-          .replaceAll('\u00A0', ' ')
-          .replaceAll('\u202F', ' ');
-      return withCurrency ? '$grouped €' : grouped;
-    case 'USD':
-      final grouped = NumberFormat('#,##0.00', 'en_US').format(value);
-      return withCurrency ? '$grouped \$' : grouped;
-    case 'XOF':
-    default:
-      final grouped = NumberFormat('#,##0', 'fr_FR')
-          .format(amountXof)
-          .replaceAll('\u00A0', ' ')
-          .replaceAll('\u202F', ' ');
-      return withCurrency ? '$grouped FCFA' : grouped;
-  }
+  final isZeroDecimal = usesWholeCurrencyUnits(code);
+  final locale =
+      code == 'USD' || code == 'CAD' || code == 'NGN' || code == 'GHS'
+      ? 'en_US'
+      : 'fr_FR';
+  final pattern = isZeroDecimal ? '#,##0' : '#,##0.00';
+  final grouped = NumberFormat(pattern, locale)
+      .format(isZeroDecimal ? value.round() : value)
+      .replaceAll('\u00A0', ' ')
+      .replaceAll('\u202F', ' ');
+  return withCurrency ? '$grouped ${currencySymbol(code)}' : grouped;
 }
 
 /// Forme « devise courante » : lit la devise active du [CurrencyService].
 /// À utiliser dans les écrans (les widgets qui regardent [currencyControllerProvider]
 /// se reconstruisent au changement de devise).
 String formatMoneyCurrent(int amountXof, {bool withCurrency = true}) =>
-    formatMoney(amountXof, withCurrency: withCurrency, currency: CurrencyService.instance.current);
+    formatMoney(
+      amountXof,
+      withCurrency: withCurrency,
+      currency: CurrencyService.instance.current,
+    );
 
 /// Reste du « Budget du mois » en XOF (devise de référence, entiers).
 /// Formule identique côté serveur : base = initial + revenus − épargne.
@@ -71,15 +96,25 @@ int? budgetRemainingXof({
 
 /// Symbole court d'une devise (pour les suffixes de saisie).
 String currencySymbol(String code) => switch (code) {
-      'EUR' => '€',
-      'USD' => '\$',
-      _ => 'FCFA',
-    };
+  'EUR' => '€',
+  'USD' => '\$',
+  'GBP' => '£',
+  'NGN' => '₦',
+  'GHS' => '₵',
+  'MAD' => 'د.م.',
+  'CAD' => 'CA\$',
+  'XAF' || 'XOF' => 'FCFA',
+  _ => code,
+};
 
 /// Saisie utilisateur → entier XOF à stocker. Accepte la virgule et le point.
 /// Une virgule finale (« 10, ») est tolérée (→ 10). Renvoie null si illisible.
 int? enteredToXof(String raw, String currency) {
-  var normalized = raw.trim().replaceAll('\u00A0', '').replaceAll(' ', '').replaceAll(',', '.');
+  var normalized = raw
+      .trim()
+      .replaceAll('\u00A0', '')
+      .replaceAll(' ', '')
+      .replaceAll(',', '.');
   normalized = normalized.replaceAll(RegExp(r'\.$'), ''); // « 10, » → « 10 »
   if (normalized.isEmpty) return null;
   final value = double.tryParse(normalized);

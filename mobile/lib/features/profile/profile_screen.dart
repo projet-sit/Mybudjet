@@ -22,6 +22,8 @@ import '../../services/budget_alerts_service.dart';
 import '../../services/transaction_pdf_export_service.dart';
 import 'currency_sheet.dart';
 import '../reset/reset_flow.dart';
+import '../../l10n/app_localizations.dart';
+
 /// Profil (maquette « MyBudget ») : compte, portefeuille, préférences,
 /// export PDF, déconnexion.
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -46,9 +48,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       await CacheService.instance.shareFile(path);
       if (!mounted) return;
-          } catch (e) {
+    } catch (e) {
       if (mounted) {
-        showErrorSnackBar(context, 'Export PDF impossible. Vérifie ta connexion puis réessaie.');
+        showErrorSnackBar(
+          context,
+          'Export PDF impossible. Vérifie ta connexion puis réessaie.',
+        );
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -83,10 +88,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _resetAll() => showResetAllFlow(context, ref);
 
   /// Sous-titre de la ligne Devise : nom + symbole de la devise active.
-  String _currencySubtitle(CurrencyState state) => switch (state.code) {
-        'EUR' => 'Euro (€)',
-        'USD' => 'Dollar (\$)',
-        _ => 'Franc CFA (FCFA)',
+  String _currencySubtitle(CurrencyState state, AppLocalizations l10n) =>
+      switch (state.code) {
+        'XOF' => l10n.currencyXof,
+        'XAF' => l10n.currencyXaf,
+        'USD' => l10n.currencyUsd,
+        'EUR' => l10n.currencyEur,
+        'GBP' => l10n.currencyGbp,
+        'NGN' => l10n.currencyNgn,
+        'GHS' => l10n.currencyGhs,
+        'MAD' => l10n.currencyMad,
+        'CAD' => l10n.currencyCad,
+        _ => state.code,
       };
 
   /// Interrupteur « Alertes de budget » : à l'activation, demande la permission
@@ -96,7 +109,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final granted = await BudgetAlertsService.instance.requestPermission();
       if (!mounted) return;
       if (!granted) {
-        showWarningSnackBar(context, 'Notifications refusées. Autorise-les dans les réglages Android pour recevoir les alertes de budget.');
+        showWarningSnackBar(
+          context,
+          'Notifications refusées. Autorise-les dans les réglages Android pour recevoir les alertes de budget.',
+        );
         return;
       }
     }
@@ -110,23 +126,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         final status = await Permission.camera.request();
         if (!status.isGranted) {
           if (!context.mounted) return;
-          showErrorSnackBar(context, 'Caméra non autorisée. Autorise-la dans les réglages Android.');
+          showErrorSnackBar(
+            context,
+            'Caméra non autorisée. Autorise-la dans les réglages Android.',
+          );
           return;
         }
       }
       await ref.read(profilePhotoProvider.notifier).setFromPick(source);
-      if (context.mounted) {
-              }
+      if (context.mounted) {}
     } catch (_) {
       if (!context.mounted) return;
-      showErrorSnackBar(context, 'Photo impossible. Vérifie les autorisations de la galerie/caméra.');
+      showErrorSnackBar(
+        context,
+        'Photo impossible. Vérifie les autorisations de la galerie/caméra.',
+      );
     }
   }
 
   Future<void> _removePhoto() async {
     await ref.read(profilePhotoProvider.notifier).clear();
-    if (mounted) {
-          }
+    if (mounted) {}
   }
 
   Future<void> _showPhotoOptions() async {
@@ -176,7 +196,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final user = ref.watch(authControllerProvider).value?.user;
     final wallet = ref.watch(walletControllerProvider).value;
     final currency = ref.watch(currencyControllerProvider);
-    final isDark = (ref.watch(themeControllerProvider).value ?? ThemeMode.light) == ThemeMode.dark;
+    final themeMode =
+        ref.watch(themeControllerProvider).value ?? ThemeMode.system;
+    final locale =
+        ref.watch(localeControllerProvider).value ?? const Locale('fr');
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
     final alerts = ref.watch(alertsEnabledProvider).value ?? true;
     final photoPath = ref.watch(profilePhotoProvider).value;
     final initial = (user?.displayName.trim().isNotEmpty ?? false)
@@ -189,70 +217,89 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
           Text(
-            'Profil',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: scheme.onSurface),
+            l10n.profile,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: scheme.onSurface,
+            ),
           ),
           const SizedBox(height: 16),
           Row(
             children: [
-            Semantics(
-              label: 'Photo de profil – toucher pour changer',
-              button: true,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(34),
-                onTap: _showPhotoOptions,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: 68,
-                      height: 68,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [AppColors.deepGreenLight, AppColors.deepGreen],
+              Semantics(
+                label: 'Photo de profil – toucher pour changer',
+                button: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(34),
+                  onTap: _showPhotoOptions,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              AppColors.deepGreenLight,
+                              AppColors.deepGreen,
+                            ],
+                          ),
+                          shape: BoxShape.circle,
                         ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: photoPath != null
-                          ? ClipOval(
-                              child: Image.file(
-                                File(photoPath),
-                                width: 68,
-                                height: 68,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => Text(
-                                  initial,
-                                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800),
+                        child: photoPath != null
+                            ? ClipOval(
+                                child: Image.file(
+                                  File(photoPath),
+                                  width: 68,
+                                  height: 68,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => Text(
+                                    initial,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : Text(
+                                initial,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                            )
-                          : Text(
-                              initial,
-                              style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800),
+                      ),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: scheme.surface,
+                            border: Border.all(color: scheme.outline),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.photo_camera,
+                              size: 13,
+                              color: Colors.black87,
                             ),
-                    ),
-                    Positioned(
-                      right: -2,
-                      bottom: -2,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: scheme.surface,
-                          border: Border.all(color: scheme.outline),
-                        ),
-                        child: const Padding(
-                          padding: EdgeInsets.all(4),
-                          child: Icon(Icons.photo_camera, size: 13, color: Colors.black87),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -272,7 +319,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       user?.identifier ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -287,7 +337,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [AppColors.deepGreenLight, AppColors.deepGreen, AppColors.deepGreenDark],
+                  colors: [
+                    AppColors.deepGreenLight,
+                    AppColors.deepGreen,
+                    AppColors.deepGreenDark,
+                  ],
                 ),
                 borderRadius: BorderRadius.circular(20),
               ),
@@ -300,7 +354,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(13),
                     ),
-                    child: const Icon(Icons.account_balance_wallet_outlined, color: Colors.white, size: 20),
+                    child: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -320,14 +378,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         const SizedBox(height: 2),
                         Text(
                           'Solde : ${formatMoneyCurrent(wallet.balance)}',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   if (wallet.hasSavings)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(999),
@@ -345,32 +409,86 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
           const SizedBox(height: 22),
-          _sectionLabel(context, 'Préférences'),
+          _sectionLabel(context, l10n.preferences),
           const SizedBox(height: 8),
           _card(
             context,
             children: [
-              SwitchListTile.adaptive(
-                value: isDark,
-                onChanged: (value) => ref.read(themeControllerProvider.notifier).setDark(value),
-                secondary: Icon(Icons.dark_mode_outlined, color: scheme.primary),
-                title: const _TileTitle('Mode sombre'),
-                subtitle: const _TileSubtitle('Confort visuel le soir'),
+              ListTile(
+                leading: Icon(Icons.palette_outlined, color: scheme.primary),
+                title: _TileTitle(l10n.appearance),
+                subtitle: DropdownButtonHideUnderline(
+                  child: DropdownButton<ThemeMode>(
+                    value: themeMode,
+                    isExpanded: true,
+                    items: [
+                      DropdownMenuItem(
+                        value: ThemeMode.light,
+                        child: Text(l10n.lightTheme),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.dark,
+                        child: Text(l10n.darkTheme),
+                      ),
+                      DropdownMenuItem(
+                        value: ThemeMode.system,
+                        child: Text(l10n.systemTheme),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        ref
+                            .read(themeControllerProvider.notifier)
+                            .setMode(value);
+                      }
+                    },
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
+                leading: Icon(Icons.language_outlined, color: scheme.primary),
+                title: _TileTitle(l10n.language),
+                subtitle: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: locale.languageCode,
+                    isExpanded: true,
+                    items: [
+                      DropdownMenuItem(value: 'fr', child: Text(l10n.french)),
+                      DropdownMenuItem(value: 'en', child: Text(l10n.english)),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        ref
+                            .read(localeControllerProvider.notifier)
+                            .setLanguage(value);
+                      }
+                    },
+                  ),
+                ),
               ),
               Divider(height: 1, color: scheme.outline),
               SwitchListTile.adaptive(
                 value: alerts,
                 onChanged: (value) => _toggleBudgetAlerts(value),
-                secondary: Icon(Icons.notifications_outlined, color: scheme.primary),
+                secondary: Icon(
+                  Icons.notifications_outlined,
+                  color: scheme.primary,
+                ),
                 title: const _TileTitle('Alertes de budget'),
-                subtitle: const _TileSubtitle('Notifier à 80 % et 100 % du budget'),
+                subtitle: const _TileSubtitle(
+                  'Notifier à 80 % et 100 % du budget',
+                ),
               ),
               Divider(height: 1, color: scheme.outline),
               ListTile(
                 leading: Icon(Icons.payments_outlined, color: scheme.primary),
-                title: const _TileTitle('Devise'),
-                subtitle: _TileSubtitle(_currencySubtitle(currency)),
-                trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                title: _TileTitle(l10n.currency),
+                subtitle: _TileSubtitle(_currencySubtitle(currency, l10n)),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
                 onTap: _showCurrencyPicker,
               ),
             ],
@@ -391,12 +509,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       : 'Mise de côté : ${formatMoneyCurrent(wallet.savingsAmount)}',
                 ),
                 enabled: wallet != null,
-                trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
                 onTap: wallet == null ? null : () => context.push('/savings'),
               ),
               Divider(height: 1, color: scheme.outline),
               ListTile(
-                leading: Icon(Icons.picture_as_pdf_outlined, color: scheme.primary),
+                leading: Icon(
+                  Icons.picture_as_pdf_outlined,
+                  color: scheme.primary,
+                ),
                 title: const _TileTitle('Exporter mes transactions'),
                 subtitle: const _TileSubtitle('PDF — historique complet'),
                 enabled: wallet != null,
@@ -420,24 +544,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ListTile(
                 leading: Icon(Icons.help_outline, color: scheme.primary),
                 title: const _TileTitle('Aide et FAQ'),
-                subtitle: const _TileSubtitle('Réponses aux questions fréquentes'),
-                trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                subtitle: const _TileSubtitle(
+                  'Réponses aux questions fréquentes',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
                 onTap: () => context.push('/help'),
               ),
               Divider(height: 1, color: scheme.outline),
               ListTile(
                 leading: Icon(Icons.policy_outlined, color: scheme.primary),
                 title: const _TileTitle('Politique de confidentialité'),
-                subtitle: const _TileSubtitle('Données collectées, stockage et vos droits'),
-                trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                subtitle: const _TileSubtitle(
+                  'Données collectées, stockage et vos droits',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
                 onTap: () => context.push('/privacy-policy'),
               ),
               Divider(height: 1, color: scheme.outline),
               ListTile(
                 leading: Icon(Icons.chat_outlined, color: scheme.primary),
                 title: const _TileTitle('Nous contacter'),
-                subtitle: const _TileSubtitle('Poser votre question via WhatsApp'),
-                trailing: Icon(Icons.open_in_new_rounded, color: scheme.onSurfaceVariant, size: 18),
+                subtitle: const _TileSubtitle(
+                  'Poser votre question via WhatsApp',
+                ),
+                trailing: Icon(
+                  Icons.open_in_new_rounded,
+                  color: scheme.onSurfaceVariant,
+                  size: 18,
+                ),
                 onTap: _contactSupport,
               ),
             ],
@@ -477,14 +617,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 context: context,
                 builder: (dialogContext) => AlertDialog(
                   title: const Text('Se déconnecter ?'),
-                  content: const Text('Tes données resteront enregistrées sur le serveur.'),
+                  content: const Text(
+                    'Tes données resteront enregistrées sur le serveur.',
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(dialogContext, false),
                       child: const Text('Annuler'),
                     ),
                     FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.error,
+                      ),
                       onPressed: () => Navigator.pop(dialogContext, true),
                       child: const Text('Déconnexion'),
                     ),
@@ -523,7 +667,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _deleteAccount() async {
     final pending = await Outbox.instance.count();
     if (!mounted) return;
-    if (pending > 0) {      final proceed = await showDialog<bool>(
+    if (pending > 0) {
+      final proceed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Opérations en attente'),
@@ -548,10 +693,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final offline = results.every((r) => r == ConnectivityResult.none);
     if (offline) {
       if (!mounted) return;
-      showWarningSnackBar(context, 'Connectez-vous à internet pour supprimer votre compte.');
+      showWarningSnackBar(
+        context,
+        'Connectez-vous à internet pour supprimer votre compte.',
+      );
       return;
     }
-    if (!mounted) return;    final confirmed = await showDialog<bool>(
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Supprimer définitivement ?'),
@@ -565,7 +714,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: const Text('Annuler'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Supprimer définitivement'),
           ),
         ],
@@ -575,13 +727,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       try {
         await ref.read(authControllerProvider.notifier).deleteAccount();
         if (!mounted) return;
-                if (mounted) context.go('/login');
+        if (mounted) context.go('/login');
       } catch (e) {
         if (!mounted) return;
         showErrorSnackBar(context, AuthController.messageFrom(e));
       }
     }
   }
+
   Widget _sectionLabel(BuildContext context, String label) {
     return Text(
       label,
@@ -614,7 +767,10 @@ class _TileTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700));
+    return Text(
+      text,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+    );
   }
 }
 
@@ -627,7 +783,10 @@ class _TileSubtitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      style: TextStyle(
+        fontSize: 11,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }

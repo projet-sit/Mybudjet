@@ -5,17 +5,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/money.dart';
 import '../../providers/currency_provider.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Panneau de sélection de la devise (Profil → Devise).
 ///
-/// - 3 devises uniquement : Franc CFA (XOF) par défaut, Euro (EUR), Dollar (USD) ;
+/// - neuf devises disponibles, XOF sélectionné par défaut ;
 /// - affichage uniquement du nom et du symbole de chaque devise ;
 /// - les taux sont rafraîchis en arrière-plan, rien n'est affiché à ce sujet ;
-/// - au changement : confirmation « Les montants seront convertis au taux du jour ».
+/// - au changement : confirmation de conversion vers la devise sélectionnée.
 class CurrencySheet extends ConsumerWidget {
   const CurrencySheet({super.key});
 
   Future<void> _pick(BuildContext context, WidgetRef ref, String code) async {
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
     final current = ref.read(currencyControllerProvider).code;
     if (code == current) {
       Navigator.of(context).pop();
@@ -25,25 +31,25 @@ class CurrencySheet extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Changer de devise'),
-        content: const Text('Les montants seront convertis au taux du jour'),
+        title: Text(l10n.changeCurrency),
+        content: Text(l10n.currencyConversionNotice),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Changer'),
+            child: Text(l10n.change),
           ),
         ],
       ),
     );
     if (confirmed != true) return;
     await ref.read(currencyControllerProvider.notifier).setCurrency(code);
-    if (code == 'USD') {
+    if (code != 'XOF' && code != 'XAF' && code != 'EUR') {
       // Taux le plus frais possible juste après le basculement — silencieux.
-      unawaited(ref.read(currencyControllerProvider.notifier).refreshUsdRate());
+      unawaited(ref.read(currencyControllerProvider.notifier).refreshRates());
     }
     if (context.mounted) Navigator.of(context).pop();
   }
@@ -51,6 +57,11 @@ class CurrencySheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
     final state = ref.watch(currencyControllerProvider);
 
     return SafeArea(
@@ -62,7 +73,7 @@ class CurrencySheet extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Devise',
+              l10n.currency,
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
@@ -84,7 +95,11 @@ class CurrencySheet extends ConsumerWidget {
 }
 
 class _CurrencyTile extends StatelessWidget {
-  const _CurrencyTile({required this.code, required this.selected, required this.onTap});
+  const _CurrencyTile({
+    required this.code,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String code;
   final bool selected;
@@ -96,7 +111,9 @@ class _CurrencyTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: selected ? scheme.primary.withValues(alpha: 0.08) : scheme.surface,
+        color: selected
+            ? scheme.primary.withValues(alpha: 0.08)
+            : scheme.surface,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -105,7 +122,9 @@ class _CurrencyTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: selected ? scheme.primary : scheme.outline),
+              border: Border.all(
+                color: selected ? scheme.primary : scheme.outline,
+              ),
             ),
             child: Row(
               children: [
@@ -120,7 +139,14 @@ class _CurrencyTile extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    currencyLabels[code] ?? code,
+                    _currencyName(
+                      AppLocalizations.of(context) ??
+                          lookupAppLocalizations(
+                            Localizations.maybeLocaleOf(context) ??
+                                const Locale('fr'),
+                          ),
+                      code,
+                    ),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -128,7 +154,8 @@ class _CurrencyTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (selected) Icon(Icons.check_circle, color: scheme.primary, size: 20),
+                if (selected)
+                  Icon(Icons.check_circle, color: scheme.primary, size: 20),
               ],
             ),
           ),
@@ -137,3 +164,16 @@ class _CurrencyTile extends StatelessWidget {
     );
   }
 }
+
+String _currencyName(AppLocalizations l10n, String code) => switch (code) {
+  'XOF' => l10n.currencyXof,
+  'XAF' => l10n.currencyXaf,
+  'USD' => l10n.currencyUsd,
+  'EUR' => l10n.currencyEur,
+  'GBP' => l10n.currencyGbp,
+  'NGN' => l10n.currencyNgn,
+  'GHS' => l10n.currencyGhs,
+  'MAD' => l10n.currencyMad,
+  'CAD' => l10n.currencyCad,
+  _ => code,
+};

@@ -4,17 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/currency_service.dart';
 
-/// État monétaire vu par les écrans : devise active + infos du taux USD.
+/// État monétaire vu par les écrans : devise active + état des taux.
 class CurrencyState {
   const CurrencyState({
     required this.code,
-    required this.usdUpdatedAt,
-    required this.usdIsFallback,
+    required this.ratesUpdatedAt,
+    required this.ratesAreFallback,
   });
 
-  final String code; // 'XOF' | 'EUR' | 'USD'
-  final DateTime? usdUpdatedAt;
-  final bool usdIsFallback;
+  final String code;
+  final DateTime? ratesUpdatedAt;
+  final bool ratesAreFallback;
 }
 
 /// Devise active de l'application.
@@ -25,8 +25,8 @@ class CurrencyState {
 class CurrencyController extends Notifier<CurrencyState> {
   CurrencyState _snapshot() => CurrencyState(
         code: CurrencyService.instance.current,
-        usdUpdatedAt: CurrencyService.instance.usdUpdatedAt,
-        usdIsFallback: CurrencyService.instance.usdRateIsFallback,
+        ratesUpdatedAt: CurrencyService.instance.ratesUpdatedAt,
+        ratesAreFallback: CurrencyService.instance.ratesAreFallback,
       );
 
   @override
@@ -38,9 +38,9 @@ class CurrencyController extends Notifier<CurrencyState> {
     state = _snapshot();
   }
 
-  /// Rafraîchit le taux USD (best effort) — met à jour la date affichée.
-  Future<bool> refreshUsdRate() async {
-    final ok = await CurrencyService.instance.refreshUsdRate();
+  /// Rafraîchit les taux variables (best effort).
+  Future<bool> refreshRates() async {
+    final ok = await CurrencyService.instance.refreshRates();
     state = _snapshot();
     return ok;
   }

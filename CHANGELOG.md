@@ -6,11 +6,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ## Sommaire
 
 - [1.2.0 (2026-11-18)](#120-2026-11-18)
+- [1.3.5 (2026-12-02)](#135-2026-12-02)
+- [1.3.4 (2026-11-18)](#134-2026-11-18)
 - [1.1.0 (2026-11-15)](#110-2026-11-15) - lecture : APK arm64 signé release
 - [1.0.1 (2026-11-14)](#101-2026-11-14)
 - [1.0.0 (2026-11-14)](#100-2026-11-14)
 
-## 1.3.5 (2026-11-18)
+## 1.3.5 (2026-12-02)
+
+### Ajouté
+
+- Choix de la langue (français/anglais) et du thème (clair/sombre/système), enregistrés sur l'appareil.
+- Neuf devises d'affichage : XOF, XAF, EUR, USD, GBP, NGN, GHS, MAD et CAD. Le stockage reste en XOF ; EUR conserve sa parité fixe et les autres taux sont mis en cache avec des valeurs de secours hors ligne.
+
+### Modifié
+
+- Interface localisée sur les écrans d'accueil, opérations, budgets, statistiques et profil ; les catégories par défaut sont traduites uniquement à l'affichage.
+- Rafraîchissement silencieux des taux de change variables.
 
 ### Supprimé
 

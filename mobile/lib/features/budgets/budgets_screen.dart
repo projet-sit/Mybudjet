@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/category_names.dart';
+import '../../l10n/app_localizations.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../providers/currency_provider.dart';
 import '../../services/currency_service.dart';
@@ -44,7 +46,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 Expanded(
                   child: Text(
                     'Budgets',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: scheme.onSurface),
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onSurface,
+                    ),
                   ),
                 ),
                 Container(
@@ -87,7 +93,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       ),
                       const SizedBox(height: 12),
                       FilledButton(
-                        onPressed: () => ref.read(budgetsControllerProvider.notifier).refresh(),
+                        onPressed: () => ref
+                            .read(budgetsControllerProvider.notifier)
+                            .refresh(),
                         child: const Text('Réessayer'),
                       ),
                     ],
@@ -103,7 +111,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.verified_outlined, size: 52, color: scheme.primary),
+                          Icon(
+                            Icons.verified_outlined,
+                            size: 52,
+                            color: scheme.primary,
+                          ),
                           const SizedBox(height: 12),
                           Text(
                             'Aucun budget défini',
@@ -117,7 +129,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           Text(
                             'Touche le bouton + en haut pour créer ton premier budget.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -125,12 +140,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   );
                 }
                 return RefreshIndicator(
-                  onRefresh: () => ref.read(budgetsControllerProvider.notifier).refresh(),
+                  onRefresh: () =>
+                      ref.read(budgetsControllerProvider.notifier).refresh(),
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                    children: [
-                      for (final b in budgets) _budgetCard(b),
-                    ],
+                    children: [for (final b in budgets) _budgetCard(b)],
                   ),
                 );
               },
@@ -157,12 +171,17 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
   Widget _budgetCard(Budget b) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
     final percent = b.percent.clamp(0, 100);
     final color = b.percent >= 100
         ? scheme.error
         : b.percent >= 80
-            ? AppColors.warning
-            : scheme.primary;
+        ? AppColors.warning
+        : scheme.primary;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -184,7 +203,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   color: scheme.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(Icons.verified_outlined, color: scheme.primary, size: 20),
+                child: Icon(
+                  Icons.verified_outlined,
+                  color: scheme.primary,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -192,19 +215,30 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      b.category,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                      localizeCategoryName(b.category, l10n),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurface,
+                      ),
                     ),
                     Text(
                       '${formatMoneyCurrent(b.spent)} / ${formatMoneyCurrent(b.limitAmount)}',
-                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
               ),
               Text(
                 '$percent%',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: color),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: color,
+                ),
               ),
               PopupMenuButton<String>(
                 iconSize: 20,
@@ -217,7 +251,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   }
                 },
                 itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Modifier la limite')),
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: Text('Modifier la limite'),
+                  ),
                   PopupMenuItem(value: 'delete', child: Text('Supprimer')),
                 ],
               ),
@@ -239,7 +276,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               Expanded(
                 child: Text(
                   'Reste ${formatMoneyCurrent(b.remaining)}',
-                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               _adjustButton('−5 000', () => _adjust(b, -5000)),
@@ -258,7 +298,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     b.alertLevel >= 100
                         ? 'Budget dépassé'
                         : 'Attention : ${b.alertLevel}% du budget utilisé',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
                   ),
                 ),
               ],
@@ -283,7 +327,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Text(
             label,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: scheme.primary),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: scheme.primary,
+            ),
           ),
         ),
       ),
@@ -293,7 +341,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   Future<void> _adjust(Budget b, int delta) async {
     final next = (b.limitAmount + delta).clamp(1000, 100000000);
     try {
-      final queued = await ref.read(budgetsControllerProvider.notifier).updateLimit(b.id, next);
+      final queued = await ref
+          .read(budgetsControllerProvider.notifier)
+          .updateLimit(b.id, next);
       if (queued) {
         if (mounted) {
           showInfoSnackBar(
@@ -305,7 +355,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         return;
       }
       if (!mounted) return;
-          } catch (e) {
+    } catch (e) {
       if (!mounted) return;
       showErrorSnackBar(context, TransactionsController.messageFrom(e));
     }
@@ -318,9 +368,14 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         title: Text('Supprimer le budget ${b.category} ?'),
         content: const Text('Tu pourras le recréer à tout moment.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Supprimer'),
           ),
@@ -329,7 +384,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     );
     if (confirmed == true) {
       try {
-        final queued = await ref.read(budgetsControllerProvider.notifier).remove(b.id);
+        final queued = await ref
+            .read(budgetsControllerProvider.notifier)
+            .remove(b.id);
         if (!mounted) return;
         if (queued) {
           showInfoSnackBar(
@@ -337,8 +394,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             'Suppression enregistrée hors-ligne — synchronisation dès le retour du réseau',
             icon: Icons.cloud_off_outlined,
           );
-        } else {
-                  }
+        } else {}
       } catch (e) {
         if (!mounted) return;
         showErrorSnackBar(context, TransactionsController.messageFrom(e));
@@ -347,7 +403,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   }
 
   Future<void> _createBudgetDialog() async {
-    final existing = ref.read(budgetsControllerProvider).value ?? const <Budget>[];
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
+    final existing =
+        ref.read(budgetsControllerProvider).value ?? const <Budget>[];
     final used = existing.map((b) => b.category).toSet();
     final currencyCode = ref.read(currencyControllerProvider).code;
     final isXof = currencyCode == 'XOF';
@@ -358,60 +420,81 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       return;
     }
 
-    final result = await showDialog<({String category, String? categoryId, int amount})>(
-      context: context,
-      builder: (dialogContext) {
-        var category = available.first;
-        final amountController = TextEditingController();
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-            title: const Text('Créer un budget'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<Category>(
-                  initialValue: category,
-                  items: [
-                    for (final item in available) DropdownMenuItem(value: item, child: Text(item.name)),
+    final result =
+        await showDialog<({String category, String? categoryId, int amount})>(
+          context: context,
+          builder: (dialogContext) {
+            var category = available.first;
+            final amountController = TextEditingController();
+            return StatefulBuilder(
+              builder: (dialogContext, setDialogState) => AlertDialog(
+                title: const Text('Créer un budget'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<Category>(
+                      initialValue: category,
+                      items: [
+                        for (final item in available)
+                          DropdownMenuItem(
+                            value: item,
+                            child: Text(localizeCategoryName(item.name, l10n)),
+                          ),
+                      ],
+                      onChanged: (value) =>
+                          setDialogState(() => category = value ?? category),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: amountController,
+                      keyboardType: isXof
+                          ? TextInputType.number
+                          : const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                      inputFormatters: [
+                        isXof
+                            ? FilteringTextInputFormatter.digitsOnly
+                            : FilteringTextInputFormatter.allow(
+                                RegExp(r'[\d,\.]'),
+                              ),
+                      ],
+                      decoration: InputDecoration(
+                        hintText: 'Limite (${currencySymbol(currencyCode)})',
+                      ),
+                    ),
                   ],
-                  onChanged: (value) => setDialogState(() => category = value ?? category),
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: amountController,
-                  keyboardType: isXof
-                      ? TextInputType.number
-                      : const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    isXof
-                        ? FilteringTextInputFormatter.digitsOnly
-                        : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
-                  ],
-                  decoration: InputDecoration(hintText: 'Limite (${currencySymbol(currencyCode)})'),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Annuler'),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Annuler'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      final amount = enteredToXof(
+                        amountController.text,
+                        currencyCode,
+                      );
+                      if (amount == null || amount <= 0) return;
+                      Navigator.pop(dialogContext, (
+                        category: category.name,
+                        categoryId: category.id,
+                        amount: amount,
+                      ));
+                    },
+                    child: const Text('Créer'),
+                  ),
+                ],
               ),
-              FilledButton(
-                onPressed: () {
-                  final amount = enteredToXof(amountController.text, currencyCode);
-                  if (amount == null || amount <= 0) return;
-                  Navigator.pop(dialogContext, (category: category.name, categoryId: category.id, amount: amount));
-                },
-                child: const Text('Créer'),
-              ),
-            ],
-          ),
+            );
+          },
         );
-      },
-    );
     if (result != null) {
       try {
-        final queued = await ref.read(budgetsControllerProvider.notifier).create(
+        final queued = await ref
+            .read(budgetsControllerProvider.notifier)
+            .create(
               category: result.category,
               limitAmount: result.amount,
               categoryId: result.categoryId,
@@ -423,8 +506,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             'Budget enregistré hors-ligne — synchronisation dès le retour du réseau',
             icon: Icons.cloud_off_outlined,
           );
-        } else {
-                  }
+        } else {}
       } catch (e) {
         if (!mounted) return;
         showErrorSnackBar(context, TransactionsController.messageFrom(e));
@@ -434,11 +516,14 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
   Future<void> _editBudgetDialog(Budget b) async {
     final code = ref.read(currencyControllerProvider).code;
-    final isXof = code == 'XOF';
+    final isXof = usesWholeCurrencyUnits(code);
     // Le champ réaffiche la limite dans la devise active (pré-remplie).
     final prefill = isXof
         ? '${b.limitAmount}'
-        : CurrencyService.convertFromXof(b.limitAmount, code).toStringAsFixed(2).replaceAll('.', ',');
+        : CurrencyService.convertFromXof(
+            b.limitAmount,
+            code,
+          ).toStringAsFixed(2).replaceAll('.', ',');
     final controller = TextEditingController(text: prefill);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -454,11 +539,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 ? FilteringTextInputFormatter.digitsOnly
                 : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
           ],
-          decoration: InputDecoration(hintText: 'Nouvelle limite (${currencySymbol(code)})'),
+          decoration: InputDecoration(
+            hintText: 'Nouvelle limite (${currencySymbol(code)})',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Annuler')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Enregistrer')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Enregistrer'),
+          ),
         ],
       ),
     );
@@ -466,7 +559,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       final amount = enteredToXof(controller.text, code);
       if (amount != null && amount > 0) {
         try {
-          final queued = await ref.read(budgetsControllerProvider.notifier).updateLimit(b.id, amount);
+          final queued = await ref
+              .read(budgetsControllerProvider.notifier)
+              .updateLimit(b.id, amount);
           if (!mounted) return;
           if (queued) {
             showInfoSnackBar(
@@ -474,8 +569,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               'Limite enregistrée hors-ligne — synchronisation dès le retour du réseau',
               icon: Icons.cloud_off_outlined,
             );
-          } else {
-                      }
+          } else {}
         } catch (e) {
           if (!mounted) return;
           showErrorSnackBar(context, TransactionsController.messageFrom(e));

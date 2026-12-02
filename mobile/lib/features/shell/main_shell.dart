@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/app_feedback.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/shell_provider.dart';
+import '../../l10n/app_localizations.dart';
 import '../budgets/budgets_screen.dart';
 import '../history/history_screen.dart';
 import '../home/home_screen.dart';
@@ -20,21 +23,40 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
+  late final PageController _pageController;
+
   @override
   void initState() {
     super.initState();
+    _pageController = PageController();
     // Une confirmation de bienvenue (connexion / création de compte) est
     // affichée une seule fois, à l'arrivée sur l'accueil.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showAuthSuccessIfPending());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _showAuthSuccessIfPending(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
   }
 
   Future<void> _showAuthSuccessIfPending() async {
     final notice = ref.read(authNoticeProvider);
     if (notice == null || !mounted) return;
     ref.read(authNoticeProvider.notifier).set(null);
-      }
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('fr'));
+    showSuccessSnackBar(
+      context,
+      notice == AuthNotice.register ? l10n.accountCreated : l10n.loginSuccess,
+    );
+  }
 
   void _openQuickAdd(BuildContext context) {
+    HapticFeedback.selectionClick();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -46,11 +68,49 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     final index = ref.watch(shellTabProvider);
+    ref.listen<int>(shellTabProvider, (_, next) {
+      if (!_pageController.hasClients) return;
+      final page = _pageController.page?.round();
+      if (page == next) return;
+      _pageController.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
     final scheme = Theme.of(context).colorScheme;
-    final screens = const [HomeScreen(), HistoryScreen(), BudgetsScreen(), ProfileScreen()];
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
+    final screens = const [
+      _KeepAlivePage(child: HomeScreen()),
+      _KeepAlivePage(child: HistoryScreen()),
+      _KeepAlivePage(child: BudgetsScreen()),
+      _KeepAlivePage(child: ProfileScreen()),
+    ];
+
+    void selectTab(int next) {
+      if (next == index) return;
+      HapticFeedback.selectionClick();
+      ref.read(shellTabProvider.notifier).set(next);
+    }
 
     return Scaffold(
-      body: SafeArea(bottom: false, child: IndexedStack(index: index, children: screens)),
+      body: SafeArea(
+        bottom: false,
+        child: PageView(
+          controller: _pageController,
+          physics: const NeverScrollableScrollPhysics(),
+          onPageChanged: (page) {
+            if (page != ref.read(shellTabProvider)) {
+              ref.read(shellTabProvider.notifier).set(page);
+            }
+          },
+          children: screens,
+        ),
+      ),
       floatingActionButton: _AddButton(onTap: () => _openQuickAdd(context)),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: Container(
@@ -67,31 +127,31 @@ class _MainShellState extends ConsumerState<MainShell> {
                 _NavItem(
                   icon: Icons.home_outlined,
                   activeIcon: Icons.home_rounded,
-                  label: 'Accueil',
+                  label: l10n.homeTab,
                   selected: index == 0,
-                  onTap: () => ref.read(shellTabProvider.notifier).set(0),
+                  onTap: () => selectTab(0),
                 ),
                 _NavItem(
                   icon: Icons.receipt_long_outlined,
                   activeIcon: Icons.receipt_long,
-                  label: 'Opérations',
+                  label: l10n.transactionsTab,
                   selected: index == 1,
-                  onTap: () => ref.read(shellTabProvider.notifier).set(1),
+                  onTap: () => selectTab(1),
                 ),
                 const SizedBox(width: 68),
                 _NavItem(
                   icon: Icons.verified_outlined,
                   activeIcon: Icons.verified,
-                  label: 'Budgets',
+                  label: l10n.budgetsTab,
                   selected: index == 2,
-                  onTap: () => ref.read(shellTabProvider.notifier).set(2),
+                  onTap: () => selectTab(2),
                 ),
                 _NavItem(
                   icon: Icons.person_outline,
                   activeIcon: Icons.person,
-                  label: 'Profil',
+                  label: l10n.profile,
                   selected: index == 3,
-                  onTap: () => ref.read(shellTabProvider.notifier).set(3),
+                  onTap: () => selectTab(3),
                 ),
               ],
             ),
@@ -99,6 +159,27 @@ class _MainShellState extends ConsumerState<MainShell> {
         ),
       ),
     );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  const _KeepAlivePage({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin<_KeepAlivePage> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
@@ -167,22 +248,48 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: BoxDecoration(
-                color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
+                color: selected
+                    ? scheme.primary.withValues(alpha: 0.12)
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: Icon(selected ? activeIcon : icon, size: 34, color: color),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(
+                      begin: 0.92,
+                      end: 1,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Icon(
+                  selected ? activeIcon : icon,
+                  key: ValueKey(selected),
+                  size: 34,
+                  color: color,
+                ),
+              ),
             ),
             const SizedBox(height: 2),
-            Text(
-              label,
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: color,
               ),
+              child: Text(label),
             ),
           ],
         ),

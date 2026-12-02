@@ -66,7 +66,9 @@ class TransactionsState {
       page: page ?? this.page,
       pages: pages ?? this.pages,
       typeFilter: typeFilter ?? this.typeFilter,
-      categoryFilter: clearCategory ? null : (categoryFilter ?? this.categoryFilter),
+      categoryFilter: clearCategory
+          ? null
+          : (categoryFilter ?? this.categoryFilter),
       search: clearSearch ? null : (search ?? this.search),
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
     );
@@ -74,11 +76,22 @@ class TransactionsState {
 }
 
 class TransactionsController extends AsyncNotifier<TransactionsState> {
-  Map<String, String> _query(String walletId, TransactionsState s, {required bool firstPage}) {
-    final q = <String, String>{'page': firstPage ? '1' : '${s.page}', 'limit': '30', 'sortBy': 'date', 'sortDir': 'desc'};
+  Map<String, String> _query(
+    String walletId,
+    TransactionsState s, {
+    required bool firstPage,
+  }) {
+    final q = <String, String>{
+      'page': firstPage ? '1' : '${s.page}',
+      'limit': '30',
+      'sortBy': 'date',
+      'sortDir': 'desc',
+    };
     if (s.typeFilter != 'all') q['type'] = s.typeFilter;
     if (s.categoryFilter != null) q['category'] = s.categoryFilter!;
-    if (s.search != null && s.search!.trim().isNotEmpty) q['search'] = s.search!.trim();
+    if (s.search != null && s.search!.trim().isNotEmpty) {
+      q['search'] = s.search!.trim();
+    }
     return q;
   }
 
@@ -125,7 +138,9 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     final cached = await CacheService.instance.loadTransactions(walletId);
     final merged = await Outbox.instance.applyOverlay(cached);
     if (merged.isEmpty && cached.isEmpty) {
-      throw StateError('Synchronisation indisponible et aucune donnée enregistrée');
+      throw StateError(
+        'Synchronisation indisponible et aucune donnée enregistrée',
+      );
     }
     return TransactionsState(
       items: merged,
@@ -155,10 +170,9 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
         await ref.read(syncInfoProvider.notifier).refresh();
       }
       if (result.hasFailures) {
-        ref.read(syncNoticeProvider.notifier).setFailed(
-              result.failures.length,
-              result.failures.first.message,
-            );
+        ref
+            .read(syncNoticeProvider.notifier)
+            .setFailed(result.failures.length, result.failures.first.message);
       } else {
         ref.read(syncNoticeProvider.notifier).clear();
       }
@@ -179,21 +193,23 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
 
   /// Crée une opération via l'Outbox et émet l'événement de succès UNIQUEMENT
   /// dans la branche de succès (local ou serveur).
-  Future<void> createTransaction(Transaction tx) async {
+  Future<bool> createTransaction(Transaction tx) async {
     final wallet = await ref.watch(walletControllerProvider.future);
-    if (wallet == null) return;
+    if (wallet == null) return false;
 
     final result = await Outbox.instance.createTransaction(wallet.id, tx);
 
     // Rafraîchit uniquement les valeurs concernées, sans repasser en chargement.
     await _refreshAfterWrite(queued: result.queued);
+    return !result.queued;
   }
 
   /// Met à jour une opération via l'Outbox. Pas d'animation de succès.
-  Future<void> updateTransaction(String walletId, Transaction tx) async {
+  Future<bool> updateTransaction(String walletId, Transaction tx) async {
     final result = await Outbox.instance.updateTransaction(walletId, tx);
     // Rafraîchit uniquement les valeurs concernées, sans repasser en chargement.
     await _refreshAfterWrite(queued: result.queued);
+    return !result.queued;
   }
 
   /// Met à jour l'accueil et les listes impactées après une écriture réussie.
@@ -236,20 +252,29 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
       // Les dernières valeurs restent affichées pendant le changement de filtre.
       final base = previous.copyWith(typeFilter: type);
       final q = _query(wallet.id, base, firstPage: true);
-      final page = await TransactionRepository.instance.list(wallet.id, query: q);
+      final page = await TransactionRepository.instance.list(
+        wallet.id,
+        query: q,
+      );
       final merged = await Outbox.instance.applyOverlay(page.transactions);
-      state = AsyncData(base.copyWith(
-        items: merged,
-        total: merged.length,
-        totalExpenses: page.totalExpenses,
-        totalIncomes: page.totalIncomes,
-        page: page.page,
-        pages: page.pages,
-        typeFilter: type,
-      ));
+      state = AsyncData(
+        base.copyWith(
+          items: merged,
+          total: merged.length,
+          totalExpenses: page.totalExpenses,
+          totalIncomes: page.totalIncomes,
+          page: page.page,
+          pages: page.pages,
+          typeFilter: type,
+        ),
+      );
     } catch (e, st) {
       // Repli local : filtre côté client sur le cache complet.
-      final fallback = await _localFiltered(wallet.id, previous, typeFilter: type);
+      final fallback = await _localFiltered(
+        wallet.id,
+        previous,
+        typeFilter: type,
+      );
       if (fallback != null) {
         state = AsyncData(fallback);
       } else {
@@ -290,13 +315,15 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     // Recherche dans tout l'historique local (instantanée, fonctionne hors-ligne).
     final filtered = q.isEmpty
         ? mergedAll
-        : searchTransactions(mergedAll, q, typeFilter: base.typeFilter, walletName: wallet.name);
-    state = AsyncData(base.copyWith(
-      items: filtered,
-      total: filtered.length,
-      page: 1,
-      pages: 1,
-    ));
+        : searchTransactions(
+            mergedAll,
+            q,
+            typeFilter: base.typeFilter,
+            walletName: wallet.name,
+          );
+    state = AsyncData(
+      base.copyWith(items: filtered, total: filtered.length, page: 1, pages: 1),
+    );
   }
 
   Future<void> loadMore() async {
@@ -307,16 +334,21 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     try {
       final q = _query(wallet.id, s, firstPage: false);
       q['page'] = '${s.page + 1}';
-      final page = await TransactionRepository.instance.list(wallet.id, query: q);
+      final page = await TransactionRepository.instance.list(
+        wallet.id,
+        query: q,
+      );
       final merged = await Outbox.instance.applyOverlay(page.transactions);
       // Les opérations pending n'apparaissent qu'en première page : on déduplique.
       final existingIds = s.items.map((t) => t.id).toSet();
       final fresh = merged.where((t) => !existingIds.contains(t.id)).toList();
-      state = AsyncData(s.copyWith(
-        items: [...s.items, ...fresh],
-        page: page.page,
-        isLoadingMore: false,
-      ));
+      state = AsyncData(
+        s.copyWith(
+          items: [...s.items, ...fresh],
+          page: page.page,
+          isLoadingMore: false,
+        ),
+      );
     } catch (_) {
       state = AsyncData(s.copyWith(isLoadingMore: false));
     }
@@ -333,7 +365,9 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     }
     final flushResult = await Outbox.instance.flush();
     if (flushResult.hasFailures) {
-      ref.read(syncNoticeProvider.notifier).setFailed(
+      ref
+          .read(syncNoticeProvider.notifier)
+          .setFailed(
             flushResult.failures.length,
             flushResult.failures.first.message,
           );
@@ -345,12 +379,16 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     ref.invalidate(budgetsControllerProvider);
     ref.invalidate(statsControllerProvider);
     try {
-      await ref.read(dashboardControllerProvider.future).timeout(const Duration(seconds: 30));
+      await ref
+          .read(dashboardControllerProvider.future)
+          .timeout(const Duration(seconds: 30));
     } catch (_) {
       // Le repli cache du dashboard gère déjà l'erreur.
     }
     try {
-      await ref.read(walletControllerProvider.future).timeout(const Duration(seconds: 30));
+      await ref
+          .read(walletControllerProvider.future)
+          .timeout(const Duration(seconds: 30));
     } catch (_) {
       // Idem : le contrôleur porte déjà son état de repli.
     }
@@ -361,7 +399,8 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
   static String messageFrom(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
-      if (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>) {
+      if (data is Map<String, dynamic> &&
+          data['error'] is Map<String, dynamic>) {
         final err = data['error'] as Map<String, dynamic>;
         if (err['message'] is String) return err['message'] as String;
       }
@@ -372,7 +411,9 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
 }
 
 final transactionsProvider =
-    AsyncNotifierProvider<TransactionsController, TransactionsState>(TransactionsController.new);
+    AsyncNotifierProvider<TransactionsController, TransactionsState>(
+      TransactionsController.new,
+    );
 
 /// Phase 6 — tableau de bord. En cas de coupure réseau :
 /// fallback sur le dernier cache réel + bandeau hors-ligne.
@@ -387,7 +428,9 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
       // Cache affiché immédiatement ; revalidation en arrière-plan.
       unawaited(_refreshFromNetwork(wallet.id, cachedRaw));
       final fromCache = _fromCache(wallet.id, cachedRaw);
-      return fromCache.withLatest(await Outbox.instance.applyOverlay(fromCache.latestTransactions));
+      return fromCache.withLatest(
+        await Outbox.instance.applyOverlay(fromCache.latestTransactions),
+      );
     }
     try {
       final data = await DataRepository.instance.dashboard(wallet.id);
@@ -399,7 +442,10 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
     }
   }
 
-  Future<void> _refreshFromNetwork(String walletId, Map<String, dynamic> cachedRaw) async {
+  Future<void> _refreshFromNetwork(
+    String walletId,
+    Map<String, dynamic> cachedRaw,
+  ) async {
     try {
       final data = await DataRepository.instance.dashboard(walletId);
       await CacheService.instance.saveDashboard(walletId, data);
@@ -411,8 +457,11 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
   }
 
   DashboardData _fromCache(String walletId, Map<String, dynamic> cached) {
-    final weekly = (cached['weeklySeries'] as List?)
-            ?.map((p) => DailyPoint.fromJson(Map<String, dynamic>.from(p as Map)))
+    final weekly =
+        (cached['weeklySeries'] as List?)
+            ?.map(
+              (p) => DailyPoint.fromJson(Map<String, dynamic>.from(p as Map)),
+            )
             .toList() ??
         const [];
     final latestRaw = cached['latestTransactions'] as List?;
@@ -458,7 +507,9 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
 }
 
 final dashboardControllerProvider =
-    AsyncNotifierProvider<DashboardController, DashboardData?>(DashboardController.new);
+    AsyncNotifierProvider<DashboardController, DashboardData?>(
+      DashboardController.new,
+    );
 
 /// Phase 8 — statistiques.
 class StatsController extends AsyncNotifier<StatsData?> {
@@ -517,7 +568,8 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     await Outbox.instance.flush();
     final wallet = ref.read(walletControllerProvider).value;
     // Pas de spinner plein écran si un cache existe (repli instantané).
-    final hasCache = wallet != null &&
+    final hasCache =
+        wallet != null &&
         (await CacheService.instance.loadBudgets(wallet.id)).isNotEmpty;
     if (!hasCache) {
       state = const AsyncLoading();
@@ -535,12 +587,21 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
   /// Crée un budget. Renvoie true si l'opération a été mise en file hors-ligne
   /// (aucune confirmation serveur — ne pas afficher de succès), false si le
   /// backend l'a bien enregistrée.
-  Future<bool> create({required String category, required int limitAmount, String? categoryId}) async {
+  Future<bool> create({
+    required String category,
+    required int limitAmount,
+    String? categoryId,
+  }) async {
     final wallet = ref.watch(walletControllerProvider).value;
     if (wallet == null) return true;
     var queued = false;
     try {
-      await DataRepository.instance.createBudget(wallet.id, category: category, limitAmount: limitAmount, categoryId: categoryId);
+      await DataRepository.instance.createBudget(
+        wallet.id,
+        category: category,
+        limitAmount: limitAmount,
+        categoryId: categoryId,
+      );
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
       queued = true;
@@ -548,15 +609,27 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
       final cached = await CacheService.instance.loadBudgets(wallet.id);
       await _saveCache(wallet.id, [
         ...cached,
-        Budget(id: localId, walletId: wallet.id, category: category, limitAmount: limitAmount),
+        Budget(
+          id: localId,
+          walletId: wallet.id,
+          category: category,
+          limitAmount: limitAmount,
+        ),
       ]);
-      await Outbox.instance.enqueue(OutboxOp(
-        id: localId,
-        kind: OutboxKind.budgetUpsert,
-        walletId: wallet.id,
-        payload: {'id': localId, 'category': category, 'limitAmount': limitAmount, 'categoryId': ?categoryId},
-        createdAt: DateTime.now(),
-      ));
+      await Outbox.instance.enqueue(
+        OutboxOp(
+          id: localId,
+          kind: OutboxKind.budgetUpsert,
+          walletId: wallet.id,
+          payload: {
+            'id': localId,
+            'category': category,
+            'limitAmount': limitAmount,
+            'categoryId': ?categoryId,
+          },
+          createdAt: DateTime.now(),
+        ),
+      );
       await ref.read(syncInfoProvider.notifier).refresh();
     }
     await refresh();
@@ -572,14 +645,16 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
       // Budget pas encore synchronisé : patcher le cache + l'opération en attente.
       final cached = await CacheService.instance.loadBudgets(wallet.id);
       final patched = cached
-          .map((b) => b.id == budgetId
-              ? Budget(
-                  id: b.id,
-                  walletId: b.walletId,
-                  category: b.category,
-                  limitAmount: limitAmount,
-                )
-              : b)
+          .map(
+            (b) => b.id == budgetId
+                ? Budget(
+                    id: b.id,
+                    walletId: b.walletId,
+                    category: b.category,
+                    limitAmount: limitAmount,
+                  )
+                : b,
+          )
           .toList();
       await _saveCache(wallet.id, patched);
       await Outbox.instance.updatePendingUpsertAmount(budgetId, limitAmount);
@@ -588,32 +663,42 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     }
     var queued = false;
     try {
-      await DataRepository.instance.updateBudget(wallet.id, budgetId, limitAmount: limitAmount);
+      await DataRepository.instance.updateBudget(
+        wallet.id,
+        budgetId,
+        limitAmount: limitAmount,
+      );
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
       queued = true;
       final cached = await CacheService.instance.loadBudgets(wallet.id);
       final patched = cached
-          .map((b) => b.id == budgetId
-              ? Budget(
-                  id: b.id,
-                  walletId: b.walletId,
-                  category: b.category,
-                  limitAmount: limitAmount,
-                  spent: b.spent,
-                  percent: limitAmount > 0 ? ((b.spent / limitAmount) * 100).round() : 0,
-                  alertLevel: b.alertLevel,
-                )
-              : b)
+          .map(
+            (b) => b.id == budgetId
+                ? Budget(
+                    id: b.id,
+                    walletId: b.walletId,
+                    category: b.category,
+                    limitAmount: limitAmount,
+                    spent: b.spent,
+                    percent: limitAmount > 0
+                        ? ((b.spent / limitAmount) * 100).round()
+                        : 0,
+                    alertLevel: b.alertLevel,
+                  )
+                : b,
+          )
           .toList();
       await _saveCache(wallet.id, patched);
-      await Outbox.instance.enqueue(OutboxOp(
-        id: budgetId,
-        kind: OutboxKind.budgetUpsert,
-        walletId: wallet.id,
-        payload: {'id': budgetId, 'limitAmount': limitAmount},
-        createdAt: DateTime.now(),
-      ));
+      await Outbox.instance.enqueue(
+        OutboxOp(
+          id: budgetId,
+          kind: OutboxKind.budgetUpsert,
+          walletId: wallet.id,
+          payload: {'id': budgetId, 'limitAmount': limitAmount},
+          createdAt: DateTime.now(),
+        ),
+      );
       await ref.read(syncInfoProvider.notifier).refresh();
     }
     await refresh();
@@ -628,7 +713,10 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     if (Outbox.instance.isLocalId(budgetId)) {
       // Jamais synchronisé : retirer la création de la file + du cache.
       await Outbox.instance.removePendingOp(budgetId);
-      await _saveCache(wallet.id, cached.where((b) => b.id != budgetId).toList());
+      await _saveCache(
+        wallet.id,
+        cached.where((b) => b.id != budgetId).toList(),
+      );
       await refresh();
       return true;
     }
@@ -638,14 +726,19 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
       queued = true;
-      await _saveCache(wallet.id, cached.where((b) => b.id != budgetId).toList());
-      await Outbox.instance.enqueue(OutboxOp(
-        id: budgetId,
-        kind: OutboxKind.budgetDelete,
-        walletId: wallet.id,
-        payload: {'id': budgetId},
-        createdAt: DateTime.now(),
-      ));
+      await _saveCache(
+        wallet.id,
+        cached.where((b) => b.id != budgetId).toList(),
+      );
+      await Outbox.instance.enqueue(
+        OutboxOp(
+          id: budgetId,
+          kind: OutboxKind.budgetDelete,
+          walletId: wallet.id,
+          payload: {'id': budgetId},
+          createdAt: DateTime.now(),
+        ),
+      );
       await ref.read(syncInfoProvider.notifier).refresh();
     }
     await refresh();
@@ -674,4 +767,6 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
 }
 
 final budgetsControllerProvider =
-    AsyncNotifierProvider<BudgetsController, List<Budget>>(BudgetsController.new);
+    AsyncNotifierProvider<BudgetsController, List<Budget>>(
+      BudgetsController.new,
+    );

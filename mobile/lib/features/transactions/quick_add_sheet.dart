@@ -9,6 +9,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/category_names.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/categories.dart';
 import '../../models/category.dart';
 import '../../models/transaction.dart';
@@ -67,7 +68,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   /// Montant (XOF en base) reconverti pour le champ de saisie dans la devise active.
   String _editableAmount(int xof) {
     final code = CurrencyService.instance.current;
-    if (code == 'XOF') return '$xof';
+    if (usesWholeCurrencyUnits(code)) return '$xof';
     final value = CurrencyService.convertFromXof(xof, code);
     return value.toStringAsFixed(2).replaceAll('.', ',');
   }
@@ -82,7 +83,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
   /// Catégories pour le mode actif : défauts (sans « Autres ») → personnalisées → « Autres ».
   List<String> get _categoryNames {
-    final all = ref.watch(_mode == 'expense' ? expenseCategoriesProvider : incomeCategoriesProvider);
+    final all = ref.watch(
+      _mode == 'expense' ? expenseCategoriesProvider : incomeCategoriesProvider,
+    );
     if (all.isEmpty) {
       return _mode == 'expense'
           ? ExpenseCategories.list.map((e) => e.$1).toList()
@@ -102,7 +105,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   void _setMode(String mode) {
     setState(() {
       _mode = mode;
-      _category = _categoryNames.isNotEmpty ? _categoryNames.first : 'Alimentation';
+      _category = _categoryNames.isNotEmpty
+          ? _categoryNames.first
+          : 'Alimentation';
       _categoryId = null;
       _addingCustom = false;
       _customNameController.clear();
@@ -110,7 +115,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   }
 
   void _selectCategory(String name) {
-    final all = ref.read(_mode == 'expense' ? expenseCategoriesProvider : incomeCategoriesProvider);
+    final all = ref.read(
+      _mode == 'expense' ? expenseCategoriesProvider : incomeCategoriesProvider,
+    );
     final found = _findCategory(all, name);
     setState(() {
       _category = name;
@@ -133,10 +140,17 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   /// Renvoie un objet `(name, categoryId, createdId, errorMessage)`:
   /// - `createdId` renseigné = catégorie CRÉÉE dans ce flux (à purger si l'opération échoue)
   /// - `errorMessage` renseigné = saisie invalide / échec de création (l'opération n'est pas envoyée).
-  Future<({String name, String? categoryId, String? createdId, String? errorMessage})>
-      _prepareCustomCategory() async {
+  Future<
+    ({String name, String? categoryId, String? createdId, String? errorMessage})
+  >
+  _prepareCustomCategory() async {
     if (!_addingCustom) {
-      return (name: _category, categoryId: _categoryId, createdId: null, errorMessage: null);
+      return (
+        name: _category,
+        categoryId: _categoryId,
+        createdId: null,
+        errorMessage: null,
+      );
     }
     final input = _customNameController.text;
     final check = validateCategoryName(input);
@@ -149,10 +163,17 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       );
     }
     // Réutilise la catégorie existante (insensible casse/accents) — aucune création.
-    final all = ref.read(_mode == 'expense' ? expenseCategoriesProvider : incomeCategoriesProvider);
+    final all = ref.read(
+      _mode == 'expense' ? expenseCategoriesProvider : incomeCategoriesProvider,
+    );
     final exists = _findCategory(all, check.value);
     if (exists != null) {
-      return (name: exists.name, categoryId: exists.id, createdId: null, errorMessage: null);
+      return (
+        name: exists.name,
+        categoryId: exists.id,
+        createdId: null,
+        errorMessage: null,
+      );
     }
     // Création de la catégorie à la validation (l'utilisateur a touché Enregistrer).
     try {
@@ -163,7 +184,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         walletId: wallet?.id,
       );
       ref.invalidate(categoriesProvider);
-      return (name: created.name, categoryId: created.id, createdId: created.id, errorMessage: null);
+      return (
+        name: created.name,
+        categoryId: created.id,
+        createdId: created.id,
+        errorMessage: null,
+      );
     } catch (e) {
       return (
         name: '',
@@ -177,7 +203,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   void _key(String key) {
     HapticFeedback.selectionClick();
     final code = CurrencyService.instance.current;
-    final decimalsAllowed = code != 'XOF';
+    final decimalsAllowed = !usesWholeCurrencyUnits(code);
     setState(() {
       if (key == '⌫') {
         if (_amount.isNotEmpty) {
@@ -206,7 +232,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       }
       if (commaIndex == -1) {
         final integerPart = _amount;
-        if (integerPart.replaceAll(' ', '').length + 1 > (decimalsAllowed ? 7 : 9)) return;
+        if (integerPart.replaceAll(' ', '').length + 1 >
+            (decimalsAllowed ? 7 : 9)) {
+          return;
+        }
       }
       if (_amount == '0') _amount = '';
       _amount += key;
@@ -238,7 +267,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     if (_mode == 'expense') {
       final dashboard = ref.read(dashboardControllerProvider).value;
       if (dashboard != null) {
-        final oldAmount = (widget.editing != null && widget.editing!.isExpense) ? widget.editing!.amount : 0;
+        final oldAmount = (widget.editing != null && widget.editing!.isExpense)
+            ? widget.editing!.amount
+            : 0;
         final remaining = budgetRemainingXof(
           initialAmount: dashboard.initialAmount,
           totalIncomes: dashboard.totalIncomes,
@@ -247,7 +278,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         );
         if (remaining != null && amount > remaining) {
           setState(() => _shakeCount++);
-          _snack('Montant supérieur au budget restant (${formatMoneyCurrent(remaining)})');
+          _snack(
+            'Montant supérieur au budget restant (${formatMoneyCurrent(remaining)})',
+          );
           _saving = false;
           return;
         }
@@ -271,9 +304,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       amount: amount,
       category: custom.name,
       categoryId: custom.categoryId ?? widget.editing?.categoryId,
-      date: widget.editing?.date ?? DateFormat('yyyy-MM-dd').format(DateTime.now()),
+      date:
+          widget.editing?.date ??
+          DateFormat('yyyy-MM-dd').format(DateTime.now()),
       time: widget.editing?.time ?? DateFormat('HH:mm').format(DateTime.now()),
-      paymentMethod: _mode == 'expense' ? (widget.editing?.paymentMethod ?? 'Espèces') : null,
+      paymentMethod: _mode == 'expense'
+          ? (widget.editing?.paymentMethod ?? 'Espèces')
+          : null,
     );
     final isEdit = widget.editing != null;
 
@@ -286,6 +323,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       return;
     }
     final messenger = ScaffoldMessenger.of(context);
+    final successMessage = AppLocalizations.of(context)!.success;
     Navigator.of(context).pop();
     _saveRemote(
       tx: tx,
@@ -294,12 +332,13 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       createdCategoryId: custom.createdId,
       txN: txN,
       messenger: messenger,
+      successMessage: successMessage,
     );
   }
 
   /// Enregistrement en arrière-plan après fermeture du panneau.
-  /// Succès : animation de confirmation (via [TransactionsController.createTransaction]).
-  /// Échec : aucun événement ne part ; un message clair s'affiche.
+  /// La coche et le retour haptique suivent uniquement une confirmation serveur.
+  /// Une écriture mise en attente hors ligne reste sans message de succès.
   Future<void> _saveRemote({
     required Transaction tx,
     required String walletId,
@@ -307,14 +346,36 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     required String? createdCategoryId,
     required TransactionsController txN,
     required ScaffoldMessengerState messenger,
+    required String successMessage,
   }) async {
     try {
-      if (isEdit) {
-        await txN.updateTransaction(walletId, tx);
+      final confirmed = isEdit
+          ? await txN.updateTransaction(walletId, tx)
+          : await txN.createTransaction(tx);
+      if (confirmed) {
+        HapticFeedback.mediumImpact();
+        messenger.showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Row(
+              children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.92, end: 1),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutBack,
+                  builder: (context, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: const Icon(Icons.check_circle, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(successMessage)),
+              ],
+            ),
+          ),
+        );
       } else {
-        await txN.createTransaction(tx);
+        // L'opération est conservée localement et attend la synchronisation.
       }
-      HapticFeedback.mediumImpact();
     } catch (e) {
       // La catégorie créée dans ce flux est retirée pour ne pas laisser
       // une catégorie partielle dans la liste.
@@ -333,7 +394,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
               const Icon(Icons.error_outline_rounded, size: 20),
               const SizedBox(width: 10),
               Expanded(
-                child: Text('Enregistrement impossible : ${TransactionsController.messageFrom(e)}'),
+                child: Text(
+                  'Enregistrement impossible : ${TransactionsController.messageFrom(e)}',
+                ),
               ),
             ],
           ),
@@ -350,6 +413,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final fieldBg = isDark ? AppColors.darkBg : AppColors.offWhite;
     final currency = ref.watch(currencyControllerProvider).code;
@@ -362,7 +430,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final dashboard = ref.watch(dashboardControllerProvider).value;
     final wallet = ref.watch(walletControllerProvider).value;
     final parsedAmount = enteredToXof(_amount, currency);
-    final oldAmount = (widget.editing != null && widget.editing!.isExpense) ? widget.editing!.amount : 0;
+    final oldAmount = (widget.editing != null && widget.editing!.isExpense)
+        ? widget.editing!.amount
+        : 0;
     int? budgetRemaining;
     if (_mode == 'expense' && wallet != null && dashboard != null) {
       budgetRemaining = budgetRemainingXof(
@@ -372,7 +442,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         savingsAmount: wallet.savingsAmount,
       );
     }
-    final exceedsBudget = _mode == 'expense' &&
+    final exceedsBudget =
+        _mode == 'expense' &&
         budgetRemaining != null &&
         parsedAmount != null &&
         parsedAmount > budgetRemaining;
@@ -431,13 +502,21 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.warning_amber_rounded, size: 16, color: scheme.error),
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: scheme.error,
+                      ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           'Montant supérieur au budget restant (${formatMoneyCurrent(budgetRemaining)})',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.error),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.error,
+                          ),
                         ),
                       ),
                     ],
@@ -452,6 +531,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (context, i) {
                     final name = _categoryNames[i];
+                    final displayName = localizeCategoryName(name, l10n);
                     final selected = name == _category;
                     return GestureDetector(
                       onTap: () => _selectCategory(name),
@@ -461,14 +541,18 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                         decoration: BoxDecoration(
                           color: selected ? scheme.primary : scheme.surface,
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: selected ? scheme.primary : scheme.outline),
+                          border: Border.all(
+                            color: selected ? scheme.primary : scheme.outline,
+                          ),
                         ),
                         child: Text(
-                          name,
+                          displayName,
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                            color: selected
+                                ? scheme.onPrimary
+                                : scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
@@ -483,14 +567,20 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                   decoration: BoxDecoration(
                     color: fieldBg,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: scheme.primary.withValues(alpha: 0.45)),
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: 0.45),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         'Nom de la catégorie',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.onSurface),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
                       ),
                       const SizedBox(height: 6),
                       // Le texte est contrasté sur le fond, curseur visible, taille lisible.
@@ -512,7 +602,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           border: InputBorder.none,
                           counterText: '',
                           hintText: 'Ex. Essence',
-                          hintStyle: TextStyle(color: scheme.onSurfaceVariant.withValues(alpha: 0.65)),
+                          hintStyle: TextStyle(
+                            color: scheme.onSurfaceVariant.withValues(
+                              alpha: 0.65,
+                            ),
+                          ),
                         ),
                       ),
                       // Aperçu en direct : « Essence » · 2 000 FCFA
@@ -520,7 +614,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            Icon(Icons.sell_outlined, size: 15, color: scheme.primary),
+                            Icon(
+                              Icons.sell_outlined,
+                              size: 15,
+                              color: scheme.primary,
+                            ),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
@@ -537,7 +635,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             const SizedBox(width: 8),
                             Text(
                               '·',
-                              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             Text(
@@ -556,7 +657,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ),
               ],
               const SizedBox(height: 12),
-              for (final row in (currency == 'XOF'
+              for (final row
+                  in (currency == 'XOF'
                       ? const [
                           ['1', '2', '3'],
                           ['4', '5', '6'],
@@ -620,41 +722,46 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 child: Opacity(
                   opacity: (_saving || exceedsBudget) ? 0.55 : 1.0,
                   child: Container(
-                  width: double.infinity,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [AppColors.deepGreenLight, AppColors.deepGreen],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
+                    width: double.infinity,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.deepGreenLight, AppColors.deepGreen],
+                      ),
                       borderRadius: BorderRadius.circular(16),
-                      onTap: (_saving || exceedsBudget) ? null : _save,
-                      child: Center(
-                        child: _saving
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
-                              )
-                            : Text(
-                                widget.editing == null ? 'Enregistrer' : 'Mettre à jour',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: (_saving || exceedsBudget) ? null : _save,
+                        child: Center(
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  widget.editing == null
+                                      ? 'Enregistrer'
+                                      : 'Mettre à jour',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
               ),
             ],
           ),
@@ -663,7 +770,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     );
   }
 
-  Widget _segment(String label, String mode, ColorScheme scheme, Color fieldBg) {
+  Widget _segment(
+    String label,
+    String mode,
+    ColorScheme scheme,
+    Color fieldBg,
+  ) {
     final selected = _mode == mode;
     return Expanded(
       child: GestureDetector(
@@ -711,8 +823,10 @@ class _Shake extends StatefulWidget {
 }
 
 class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
 
   @override
   void didUpdateWidget(covariant _Shake oldWidget) {
@@ -742,4 +856,3 @@ class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
     );
   }
 }
-

@@ -40,7 +40,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
   void _setAmount(int amountXof) {
     final code = CurrencyService.instance.current;
     final String text;
-    if (code == 'XOF') {
+    if (usesWholeCurrencyUnits(code)) {
       text = amountXof == 0 ? '' : formatMoneyCurrent(amountXof, withCurrency: false);
     } else {
       final value = CurrencyService.convertFromXof(amountXof, code);
@@ -213,7 +213,9 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _amountController,
-              keyboardType: ref.watch(currencyControllerProvider).code == 'XOF'
+              keyboardType: usesWholeCurrencyUnits(
+                ref.watch(currencyControllerProvider).code,
+              )
                   ? const TextInputType.numberWithOptions(decimal: false)
                   : const TextInputType.numberWithOptions(decimal: true),
               style: TextStyle(
@@ -224,13 +226,15 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
               ),
               textAlign: TextAlign.center,
               inputFormatters: [
-                ref.watch(currencyControllerProvider).code == 'XOF'
+                usesWholeCurrencyUnits(
+                  ref.watch(currencyControllerProvider).code,
+                )
                     ? FilteringTextInputFormatter.allow(RegExp(r'[\d\s]'))
                     : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
               ],
               onChanged: (value) {
                 final code = ref.read(currencyControllerProvider).code;
-                if (code == 'XOF') {
+                if (usesWholeCurrencyUnits(code)) {
                   // Regroupement des milliers en direct (entiers uniquement).
                   final digits = value.replaceAll(RegExp(r'\s'), '');
                   if (digits.isEmpty) {

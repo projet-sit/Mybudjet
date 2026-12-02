@@ -1,0 +1,38 @@
+{
+  "@@locale": "en",
+  "profile": "Profile",
+  "preferences": "Preferences",
+  "appearance": "Appearance",
+  "lightTheme": "Light",
+  "darkTheme": "Dark",
+  "systemTheme": "System",
+  "language": "Language",
+  "french": "French",
+  "english": "English",
+  "currency": "Currency",
+  "changeCurrency": "Change currency",
+  "currencyConversionNotice": "Amounts will be converted to the selected currency",
+  "cancel": "Cancel",
+  "change": "Change",
+  "income": "Income",
+  "expenses": "Expenses",
+  "remaining": "Remaining",
+  "monthBudget": "Monthly budget",
+  "privacyPolicy": "Privacy policy",
+  "success": "Transaction saved",
+  "savePending": "Waiting to sync"
+  ,"currencyXof": "West African CFA franc (XOF)"
+  ,"currencyXaf": "Central African CFA franc (XAF)"
+  ,"currencyUsd": "US dollar (USD)"
+  ,"currencyEur": "Euro (EUR)"
+  ,"currencyGbp": "Pound sterling (GBP)"
+  ,"currencyNgn": "Nigerian naira (NGN)"
+  ,"currencyGhs": "Ghanaian cedi (GHS)"
+  ,"currencyMad": "Moroccan dirham (MAD)"
+  ,"currencyCad": "Canadian dollar (CAD)",
+  "homeTab": "Home",
+  "transactionsTab": "Transactions",
+  "budgetsTab": "Budgets",
+  "accountCreated": "Account created successfully",
+  "loginSuccess": "Signed in successfully"
+}

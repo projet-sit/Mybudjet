@@ -63,7 +63,7 @@ Dans la vie quotidienne, l'argent sort vite : transports, restauration, transfer
 |---|---|---|---|
 | F1 | Compte utilisateur | Inscription/connexion par téléphone + mot de passe ; reset de mot de passe | Must |
 | F2 | Portefeuille | Création, montant initial historisable | Must |
-| F3 | Opérations | Dépense/revenu : montant entier (stocké en XOF), catégorie, date, mode de paiement, note ; affichage/saisie en devise active (XOF/EUR/USD) | Must |
+| F3 | Opérations | Dépense/revenu : montant entier (stocké en XOF), catégorie, date, mode de paiement, note ; affichage/saisie en devise active (9 devises) | Must |
 | F4 | Reste et solde | Solde recalculé côté serveur, atomique ; Reste = solde − épargne | Must |
 | F5 | Épargne | Versement, retrait, tout récupérer ; exclue des dépenses et stats | Must |
 | F6 | Budgets | Par catégorie, montant mensuel, alertes 50/80/100 % | Must |
@@ -77,7 +77,7 @@ Dans la vie quotidienne, l'argent sort vite : transports, restauration, transfer
 | F14 | Hors-ligne | File d'attente + synchronisation au retour (id client UUID, fusion catégories) | Must |
 | F15 | Catégories personnalisées | Création via « Autres » (nom obligatoire, 2–30 caractères, première lettre en majuscule), renommage, suppression (réaffectation à « Autres »), 30 max par type, hors-ligne | Should |
 | F16 | Supprimer tout | Compte « comme neuf » (atomique, `data_epoch`, multi-appareils) ; Zone de danger, PDF optionnel avant, confirmation forte | Must |
-| F18 | Devises | XOF (défaut, entiers), EUR (parité fixe 655,957), USD (taux variable, cache + secours, date affichée) ; conversion à l'affichage/saisie uniquement | Must |
+| F18 | Devises | XOF (défaut), XAF, EUR (parité fixe 655,957), USD, GBP, NGN, GHS, MAD et CAD (taux variables, cache + secours) ; conversion à l'affichage/saisie uniquement | Must |
 | F17 | Alertes de budget réelles | Notification locale à 80 %/100 %, une fois par seuil et période | Should |
 
 ## Besoins non fonctionnels
@@ -212,7 +212,7 @@ Règle clé : `Wallet.available() = max(0, balance − savingsAmount)`. Les six 
 |---|---|
 | XOF / FCFA | Franc de la zone franc (XOF), unité de référence de l'app ; entiers uniquement à la saisie FCFA |
 | EUR | Euro — affichage/saisie, parité fixe officielle (1 EUR = 655,957 XOF) |
-| USD | Dollar américain (affichage/saisie, taux variable, EUR/USD convertis à l'affichage) |
+| Taux variables | USD, GBP, NGN, GHS, MAD et CAD (cache local et valeur de secours, convertis à l'affichage) |
 | Reste | Montant dépensable : `balance − savings_amount` (jamais négatif) |
 | Épargne | Réserve interne au portefeuille (`savings_amount`), hors dépenses/stats |
 | Période | Mois calendaire suivi ; remise à zéro = clôture + archive + nouvelle période |

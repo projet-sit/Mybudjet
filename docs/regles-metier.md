@@ -25,8 +25,8 @@ Le solde est recalculé côté serveur à chaque écriture, dans une transaction
 - Type unique : **entier** (`BIGINT` SQL, `int` Dart). Aucune décimale nulle part **en base**. `isValidAmount`/`parseAmount` (backend), `formatMoney` (mobile : « 155 000 FCFA », « 38,11 € », « 41.20 $ »).
 - `Number.isSafeInteger` exigé ; un montant ≤ 0 est rejeté (400).
 - **Devise de référence : XOF** (FCFA). Le montant n'est JAMAIS réécrit lors d'un changement de devise : la conversion n'existe qu'à l'affichage et à la saisie (`affiché = montantXOF × taux`, `XOF = saisi / taux`).
-- 3 devises : **XOF** (défaut, entiers, « FCFA »), **EUR** (parité fixe officielle 1 EUR = 655,957 XOF, 2 décimales), **USD** (taux variable via l'API publique open.er-api.com, mis en cache avec date de mise à jour, taux de secours en dur hors ligne, 2 décimales). Sélecteur : Profil → ligne « Devise » (confirmation « Les montants seront convertis au taux du jour ») ; la date du taux USD est affichée dans le panneau.
-- Saisie en devise active : le pavé numérique autorise une virgule + 2 décimales pour EUR/USD (entiers pour XOF) ; la conversion vers XOF est faite à l'enregistrement (arrondi).
+- 9 devises d'affichage : **XOF** (défaut) et **XAF** (entiers FCFA), **EUR** (parité fixe 1 EUR = 655,957 XOF), **USD**, **GBP**, **NGN**, **GHS**, **MAD** et **CAD**. Les taux variables viennent de l'API publique open.er-api.com et sont mis en cache ; des taux de secours sont utilisés hors ligne. Le taux EUR reste fixe.
+- Saisie en devise active : les devises à décimales acceptent deux chiffres après la virgule ; XOF et XAF restent en entiers. La conversion vers XOF est faite à l'enregistrement (arrondi).
 
 ## Dates : stockage UTC, affichage local
 

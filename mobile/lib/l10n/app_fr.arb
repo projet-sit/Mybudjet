@@ -1,0 +1,38 @@
+{
+  "@@locale": "fr",
+  "profile": "Profil",
+  "preferences": "Préférences",
+  "appearance": "Apparence",
+  "lightTheme": "Clair",
+  "darkTheme": "Sombre",
+  "systemTheme": "Système",
+  "language": "Langue",
+  "french": "Français",
+  "english": "Anglais",
+  "currency": "Devise",
+  "changeCurrency": "Changer de devise",
+  "currencyConversionNotice": "Les montants seront convertis dans la devise choisie",
+  "cancel": "Annuler",
+  "change": "Changer",
+  "income": "Revenus",
+  "expenses": "Dépenses",
+  "remaining": "Reste",
+  "monthBudget": "Budget du mois",
+  "privacyPolicy": "Politique de confidentialité",
+  "success": "Opération enregistrée",
+  "savePending": "En attente de synchronisation"
+  ,"currencyXof": "Franc CFA BCEAO (XOF)"
+  ,"currencyXaf": "Franc CFA BEAC (XAF)"
+  ,"currencyUsd": "Dollar américain (USD)"
+  ,"currencyEur": "Euro (EUR)"
+  ,"currencyGbp": "Livre sterling (GBP)"
+  ,"currencyNgn": "Naira nigérian (NGN)"
+  ,"currencyGhs": "Cedi ghanéen (GHS)"
+  ,"currencyMad": "Dirham marocain (MAD)"
+  ,"currencyCad": "Dollar canadien (CAD)",
+  "homeTab": "Accueil",
+  "transactionsTab": "Opérations",
+  "budgetsTab": "Budgets",
+  "accountCreated": "Compte créé avec succès",
+  "loginSuccess": "Connexion réussie"
+}

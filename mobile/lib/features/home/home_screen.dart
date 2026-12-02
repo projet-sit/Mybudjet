@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -60,13 +61,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         displayName: ref.read(authControllerProvider).value?.user.displayName,
       );
       await CacheService.instance.shareFile(path);
-      if (context.mounted) {
-              }
+      if (context.mounted) {}
     } catch (e) {
-      if (context.mounted) showErrorSnackBar(context, TransactionsController.messageFrom(e));
+      if (context.mounted) {
+        showErrorSnackBar(context, TransactionsController.messageFrom(e));
+      }
     }
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -109,30 +110,48 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.sync_problem_rounded, size: 18, color: scheme.error),
+                  Icon(
+                    Icons.sync_problem_rounded,
+                    size: 18,
+                    color: scheme.error,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       '${notice.failedCount} opération${notice.failedCount > 1 ? 's' : ''} non synchronisée${notice.failedCount > 1 ? 's' : ''}. ${notice.message}',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: scheme.error),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.error,
+                      ),
                     ),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Réessayer',
-                    icon: Icon(Icons.refresh_rounded, size: 18, color: scheme.error),
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      size: 18,
+                      color: scheme.error,
+                    ),
                     onPressed: () async {
-                      await ref.read(transactionsProvider.notifier).refreshAll();
+                      await ref
+                          .read(transactionsProvider.notifier)
+                          .refreshAll();
                       if (context.mounted &&
-                          ref.read(syncNoticeProvider) == null) {
-                                              }
+                          ref.read(syncNoticeProvider) == null) {}
                     },
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Ignorer',
-                    icon: Icon(Icons.close_rounded, size: 18, color: scheme.error),
-                    onPressed: () => ref.read(syncNoticeProvider.notifier).clear(),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: scheme.error,
+                    ),
+                    onPressed: () =>
+                        ref.read(syncNoticeProvider.notifier).clear(),
                   ),
                 ],
               ),
@@ -145,12 +164,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               decoration: BoxDecoration(
                 color: AppColors.warning.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.4),
+                ),
               ),
               child: Row(
                 children: [
                   Icon(
-                    offline ? Icons.wifi_off_rounded : Icons.cloud_sync_outlined,
+                    offline
+                        ? Icons.wifi_off_rounded
+                        : Icons.cloud_sync_outlined,
                     size: 18,
                     color: const Color(0xFFD97706),
                   ),
@@ -169,10 +192,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFFB45309)),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      size: 18,
+                      color: Color(0xFFB45309),
+                    ),
                     onPressed: () async {
-                      await ref.read(transactionsProvider.notifier).refreshAll();
-                      await ref.read(walletControllerProvider.notifier).refresh();
+                      await ref
+                          .read(transactionsProvider.notifier)
+                          .refreshAll();
+                      await ref
+                          .read(walletControllerProvider.notifier)
+                          .refresh();
                     },
                   ),
                 ],
@@ -186,13 +217,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               wallet: wallet,
               dashboard: dashboardState.value,
               greeting: _greeting(),
-              onAvatarTap: () => ref.read(shellTabProvider.notifier).set(3),
+              onAvatarTap: () {
+                HapticFeedback.selectionClick();
+                ref.read(shellTabProvider.notifier).set(3);
+              },
             )
           else if (walletState.hasError)
             _ErrorCard(
-              message: 'Pas de connexion — impossible de récupérer tes données. Réessaie quand internet sera disponible.',
-              onRetry: () => ref.read(walletControllerProvider.notifier).refresh(),
-            )          else
+              message:
+                  'Pas de connexion — impossible de récupérer tes données. Réessaie quand internet sera disponible.',
+              onRetry: () =>
+                  ref.read(walletControllerProvider.notifier).refresh(),
+            )
+          else
             _NoWalletCard(onCreate: () => context.go('/wallet-setup')),
 
           if (wallet != null) ...[
@@ -221,11 +258,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               children: [
                 Text(
                   'Dernières opérations',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
                 ),
                 const Spacer(),
                 TextButton(
-                  onPressed: () => ref.read(shellTabProvider.notifier).set(1),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    ref.read(shellTabProvider.notifier).set(1);
+                  },
                   child: const Text('Tout voir'),
                 ),
               ],
@@ -258,11 +302,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Column(
                         children: [
-                          Icon(Icons.receipt_long_outlined, size: 36, color: scheme.onSurfaceVariant),
+                          Icon(
+                            Icons.receipt_long_outlined,
+                            size: 36,
+                            color: scheme.onSurfaceVariant,
+                          ),
                           const SizedBox(height: 8),
                           Text(
                             'Aucune opération pour le moment',
-                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
@@ -271,7 +322,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   return Column(
                     children: [
                       for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) Divider(height: 1, indent: 66, color: scheme.outline),
+                        if (i > 0)
+                          Divider(height: 1, indent: 66, color: scheme.outline),
                         TransactionTile(
                           transaction: items[i],
                           onTap: () => _openDetail(context, items[i]),
@@ -298,7 +350,8 @@ class _ResteCounter extends StatefulWidget {
   State<_ResteCounter> createState() => _ResteCounterState();
 }
 
-class _ResteCounterState extends State<_ResteCounter> with SingleTickerProviderStateMixin {
+class _ResteCounterState extends State<_ResteCounter>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Tween<int> _tween;
   int _from = 0;
@@ -308,7 +361,10 @@ class _ResteCounterState extends State<_ResteCounter> with SingleTickerProviderS
     super.initState();
     _from = widget.value;
     _tween = Tween<int>(begin: _from, end: widget.value);
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
   }
 
   @override
@@ -333,7 +389,9 @@ class _ResteCounterState extends State<_ResteCounter> with SingleTickerProviderS
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        final value = _tween.transform(_controller.value.clamp(0.0, 1.0)).round();
+        final value = _tween
+            .transform(_controller.value.clamp(0.0, 1.0))
+            .round();
         return Text(
           formatMoneyCurrent(value),
           style: const TextStyle(
@@ -363,8 +421,13 @@ class _HeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial = wallet.name.trim().isEmpty ? 'M' : wallet.name.trim()[0].toUpperCase();
-    final available = (wallet.balance - wallet.savingsAmount).clamp(0, wallet.balance);
+    final initial = wallet.name.trim().isEmpty
+        ? 'M'
+        : wallet.name.trim()[0].toUpperCase();
+    final available = (wallet.balance - wallet.savingsAmount).clamp(
+      0,
+      wallet.balance,
+    );
 
     return Container(
       key: const ValueKey('hero-card'),
@@ -373,7 +436,11 @@ class _HeroCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.deepGreenLight, AppColors.deepGreen, AppColors.deepGreenDark],
+          colors: [
+            AppColors.deepGreenLight,
+            AppColors.deepGreen,
+            AppColors.deepGreenDark,
+          ],
         ),
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
@@ -395,7 +462,10 @@ class _HeroCard extends StatelessWidget {
                   children: [
                     Text(
                       greeting,
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -420,7 +490,9 @@ class _HeroCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.22),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Text(
                     initial,
@@ -435,7 +507,10 @@ class _HeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          const Text('Reste', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const Text(
+            'Reste',
+            style: TextStyle(color: Colors.white70, fontSize: 12),
+          ),
           const SizedBox(height: 2),
           // La zone du montant garde toujours la même hauteur.
           SizedBox(
@@ -511,7 +586,10 @@ class _Pill extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(color: Colors.white70, fontSize: 9.5)),
+                Text(
+                  label,
+                  style: const TextStyle(color: Colors.white70, fontSize: 9.5),
+                ),
                 Text(
                   formatMoneyCurrent(amount, withCurrency: false),
                   maxLines: 1,
@@ -543,9 +621,16 @@ class _BudgetCard extends ConsumerWidget {
     final savings = wallet?.savingsAmount ?? 0;
     final base = dashboard.initialAmount + dashboard.totalIncomes - savings;
     final computedBase = base < 0 ? 0 : base;
-    final percent = computedBase > 0 ? ((dashboard.totalExpenses / computedBase) * 100).round().clamp(0, 100) : 0;
-    final remaining = (computedBase - dashboard.totalExpenses).clamp(0, computedBase);
-    final progress = computedBase > 0 ? (dashboard.totalExpenses / computedBase).clamp(0.0, 1.0) : 0.0;
+    final percent = computedBase > 0
+        ? ((dashboard.totalExpenses / computedBase) * 100).round().clamp(0, 100)
+        : 0;
+    final remaining = (computedBase - dashboard.totalExpenses).clamp(
+      0,
+      computedBase,
+    );
+    final progress = computedBase > 0
+        ? (dashboard.totalExpenses / computedBase).clamp(0.0, 1.0)
+        : 0.0;
     final color = percent >= 80 ? scheme.error : scheme.primary;
 
     return Container(
@@ -576,7 +661,11 @@ class _BudgetCard extends ConsumerWidget {
                 ),
                 Text(
                   '$percent%',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: color),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: color,
+                  ),
                 ),
               ],
             ),
@@ -591,15 +680,26 @@ class _BudgetCard extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         'Budget du mois',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
+                        ),
                       ),
                     ),
                     PopupMenuButton<String>(
                       tooltip: 'Options',
                       iconSize: 20,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 40, minHeight: 32),
-                      icon: Icon(Icons.more_horiz_rounded, color: scheme.onSurfaceVariant, size: 20),
+                      constraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 32,
+                      ),
+                      icon: Icon(
+                        Icons.more_horiz_rounded,
+                        color: scheme.onSurfaceVariant,
+                        size: 20,
+                      ),
                       onSelected: (value) async {
                         if (value == 'reset') {
                           await showResetAllFlow(context, ref);
@@ -617,7 +717,10 @@ class _BudgetCard extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${formatMoneyCurrent(dashboard.totalExpenses)} dépensés sur ${formatMoneyCurrent(computedBase)}',
-                  style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 ClipRRect(
@@ -631,14 +734,21 @@ class _BudgetCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: scheme.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     'Encore ${formatMoneyCurrent(remaining)}',
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: scheme.primary),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                    ),
                   ),
                 ),
               ],
@@ -651,7 +761,11 @@ class _BudgetCard extends ConsumerWidget {
 }
 
 class _QuickAction extends StatelessWidget {
-  const _QuickAction({required this.icon, required this.label, required this.onTap});
+  const _QuickAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
@@ -712,7 +826,10 @@ class _SavingsCard extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [scheme.primary.withValues(alpha: 0.14), scheme.primary.withValues(alpha: 0.05)],
+            colors: [
+              scheme.primary.withValues(alpha: 0.14),
+              scheme.primary.withValues(alpha: 0.05),
+            ],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: scheme.primary.withValues(alpha: 0.2)),
@@ -726,7 +843,11 @@ class _SavingsCard extends StatelessWidget {
                 color: scheme.surface,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(Icons.savings_outlined, color: scheme.primary, size: 22),
+              child: Icon(
+                Icons.savings_outlined,
+                color: scheme.primary,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -735,17 +856,28 @@ class _SavingsCard extends StatelessWidget {
                 children: [
                   Text(
                     'Mon épargne',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.onSurface),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     formatMoneyCurrent(wallet.savingsAmount),
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: scheme.primary),
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      color: scheme.primary,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'Reste à dépenser : ${formatMoneyCurrent(wallet.available)}',
-                    style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
@@ -804,7 +936,11 @@ class _NoWalletCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             'Commençons par ton budget',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: scheme.onSurface),
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: scheme.onSurface,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
@@ -813,7 +949,10 @@ class _NoWalletCard extends StatelessWidget {
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
           const SizedBox(height: 20),
-          FilledButton(onPressed: onCreate, child: const Text('Créer mon portefeuille')),
+          FilledButton(
+            onPressed: onCreate,
+            child: const Text('Créer mon portefeuille'),
+          ),
         ],
       ),
     );

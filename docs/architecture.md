@@ -49,9 +49,9 @@ flowchart LR
 |---|---|---|
 | Présentation | `lib/features/**` (auth, home, history, stats, budgets, savings, reset, profile, help, categories, shell, onboarding) | Écrans Material 3, thème clair/sombre (`AppTheme`), texte français simple |
 | État / application | `lib/providers/**` (Riverpod v3) | `AuthController`, `WalletController`, `TransactionsController`, `DashboardController`, `StatsController`, `BudgetsController`, `SyncController`, `CategoryController`, `CurrencyController`, `OnboardingSeenNotifier`, `ThemeController`, `AlertsController`, `ShellTabController` |
-| Données | `lib/services/**` | `ApiClient` (Dio, intercepteurs auth/retry), `TransactionRepository`/`DataRepository`/`WalletRepository`, `CategoryRepository`, `BudgetAlertsService` (notifications locales), `Outbox` (file d'attente), `CacheService` (SharedPreferences), `CurrencyService` (devises, taux USD), `TokenStorage`, `ErrorReporter` |
+| Données | `lib/services/**` | `ApiClient` (Dio, intercepteurs auth/retry), `TransactionRepository`/`DataRepository`/`WalletRepository`, `CategoryRepository`, `BudgetAlertsService` (notifications locales), `Outbox` (file d'attente), `CacheService` (SharedPreferences), `CurrencyService` (neuf devises, taux variables en cache, EUR fixe), `TokenStorage`, `ErrorReporter` |
 | Modèles | `lib/models/**` | `Wallet`, `Transaction`, `User`, `AuthSession`, `DashboardData`, `StatsData`, `Budget`, `BudgetPeriod`… Montants entiers stockés en XOF (conversion à l'affichage) |
-| Transverse | `lib/core/**` | Thème, `date_format.dart` (JJ/MM/AAAA local), `money.dart` (`formatMoney`, XOF/EUR/USD), `search/` (recherche insensible accents), widgets partagés (dont `app_feedback.dart` : SuccessDialog/feedback) |
+| Transverse | `lib/core/**` | Thème, `date_format.dart` (JJ/MM/AAAA local), `money.dart` (`formatMoney`, neuf devises), `search/` (recherche insensible accents), widgets partagés (dont `app_feedback.dart` : feedback) |
 | Navigation | `lib/routing/**` | `app_router.dart` (GoRouter + `refreshListenable`), `app_redirect.dart` (fonction pure de redirection) |
 
 L'architecture n'applique **pas** à la lettre le trio data/domain/presentation : les modèles vivent dans `models/` et la logique de données dans `services/` ; c'est volontaire et cohérent pour la taille du projet.

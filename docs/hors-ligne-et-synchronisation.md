@@ -25,7 +25,7 @@ SharedPreferences (clés) :
 | `mybudget.session` | session d'authentification (jetons + utilisateur) |
 | `onboarding_seen` | onboarding déjà vu (booléen) |
 | `theme_dark`, `budget_alerts` | préférences locales |
-| `currency_code`, `usd_rate_per_xof`, `usd_rate_updated_at` | devise active + cache du taux USD (conversion à l'affichage uniquement) |
+| `currency_code`, `currency_rates_per_xof`, `usd_rate_per_xof`, `usd_rate_updated_at` | devise active + cache des taux variables (conversion à l'affichage uniquement ; clés USD historiques conservées pour migration) |
 | `cache_wallet` | portefeuille (solde, épargne) |
 | `cache_dashboard_<id>` | tableau de bord par portefeuille |
 | `cache_budgets_<id>` | budgets |

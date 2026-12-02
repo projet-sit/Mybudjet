@@ -22,13 +22,18 @@ import 'services/budget_alerts_service.dart';
 import 'services/currency_service.dart';
 import 'services/error_reporter.dart';
 import 'services/outbox.dart';
+import 'l10n/app_localizations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ErrorReporter.installGlobalHooks();
-  await runZonedGuarded(() async {
-    await _bootstrap();
-  }, (error, stack) => ErrorReporter.reportError(error: error, stack: stack, screen: 'zone'));
+  await runZonedGuarded(
+    () async {
+      await _bootstrap();
+    },
+    (error, stack) =>
+        ErrorReporter.reportError(error: error, stack: stack, screen: 'zone'),
+  );
 }
 
 Future<void> _bootstrap() async {
@@ -37,7 +42,7 @@ Future<void> _bootstrap() async {
   final results = await Future.wait([
     dotenv.load(fileName: '.env'),
     initializeDateFormatting('fr_FR'),
-    // Devise + cache du taux USD chargés AVANT runApp (pas de clignotement).
+    // Devise + cache des taux chargés AVANT runApp (pas de clignotement).
     CurrencyService.instance.init(),
     // Lu AVANT runApp : pas de clignotement de l'onboarding.
     SharedPreferences.getInstance(),
@@ -47,14 +52,16 @@ Future<void> _bootstrap() async {
   // Réveil discret du backend (plan gratuit : il dort après inactivité).
   ApiClient.instance.wake();
   // Taux USD du jour en arrière-plan (affichage/conversion uniquement).
-  unawaited(CurrencyService.instance.refreshUsdRate());
+  unawaited(CurrencyService.instance.refreshRates());
   // Plugin de notifications locales (alertes de budget) — non bloquant pour la 1re frame.
   unawaited(BudgetAlertsService.instance.initialize());
   runApp(
     ProviderScope(
       overrides: [
         // L'onboarding est lu ici : jamais d'affichage au-delà de la 1re ouverture.
-        onboardingSeenProvider.overrideWith(() => OnboardingSeenNotifier(onboardingSeen)),
+        onboardingSeenProvider.overrideWith(
+          () => OnboardingSeenNotifier(onboardingSeen),
+        ),
       ],
       child: const MyApp(),
     ),
@@ -92,7 +99,9 @@ class _MyAppState extends ConsumerState<MyApp> {
       // 3. Rejoue les écritures en attente, puis rafraîchit tout — EN PARALLÈLE.
       final flushResult = await Outbox.instance.flush();
       if (flushResult.hasFailures) {
-        ref.read(syncNoticeProvider.notifier).setFailed(
+        ref
+            .read(syncNoticeProvider.notifier)
+            .setFailed(
               flushResult.failures.length,
               flushResult.failures.first.message,
             );
@@ -121,7 +130,10 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
-    final themeMode = ref.watch(themeControllerProvider).value ?? ThemeMode.light;
+    final themeMode =
+        ref.watch(themeControllerProvider).value ?? ThemeMode.system;
+    final locale =
+        ref.watch(localeControllerProvider).value ?? const Locale('fr');
     // Toute l'UI se reconstruit au changement de devise (mêmes montants, nouvelle mise en forme).
     ref.watch(currencyControllerProvider);
 
@@ -134,10 +146,12 @@ class _MyAppState extends ConsumerState<MyApp> {
     });
 
     return MaterialApp.router(
-      title: 'MyBudget',      debugShowCheckedModeBanner: false,
-      locale: const Locale('fr', 'FR'),
-      supportedLocales: const [Locale('fr', 'FR')],
+      title: 'MyBudget',
+      debugShowCheckedModeBanner: false,
+      locale: locale,
+      supportedLocales: const [Locale('fr'), Locale('en')],
       localizationsDelegates: const [
+        AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,

@@ -123,20 +123,18 @@ Aucun résultat → « Aucune opération trouvée ». La croix à droite efface 
 
 Toutes tes catégories personnalisées (par exemple Coiffure) apparaissent dans les sélecteurs, entre les catégories par défaut et « Autres ».
 
-## 11. Ta devise (FCFA, €, $)
+## 11. Langue, apparence et devise
 
-Profil → ligne **Devise**. Trois devises uniquement :
+Dans **Profil → Préférences**, choisis la langue (français ou anglais) et l'apparence : clair, sombre ou selon le réglage du téléphone. Ces choix sont conservés sur l'appareil.
 
-- **Franc CFA (XOF, « FCFA »)** — par défaut, montants entiers (ex. « 25 000 FCFA ») ;
-- **Euro (EUR, « € »)** — parité fixe officielle : 1 EUR = 655,957 XOF (ex. « 38,11 € ») ;
-- **Dollar américain (USD, « $ »)** — taux variable récupéré automatiquement (ex. « 41.20 $ »).
+Dans **Profil → Devise**, neuf devises sont proposées : XOF, XAF, EUR, USD, GBP, NGN, GHS, MAD et CAD. XOF (FCFA) est sélectionné par défaut ; XOF et XAF sont affichés en nombres entiers. Les noms des devises suivent la langue de l'application.
 
 Comment ça marche :
 
 - Chaque montant est stocké en base en XOF ; rien n'est réécrit quand tu changes de devise. La conversion n'existe qu'à l'affichage et à la saisie — tu ne perds jamais de précision.
 - Au changement, un message te le confirme : « Les montants seront convertis au taux du jour ».
-- EUR : parité fixe, jamais d'API. USD : taux du jour récupéré automatiquement à l'ouverture ; hors ligne, le dernier taux connu (ou un taux de secours) est utilisé.
-- Toutes tes opérations existantes, tes soldes, tes totaux, tes statistiques et l'export PDF sont convertis. Les nouvelles opérations sont saisies dans la devise active (avec décimales pour l'euro et le dollar).
+- EUR : parité fixe de 1 EUR = 655,957 XOF. Les autres devises utilisent des taux actualisés automatiquement ; hors ligne, le dernier taux connu ou un taux de secours est utilisé.
+- Toutes tes opérations existantes, tes soldes, tes totaux, tes statistiques et l'export PDF sont convertis. Les nouvelles opérations sont saisies dans la devise active.
 
 ![Écran Profil — Préférences, Données et Devise (thème sombre ; sur cette version, la zone de danger s'appelait encore « Réinitialiser tout à 0 »)](img/profil.jpeg)
 

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/category_names.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/dashboard.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
@@ -13,7 +15,11 @@ import '../../providers/wallet_provider.dart';
 class StatsScreen extends ConsumerWidget {
   const StatsScreen({super.key});
 
-  static const _periods = [('Semaine', 'week'), ('Mois', 'month'), ('Année', 'year')];
+  static const _periods = [
+    ('Semaine', 'week'),
+    ('Mois', 'month'),
+    ('Année', 'year'),
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,10 +39,15 @@ class StatsScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(TransactionsController.messageFrom(error), textAlign: TextAlign.center),
+                Text(
+                  TransactionsController.messageFrom(error),
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: () => ref.read(statsControllerProvider.notifier).setPeriod(
+                  onPressed: () => ref
+                      .read(statsControllerProvider.notifier)
+                      .setPeriod(
                         ref.read(statsControllerProvider.notifier).period,
                       ),
                   child: const Text('Réessayer'),
@@ -50,7 +61,10 @@ class StatsScreen extends ConsumerWidget {
             return const Center(child: Text('Aucune donnée'));
           }
           final buckets = _buckets(stats);
-          final maxBucket = buckets.fold<int>(1, (m, b) => b.value > m ? b.value : m);
+          final maxBucket = buckets.fold<int>(
+            1,
+            (m, b) => b.value > m ? b.value : m,
+          );
 
           return RefreshIndicator(
             onRefresh: () async {
@@ -70,7 +84,9 @@ class StatsScreen extends ConsumerWidget {
                           context,
                           label,
                           stats.period == value,
-                          () => ref.read(statsControllerProvider.notifier).setPeriod(value),
+                          () => ref
+                              .read(statsControllerProvider.notifier)
+                              .setPeriod(value),
                         ),
                       ),
                   ],
@@ -108,18 +124,31 @@ class StatsScreen extends ConsumerWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.calendar_today_rounded, size: 16, color: scheme.primary),
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Moyenne : ${formatMoneyCurrent(stats.averageDaily)} / jour',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.primary,
+                          ),
                         ),
                       ),
                       if (stats.previousPeriodExpenses > 0)
                         Text(
-                          stats.periodExpenses <= stats.previousPeriodExpenses ? '↓ mieux' : '↑ plus',
-                          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                          stats.periodExpenses <= stats.previousPeriodExpenses
+                              ? '↓ mieux'
+                              : '↑ plus',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                     ],
                   ),
@@ -139,7 +168,10 @@ class StatsScreen extends ConsumerWidget {
                       ? Center(
                           child: Text(
                             'Pas encore de dépenses sur la période',
-                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         )
                       : Row(
@@ -148,14 +180,19 @@ class StatsScreen extends ConsumerWidget {
                             for (final bucket in buckets)
                               Expanded(
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
                                       Text(
                                         bucket.value == 0
                                             ? ''
-                                            : formatMoneyCurrent(bucket.value, withCurrency: false),
+                                            : formatMoneyCurrent(
+                                                bucket.value,
+                                                withCurrency: false,
+                                              ),
                                         maxLines: 1,
                                         overflow: TextOverflow.clip,
                                         style: TextStyle(
@@ -165,17 +202,23 @@ class StatsScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 4),
                                       Container(
-                                        height: 110 * (bucket.value / maxBucket) + 4,
+                                        height:
+                                            110 * (bucket.value / maxBucket) +
+                                            4,
                                         decoration: BoxDecoration(
                                           gradient: LinearGradient(
                                             begin: Alignment.bottomCenter,
                                             end: Alignment.topCenter,
                                             colors: [
                                               scheme.primary,
-                                              scheme.primary.withValues(alpha: 0.5),
+                                              scheme.primary.withValues(
+                                                alpha: 0.5,
+                                              ),
                                             ],
                                           ),
-                                          borderRadius: BorderRadius.circular(6),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(height: 6),
@@ -208,12 +251,19 @@ class StatsScreen extends ConsumerWidget {
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(
                             'Aucune dépense catégorisée',
-                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                         )
                       : Column(
                           children: [
-                            for (var i = 0; i < stats.byCategory.take(6).length; i++) ...[
+                            for (
+                              var i = 0;
+                              i < stats.byCategory.take(6).length;
+                              i++
+                            ) ...[
                               if (i > 0) const SizedBox(height: 14),
                               _categoryRow(context, stats.byCategory[i]),
                             ],
@@ -235,7 +285,9 @@ class StatsScreen extends ConsumerWidget {
                       ],
                     ),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: scheme.primary.withValues(alpha: 0.2)),
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: 0.2),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -246,7 +298,11 @@ class StatsScreen extends ConsumerWidget {
                           color: scheme.surface,
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        child: Icon(Icons.savings_outlined, color: scheme.primary, size: 22),
+                        child: Icon(
+                          Icons.savings_outlined,
+                          color: scheme.primary,
+                          size: 22,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -255,7 +311,10 @@ class StatsScreen extends ConsumerWidget {
                           children: [
                             Text(
                               'Mis de côté',
-                              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
                             Text(
                               formatMoneyCurrent(wallet?.savingsAmount ?? 0),
@@ -273,7 +332,10 @@ class StatsScreen extends ConsumerWidget {
                         children: [
                           Text(
                             'Reste à dépenser',
-                            style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ),
                           Text(
                             formatMoneyCurrent(wallet?.available ?? 0),
@@ -308,7 +370,9 @@ class StatsScreen extends ConsumerWidget {
       final total = chunk.fold<int>(0, (sum, p) => sum + p.expenses);
       final date = chunk.first.date;
       final parsed = DateTime.tryParse(date);
-      final label = parsed != null ? DateFormatUtil.formatDayMonth(parsed.toLocal()) : date;
+      final label = parsed != null
+          ? DateFormatUtil.formatDayMonth(parsed.toLocal())
+          : date;
       result.add((label: label, value: total));
     }
     return result;
@@ -325,7 +389,12 @@ class StatsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _chip(BuildContext context, String label, bool selected, VoidCallback onTap) {
+  Widget _chip(
+    BuildContext context,
+    String label,
+    bool selected,
+    VoidCallback onTap,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
@@ -350,7 +419,13 @@ class StatsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _summary(BuildContext context, String label, int amount, Color color, IconData icon) {
+  Widget _summary(
+    BuildContext context,
+    String label,
+    int amount,
+    Color color,
+    IconData icon,
+  ) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(14),
@@ -366,7 +441,10 @@ class StatsScreen extends ConsumerWidget {
             children: [
               Icon(icon, size: 14, color: color),
               const SizedBox(width: 4),
-              Text(label, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+              Text(
+                label,
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -375,7 +453,11 @@ class StatsScreen extends ConsumerWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               formatMoneyCurrent(amount),
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color),
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -385,14 +467,23 @@ class StatsScreen extends ConsumerWidget {
 
   Widget _categoryRow(BuildContext context, CategoryShare share) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(
+          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+        );
     return Column(
       children: [
         Row(
           children: [
             Expanded(
               child: Text(
-                share.category,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.onSurface),
+                localizeCategoryName(share.category, l10n),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
               ),
             ),
             Text(

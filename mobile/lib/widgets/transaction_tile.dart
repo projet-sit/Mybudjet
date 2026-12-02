@@ -4,6 +4,8 @@ import '../core/search/highlight.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money.dart';
+import '../core/utils/category_names.dart';
+import '../l10n/app_localizations.dart';
 import '../models/transaction.dart';
 
 /// Couleur neutre pour les opérations d'épargne (ni rouge dépense, ni vert revenu).
@@ -53,7 +55,8 @@ IconData categoryIcon(String category, bool isExpense) {
 }
 
 /// « Aujourd'hui », « Hier » ou date française.
-String relativeDateLabel(String isoDate) => DateFormatUtil.relativeDayLabel(isoDate);
+String relativeDateLabel(String isoDate) =>
+    DateFormatUtil.relativeDayLabel(isoDate);
 
 /// Libellé type d'une opération (pour la recherche et les détails).
 String transactionTypeLabel(Transaction tx) {
@@ -96,16 +99,24 @@ class TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('fr'));
     final isExpense = transaction.isExpense;
     final isSavings = transaction.isSavings;
-    final title = transactionTitle(transaction);
-    final subtitle = transactionSubtitle(transaction);
+    final title = transaction.description?.trim().isNotEmpty == true
+        ? transactionTitle(transaction)
+        : localizeCategoryName(transaction.category, l10n);
+    final subtitle = transactionSubtitle(transaction).replaceFirst(
+      transaction.category,
+      localizeCategoryName(transaction.category, l10n),
+    );
 
     final accent = isExpense
         ? scheme.error
         : isSavings
-            ? savingsNeutral
-            : AppColors.incomeGreen;
+        ? savingsNeutral
+        : AppColors.incomeGreen;
     final sign = isSavings ? '' : (isExpense ? '−' : '+');
     final iconBg = isSavings
         ? savingsNeutral.withValues(alpha: 0.12)
@@ -145,7 +156,9 @@ class TransactionTile extends StatelessWidget {
                               title,
                               query,
                               highlightStyle: TextStyle(
-                                backgroundColor: scheme.primary.withValues(alpha: 0.28),
+                                backgroundColor: scheme.primary.withValues(
+                                  alpha: 0.28,
+                                ),
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
@@ -167,14 +180,19 @@ class TransactionTile extends StatelessWidget {
                               subtitle,
                               query,
                               highlightStyle: TextStyle(
-                                backgroundColor: scheme.primary.withValues(alpha: 0.28),
+                                backgroundColor: scheme.primary.withValues(
+                                  alpha: 0.28,
+                                ),
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),

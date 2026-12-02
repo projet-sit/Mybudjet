@@ -18,12 +18,13 @@ abstract final class AppColors {
   static const line = Color(0xFFE0EFF8);
   static const warning = Color(0xFFF59E0B);
 
-  static const darkBg = Color(0xFF071A28);
-  static const darkCard = Color(0xFF0F2A3D);
-  static const darkInk = Color(0xFFE6F4FF);
-  static const darkMuted = Color(0xFF8FB0C6);
-  static const darkLine = Color(0xFF1B3D55);
-  static const darkSoft = Color(0xFF134563);
+  static const darkBg = Color(0xFF000000);
+  static const darkCard = Color(0xFF0A0A0A);
+  static const darkSurfaceRaised = Color(0xFF121212);
+  static const darkInk = Color(0xFFF5F5F5);
+  static const darkMuted = Color(0xFFB0B0B0);
+  static const darkLine = Color(0xFF2A2A2A);
+  static const darkSoft = Color(0xFF171717);
 }
 
 abstract final class AppTheme {
@@ -36,24 +37,25 @@ abstract final class AppTheme {
     final isDark = brightness == Brightness.dark;
     final seed = isDark ? AppColors.deepGreenLight : AppColors.deepGreen;
 
-    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness).copyWith(
-      primary: isDark ? AppColors.deepGreenLight : AppColors.deepGreen,
-      onPrimary: isDark ? const Color(0xFF05202F) : Colors.white,
-      secondary: AppColors.sky,
-      onSecondary: isDark ? const Color(0xFF05202F) : AppColors.textDark,
-      surface: isDark ? AppColors.darkCard : Colors.white,
-      onSurface: isDark ? AppColors.darkInk : AppColors.textDark,
-      onSurfaceVariant: isDark ? AppColors.darkMuted : AppColors.textMuted,
-      outline: isDark ? AppColors.darkLine : AppColors.line,
-      outlineVariant: isDark ? AppColors.darkLine : AppColors.line,
-      error: isDark ? const Color(0xFFFB7185) : AppColors.expenseRed,
-      onError: Colors.white,
-      tertiary: isDark ? const Color(0xFF34D399) : AppColors.incomeGreen,
-      onTertiary: Colors.white,
-    );
+    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness)
+        .copyWith(
+          primary: isDark ? AppColors.deepGreenLight : AppColors.deepGreen,
+          onPrimary: isDark ? const Color(0xFF05202F) : Colors.white,
+          secondary: AppColors.sky,
+          onSecondary: isDark ? const Color(0xFF05202F) : AppColors.textDark,
+          surface: isDark ? AppColors.darkCard : Colors.white,
+          onSurface: isDark ? AppColors.darkInk : AppColors.textDark,
+          onSurfaceVariant: isDark ? AppColors.darkMuted : AppColors.textMuted,
+          outline: isDark ? AppColors.darkLine : AppColors.line,
+          outlineVariant: isDark ? AppColors.darkLine : AppColors.line,
+          error: isDark ? const Color(0xFFFB7185) : AppColors.expenseRed,
+          onError: Colors.white,
+          tertiary: isDark ? const Color(0xFF34D399) : AppColors.incomeGreen,
+          onTertiary: Colors.white,
+        );
 
     final bg = isDark ? AppColors.darkBg : AppColors.offWhite;
-    final fieldBg = isDark ? AppColors.darkBg : AppColors.offWhite;
+    final fieldBg = isDark ? AppColors.darkSurfaceRaised : AppColors.offWhite;
 
     return ThemeData(
       useMaterial3: true,
@@ -131,7 +133,10 @@ abstract final class AppTheme {
         hintStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
         prefixIconColor: scheme.onSurfaceVariant,
         suffixIconColor: scheme.onSurfaceVariant,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 15,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: scheme.outline),
@@ -150,7 +155,9 @@ abstract final class AppTheme {
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
           minimumSize: const Size.fromHeight(50),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
@@ -159,7 +166,9 @@ abstract final class AppTheme {
           foregroundColor: scheme.onSurface,
           side: BorderSide(color: scheme.outline),
           minimumSize: const Size.fromHeight(48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
       ),
@@ -169,14 +178,22 @@ abstract final class AppTheme {
           textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
       ),
-      dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1, space: 1),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant,
+        thickness: 1,
+        space: 1,
+      ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? scheme.onPrimary : Colors.white,
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.onPrimary
+              : Colors.white,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? scheme.primary : scheme.outline,
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.outline,
         ),
       ),
     );

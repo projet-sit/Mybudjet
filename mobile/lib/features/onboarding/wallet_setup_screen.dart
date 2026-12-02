@@ -141,20 +141,24 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
               // Montant initial en grand
               TextField(
                 controller: _amountController,
-                keyboardType: ref.watch(currencyControllerProvider).code == 'XOF'
+                keyboardType: usesWholeCurrencyUnits(
+                  ref.watch(currencyControllerProvider).code,
+                )
                     ? const TextInputType.numberWithOptions(decimal: false)
                     : const TextInputType.numberWithOptions(decimal: true),
                 style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 1),
                 textAlign: TextAlign.center,
                 inputFormatters: [
-                  ref.watch(currencyControllerProvider).code == 'XOF'
+                  usesWholeCurrencyUnits(
+                    ref.watch(currencyControllerProvider).code,
+                  )
                       // Entiers uniquement — le FCFA n'a pas de décimales.
                       ? FilteringTextInputFormatter.allow(RegExp(r'[\d\s]'))
                       : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
                 ],
                 onChanged: (value) {
                   final code = ref.read(currencyControllerProvider).code;
-                  if (code != 'XOF') return; // EUR/USD : saisie libre à 2 décimales
+                  if (!usesWholeCurrencyUnits(code)) return;
                   // Espacement des milliers en direct : 150000 → 150 000
                   final digits = value.replaceAll(RegExp(r'\s'), '');
                   if (digits.isEmpty) return;

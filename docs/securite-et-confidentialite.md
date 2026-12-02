@@ -49,7 +49,7 @@ Mots de passe hashés bcrypt, JWT access 1 h + refresh 30 j hashé SHA-256 et ro
 |---|---|---|
 | Téléphone (ou e-mail historique) | Oui | Connexion, reset de mot de passe |
 | Nom d'affichage | Oui | Personnalisation |
-| Devise (préférence d'affichage : XOF, EUR ou USD) | Non | Mise en forme des montants (conversion à l'affichage, stockage toujours en XOF) |
+| Devise, langue et thème (préférences locales) | Non | Mise en forme de l'appareil ; conversion à l'affichage, stockage toujours en XOF |
 | Portefeuilles, transactions, budgets, périodes, objectifs, épargne | Oui | Fonctionnement de l'app |
 | Catégories personnalisées (nom de catégorie choisi par l'utilisateur) | Oui (si créées) | Opérations, budgets, recherche, statistiques |
 | Rapports de plantage (message, stack tronquée, écran, version) | Optionnel | Stabilité |

@@ -6,6 +6,7 @@ const ApiError = require('../utils/ApiError');
 function isConfigured(configuration = env) {
   return Boolean(
     (configuration.resend.apiKey && configuration.resend.from) ||
+    (configuration.brevo.apiKey && configuration.brevo.fromEmail) ||
     (configuration.smtp.host && configuration.smtp.from),
   );
 }
@@ -14,6 +15,7 @@ async function sendRegistrationCode({ email, code, expiresMinutes }, dependencie
   const configuration = dependencies.env || env;
   const ResendClient = dependencies.Resend || Resend;
   const createTransport = dependencies.createTransport || nodemailer.createTransport;
+  const request = dependencies.fetch || globalThis.fetch;
   if (!isConfigured(configuration)) {
     if (configuration.exposeDevRegistrationOtp) {
       console.info(`[auth] code OTP d'inscription pour ${email}: ${code}`);
@@ -45,7 +47,32 @@ async function sendRegistrationCode({ email, code, expiresMinutes }, dependencie
     return { delivered: 'resend' };
   }
 
-  // Keep SMTP as a transition fallback until Resend is configured in production.
+  if (configuration.brevo.apiKey && configuration.brevo.fromEmail) {
+    const response = await request('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'api-key': configuration.brevo.apiKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: {
+          name: configuration.brevo.fromName || 'MyBudget',
+          email: configuration.brevo.fromEmail,
+        },
+        to: [{ email }],
+        subject,
+        textContent: text,
+        htmlContent: html,
+      }),
+    });
+    if (!response.ok) {
+      throw new ApiError(502, 'OTP_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
+    }
+    return { delivered: 'brevo' };
+  }
+
+  // SMTP stays as a fallback for deployments that allow outbound SMTP.
   const transport = createTransport({
     host: configuration.smtp.host,
     port: configuration.smtp.port,

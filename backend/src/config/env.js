@@ -45,6 +45,11 @@ const env = {
     apiKey: process.env.RESEND_API_KEY || null,
     from: process.env.RESEND_FROM || null,
   },
+  brevo: {
+    apiKey: process.env.BREVO_API_KEY || null,
+    fromEmail: process.env.BREVO_FROM_EMAIL || null,
+    fromName: process.env.BREVO_FROM_NAME || 'MyBudget',
+  },
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10),
     max: parseInt(process.env.RATE_LIMIT_MAX || '120', 10),

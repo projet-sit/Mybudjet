@@ -48,3 +48,43 @@ test('refuse de signaler une livraison si Resend retourne une erreur', async () 
     (error) => error instanceof ApiError && error.statusCode === 502 && !error.message.includes('secret provider details'),
   );
 });
+
+test('utilise l’API HTTPS Brevo avec un expéditeur vérifié', async () => {
+  let request;
+  const result = await sendRegistrationCode(payload, {
+    env: {
+      resend: { apiKey: null, from: null },
+      brevo: {
+        apiKey: 'xkeysib_test_key',
+        fromEmail: 'mybudget@gmail.com',
+        fromName: 'MyBudget',
+      },
+      smtp: { host: null, from: null },
+    },
+    fetch: async (url, options) => {
+      request = { url, options };
+      return { ok: true };
+    },
+  });
+  assert.equal(result.delivered, 'brevo');
+  assert.equal(request.url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(request.options.headers['api-key'], 'xkeysib_test_key');
+  const body = JSON.parse(request.options.body);
+  assert.deepEqual(body.to, [{ email: 'awa@example.com' }]);
+  assert.equal(body.sender.email, 'mybudget@gmail.com');
+  assert.match(body.textContent, /012345/);
+});
+
+test('masque les erreurs du fournisseur Brevo', async () => {
+  await assert.rejects(
+    sendRegistrationCode(payload, {
+      env: {
+        resend: { apiKey: null, from: null },
+        brevo: { apiKey: 'xkeysib_test_key', fromEmail: 'mybudget@gmail.com' },
+        smtp: { host: null, from: null },
+      },
+      fetch: async () => ({ ok: false, status: 401 }),
+    }),
+    (error) => error instanceof ApiError && error.statusCode === 502,
+  );
+});

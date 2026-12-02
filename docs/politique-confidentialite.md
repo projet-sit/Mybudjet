@@ -56,10 +56,10 @@
 |---|---|---|
 | Render | hébergement API (Docker) | requête HTTP (pas de contenu métier côté Render au-delà du transit TLS) |
 | Neon | base PostgreSQL | toutes les données métier au repos |
-| Resend ou transport SMTP configuré | livraison des e-mails transactionnels OTP | adresse e-mail du destinataire, code de vérification et métadonnées techniques de livraison |
+| Resend, Brevo ou transport SMTP configuré | livraison des e-mails transactionnels OTP | adresse e-mail du destinataire, code de vérification et métadonnées techniques de livraison |
 | Google Play / GitHub Releases | distribution de l'APK | aucun contenu métier |
 
-Lorsque Resend est le transport actif, il traite ces informations pour envoyer les messages de vérification selon ses [conditions](https://resend.com/legal/terms-of-service) et sa [politique de confidentialité](https://resend.com/legal/privacy-policy). Une clé d'envoi et un domaine expéditeur vérifié doivent être configurés côté serveur ; la clé n'est jamais intégrée à l'application.
+Le fournisseur actif traite ces informations uniquement pour livrer le message OTP. Pour Resend, consulter ses [conditions](https://resend.com/legal/terms-of-service) et sa [politique de confidentialité](https://resend.com/legal/privacy-policy) ; pour Brevo, consulter ses [conditions](https://www.brevo.com/legal/termsofuse/) et sa [politique de confidentialité](https://www.brevo.com/legal/privacypolicy/). Les clés sont conservées côté serveur et ne sont jamais intégrées à l'application.
 
 La fonctionnalité de détection décrite ci-dessus est exclue du flavor Play. Android peut néanmoins donner au service activé accès aux notifications de l'appareil ; le filtrage par application choisie est réalisé dans l'app.
 

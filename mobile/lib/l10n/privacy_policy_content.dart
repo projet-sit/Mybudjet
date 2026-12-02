@@ -51,7 +51,7 @@ class PrivacyPolicyCopy {
         'La sécurité absolue n’existe pas : nous protégeons vos données avec des mesures raisonnables, mais aucun système n’est infaillible.',
       ]),
       PrivacySectionCopy('Partage des données', [
-        'Nous ne vendons pas vos données et ne les partageons pas à des fins publicitaires. Le fournisseur d’e-mail configuré sur le serveur reçoit l’adresse e-mail et le code à usage unique pour livrer le message de vérification ; lorsque Resend est utilisé, ses conditions et sa politique de confidentialité s’appliquent à ce traitement.',
+        'Nous ne vendons pas vos données et ne les partageons pas à des fins publicitaires. Le fournisseur d’e-mail configuré sur le serveur (Resend ou Brevo) reçoit l’adresse e-mail et le code à usage unique pour livrer le message de vérification. Les conditions et politiques de confidentialité du fournisseur actif s’appliquent à ce traitement.',
         'Le contenu des notifications, les noms des applications sources et les détections en attente ne sont jamais transmis au serveur. Aucune donnée personnelle n’est transmise à des régies publicitaires, des courtiers en données ou des outils d’analyse tiers.',
         'Le seul partage possible est celui que vous déclenchez vous-même : l’export PDF de vos opérations, si vous choisissez de l’envoyer ou de le partager volontairement via une autre application.',
       ]),
@@ -103,7 +103,7 @@ class PrivacyPolicyCopy {
         'No system can guarantee absolute security. We use reasonable safeguards to protect your data, but no system is infallible.',
       ]),
       PrivacySectionCopy('Sharing data', [
-        'We do not sell your data or share it for advertising. The email provider configured on the server receives your email address and one-time code to deliver the verification message; when Resend is used, its terms and privacy policy apply to that processing.',
+        'We do not sell your data or share it for advertising. The email provider configured on the server (Resend or Brevo) receives your email address and one-time code to deliver the verification message. The active provider’s terms and privacy policy apply to that processing.',
         'Notification content, source app names, and pending detections are never sent to our server. We do not send personal data to advertising networks, data brokers, or third-party analytics tools.',
         'The only sharing is initiated by you: for example, when you choose to send or share a PDF export of your transactions through another app.',
       ]),

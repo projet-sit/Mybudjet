@@ -18,6 +18,7 @@ mobile/flutter_*.log
 flutter-apk/
 mobile/build/debug-info/
 mobile/android/.kotlin/
+mobile/android/java_pid*.hprof
 
 # Node
 node_modules/

@@ -16,6 +16,8 @@ String? appRedirect({
   final isOnboarding = location == '/onboarding';
   final isAuthScreen = location == '/login' ||
       location == '/register' ||
+      location == '/verify-email' ||
+      location == '/privacy-policy' ||
       location == '/forgot-password';
   final isSplash = location == '/splash';
 

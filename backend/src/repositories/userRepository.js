@@ -5,6 +5,7 @@ function toPublicUser(row) {
     id: row.id,
     displayName: row.display_name,
     email: row.email,
+    emailVerified: row.email_verified !== false,
     phone: row.phone,
     photoUrl: row.photo_url,
     currency: row.currency,

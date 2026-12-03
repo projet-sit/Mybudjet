@@ -8,6 +8,7 @@ class User {
     required this.currency,
     this.createdAt,
     this.dataEpoch = 0,
+    this.emailVerified = true,
   });
 
   final String id;
@@ -21,6 +22,7 @@ class User {
   /// Incrémenté à chaque réinitialisation complète du compte (côté serveur).
   /// Les autres appareils détectent le changement et effacent leur cache local.
   final int dataEpoch;
+  final bool emailVerified;
 
   /// Identifiant principal à afficher (numéro de téléphone, sinon e-mail legacy).
   String get identifier => phone ?? email ?? '';
@@ -34,6 +36,7 @@ class User {
       photoUrl: json['photoUrl'] as String?,
       currency: (json['currency'] ?? 'XOF') as String,
       dataEpoch: ((json['dataEpoch'] ?? json['data_epoch']) as num?)?.toInt() ?? 0,
+      emailVerified: json['emailVerified'] as bool? ?? true,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String)
           : null,
@@ -48,6 +51,7 @@ class User {
         if (photoUrl != null) 'photoUrl': photoUrl,
         'currency': currency,
         'dataEpoch': dataEpoch,
+        'emailVerified': emailVerified,
         if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       };
 }

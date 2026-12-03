@@ -12,7 +12,7 @@ const BCRYPT_ROUNDS = 10;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Numéro international : + suivi du code pays puis 7 à 14 chiffres (ex. +22997000000)
 const PHONE_RE = /^\+[1-9]\d{7,14}$/;
-const REGISTRATION_OTP_TTL_MINUTES = 5;
+const REGISTRATION_OTP_TTL_MINUTES = 10;
 const REGISTRATION_OTP_MAX_ATTEMPTS = 5;
 const REGISTRATION_OTP_MAX_RESENDS = 2;
 
@@ -85,7 +85,7 @@ async function register({ displayName, email, phone, password }) {
   return { user, tokens };
 }
 
-function registrationValues({ displayName, email, phone, password }) {
+function registrationValues({ displayName, email, phone, password, acceptedTerms }) {
   const name = clean(displayName);
   const mail = String(email || '').trim().toLowerCase();
   const tel = String(phone || '').trim();
@@ -93,16 +93,19 @@ function registrationValues({ displayName, email, phone, password }) {
   if (name.length < 2 || name.length > 100) {
     throw ApiError.validation('Le nom complet doit contenir entre 2 et 100 caractères', { field: 'displayName' });
   }
-  if (!PHONE_RE.test(tel)) {
+  if (tel && !PHONE_RE.test(tel)) {
     throw ApiError.validation('Numéro de téléphone invalide', { field: 'phone' });
   }
   if (!EMAIL_RE.test(mail)) {
     throw ApiError.validation('Une adresse e-mail valide est requise pour vérifier le compte', { field: 'email' });
   }
-  if (pass.length < 6) {
-    throw ApiError.validation('Le mot de passe doit contenir au moins 6 caractères', { field: 'password' });
+  if (pass.length < 10 || !/[a-z]/.test(pass) || !/[A-Z]/.test(pass) || !/\d/.test(pass)) {
+    throw ApiError.validation('Le mot de passe doit contenir 10 caractères au minimum, avec une majuscule, une minuscule et un chiffre', { field: 'password' });
   }
-  return { name, mail, tel, pass };
+  if (acceptedTerms !== true) {
+    throw ApiError.validation('Tu dois accepter les conditions et la politique de confidentialité', { field: 'acceptedTerms' });
+  }
+  return { name, mail, tel: tel || null, pass };
 }
 
 function registrationCodeHash(challengeId, code) {
@@ -116,9 +119,10 @@ function maskEmail(email) {
   return `${local.slice(0, 1)}${'*'.repeat(Math.max(2, Math.min(local.length - 1, 6)))}@${domain}`;
 }
 
-async function deliverRegistrationCode({ challengeId, email, code, expiresAt }) {
+async function deliverRegistrationCode({ challengeId, name, email, code, expiresAt }) {
   await emailDeliveryService.sendRegistrationCode({
     email,
+    name,
     code,
     expiresMinutes: REGISTRATION_OTP_TTL_MINUTES,
   });
@@ -138,17 +142,21 @@ async function requestRegistrationCode(input) {
      WHERE expires_at < now() - interval '24 hours'
         OR consumed_at < now() - interval '24 hours'`,
   );
-  if (await userRepository.findByPhone(tel)) {
-    throw ApiError.conflict('PHONE_ALREADY_IN_USE', 'Un compte existe déjà avec ce numéro', { field: 'phone' });
-  }
-  if (await userRepository.findByEmail(mail)) {
+  const existingEmail = await userRepository.findByEmail(mail);
+  if (existingEmail?.email_verified !== false && existingEmail) {
     throw ApiError.conflict('EMAIL_ALREADY_IN_USE', 'Un compte existe déjà avec cet e-mail', { field: 'email' });
+  }
+  if (existingEmail && !(await bcrypt.compare(pass, existingEmail.password_hash))) {
+    throw ApiError.conflict('EMAIL_ALREADY_IN_USE', 'Un compte existe déjà avec cet e-mail', { field: 'email' });
+  }
+  if (tel && await userRepository.findByPhone(tel)) {
+    throw ApiError.conflict('PHONE_ALREADY_IN_USE', 'Un compte existe déjà avec ce numéro', { field: 'phone' });
   }
 
   const rate = await query(
     `SELECT COUNT(*)::int AS count FROM registration_otp_challenges
-     WHERE (email = $1 OR phone = $2) AND created_at > now() - interval '1 hour'`,
-    [mail, tel],
+     WHERE email = $1 AND created_at > now() - interval '1 hour'`,
+    [mail],
   );
   if (rate.rows[0].count >= 3) {
     throw new ApiError(429, 'OTP_RATE_LIMITED', 'Trop de codes demandés. Réessaie dans une heure.');
@@ -158,17 +166,49 @@ async function requestRegistrationCode(input) {
   const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
   const challengeId = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + REGISTRATION_OTP_TTL_MINUTES * 60_000);
-  const inserted = await query(
-    `INSERT INTO registration_otp_challenges
-      (id, display_name, email, phone, password_hash, code_hash, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [challengeId, name, mail, tel, passwordHash, registrationCodeHash(challengeId, code), expiresAt],
-  );
-  const createdChallengeId = inserted.rows[0].id;
+  let userId = existingEmail?.id || null;
   try {
-    return await deliverRegistrationCode({ challengeId: createdChallengeId, email: mail, code, expiresAt });
+    const inserted = await withTransaction(async (client) => {
+      let pending = userId
+        ? (await client.query('SELECT id, email_verified FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0]
+        : null;
+      if (!pending) {
+        const created = await client.query(
+          `INSERT INTO users (display_name, email, phone, password_hash, email_verified, terms_accepted_at)
+           VALUES ($1, $2, $3, $4, FALSE, now()) RETURNING id`,
+          [name, mail, tel, passwordHash],
+        );
+        userId = created.rows[0].id;
+      } else if (pending.email_verified) {
+        throw ApiError.conflict('EMAIL_ALREADY_IN_USE', 'Un compte existe déjà avec cet e-mail', { field: 'email' });
+      } else {
+        await client.query(
+          'UPDATE users SET display_name = $1, phone = $2, password_hash = $3, terms_accepted_at = now(), updated_at = now() WHERE id = $4',
+          [name, tel, passwordHash, userId],
+        );
+      }
+      await client.query(
+        'UPDATE registration_otp_challenges SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL',
+        [userId],
+      );
+      return client.query(
+        `INSERT INTO registration_otp_challenges
+         (id, user_id, display_name, email, phone, password_hash, code_hash, expires_at, terms_accepted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now()) RETURNING id`,
+        [challengeId, userId, name, mail, tel, passwordHash, registrationCodeHash(challengeId, code), expiresAt],
+      );
+    });
+    if (!inserted.rows[0]) throw new Error('OTP_CHALLENGE_INSERT_FAILED');
   } catch (error) {
-    await query('DELETE FROM registration_otp_challenges WHERE id = $1 AND consumed_at IS NULL', [createdChallengeId]);
+    if (error.code === '23505') {
+      throw ApiError.conflict('EMAIL_ALREADY_IN_USE', 'Un compte existe déjà avec cet e-mail', { field: 'email' });
+    }
+    throw error;
+  }
+  try {
+    return await deliverRegistrationCode({ challengeId, name, email: mail, code, expiresAt });
+  } catch (error) {
+    await query('UPDATE registration_otp_challenges SET consumed_at = now() WHERE id = $1', [challengeId]);
     throw error;
   }
 }
@@ -178,7 +218,7 @@ async function resendRegistrationCode({ challengeId }) {
     throw ApiError.validation('Demande de vérification invalide', { field: 'challengeId' });
   }
   const locked = await query(
-    `SELECT id, email, resend_count, consumed_at, expires_at, last_sent_at
+    `SELECT id, email, display_name, resend_count, consumed_at, expires_at, last_sent_at
      FROM registration_otp_challenges WHERE id = $1 LIMIT 1`,
     [challengeId],
   );
@@ -194,19 +234,65 @@ async function resendRegistrationCode({ challengeId }) {
   }
   const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
   const expiresAt = new Date(Date.now() + REGISTRATION_OTP_TTL_MINUTES * 60_000);
-  await query(
+  const rotated = await query(
     `UPDATE registration_otp_challenges
      SET code_hash = $1, expires_at = $2, resend_count = resend_count + 1, last_sent_at = now()
-     WHERE id = $3 AND consumed_at IS NULL`,
-    [registrationCodeHash(challengeId, code), expiresAt, challengeId],
+     WHERE id = $3 AND consumed_at IS NULL
+       AND resend_count < $4 AND last_sent_at <= now() - interval '60 seconds'
+     RETURNING id`,
+    [registrationCodeHash(challengeId, code), expiresAt, challengeId, REGISTRATION_OTP_MAX_RESENDS],
   );
+  if (!rotated.rows[0]) {
+    throw new ApiError(429, 'OTP_RESEND_TOO_SOON', 'Attends une minute avant de demander un autre code.');
+  }
   try {
-    return await deliverRegistrationCode({ challengeId, email: row.email, code, expiresAt });
+    return await deliverRegistrationCode({ challengeId, name: row.display_name, email: row.email, code, expiresAt });
   } catch (error) {
     // Do not leave an undisclosed active secret after a delivery error.
     await query('UPDATE registration_otp_challenges SET consumed_at = now() WHERE id = $1', [challengeId]);
     throw error;
   }
+}
+
+async function cancelRegistrationCode({ challengeId }) {
+  if (!challengeId || !/^[0-9a-f-]{36}$/i.test(String(challengeId))) {
+    throw ApiError.validation('Demande de vérification invalide', { field: 'challengeId' });
+  }
+  const { rows } = await query('SELECT user_id FROM registration_otp_challenges WHERE id = $1 LIMIT 1', [challengeId]);
+  if (rows[0]?.user_id) {
+    // Email correction abandons the entire unverified signup and invalidates
+    // every code tied to it. Verified accounts can never be removed here.
+    await query(
+      'UPDATE registration_otp_challenges SET consumed_at = COALESCE(consumed_at, now()), user_id = NULL WHERE user_id = $1',
+      [rows[0].user_id],
+    );
+    await query('DELETE FROM users WHERE id = $1 AND email_verified = FALSE', [rows[0].user_id]);
+  } else {
+    await query(
+      'UPDATE registration_otp_challenges SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL',
+      [challengeId],
+    );
+  }
+  return true;
+}
+
+async function resendVerificationForAccount({ email, password }) {
+  const mail = String(email || '').trim().toLowerCase();
+  const pass = String(password || '');
+  if (!EMAIL_RE.test(mail) || !pass) {
+    throw ApiError.unauthorized('E-mail ou mot de passe incorrect');
+  }
+  const user = await userRepository.findByEmail(mail);
+  if (!user || user.email_verified !== false || !(await bcrypt.compare(pass, user.password_hash))) {
+    throw ApiError.unauthorized('E-mail ou mot de passe incorrect');
+  }
+  return requestRegistrationCode({
+    displayName: user.display_name,
+    email: mail,
+    phone: user.phone,
+    password: pass,
+    acceptedTerms: true,
+  });
 }
 
 async function verifyRegistrationCode({ challengeId, code }) {
@@ -239,11 +325,23 @@ async function verifyRegistrationCode({ challengeId, code }) {
       );
       return { error: attempts >= REGISTRATION_OTP_MAX_ATTEMPTS ? 'attempts' : 'invalid' };
     }
-    const created = await client.query(
-      `INSERT INTO users (display_name, email, phone, password_hash)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [row.display_name, row.email, row.phone, row.password_hash],
-    );
+    let created;
+    if (row.user_id) {
+      created = await client.query(
+        `UPDATE users SET email_verified = TRUE, email_verified_at = now(), updated_at = now()
+         WHERE id = $1 AND email = $2 AND email_verified = FALSE RETURNING *`,
+        [row.user_id, row.email],
+      );
+      if (!created.rows[0]) return { error: 'expired' };
+    } else {
+      // Compatibility for a challenge issued by a previous release before
+      // pending users were introduced.
+      created = await client.query(
+        `INSERT INTO users (display_name, email, phone, password_hash, email_verified, email_verified_at, terms_accepted_at)
+         VALUES ($1, $2, $3, $4, TRUE, now(), $5) RETURNING *`,
+        [row.display_name, row.email, row.phone, row.password_hash, row.terms_accepted_at || new Date()],
+      );
+    }
     // Successful challenges no longer need to retain the submitted PII or hashes.
     await client.query('DELETE FROM registration_otp_challenges WHERE id = $1', [id]);
     return { user: userRepository.toPublicUser(created.rows[0]) };
@@ -280,6 +378,10 @@ async function login({ email, phone, password }) {
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
 
+  if (user.email_verified === false) {
+    throw ApiError.conflict('EMAIL_NOT_VERIFIED', 'Vérifie ton adresse e-mail avant de te connecter.');
+  }
+
   if (user.admin_status === 'suspendu') {
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
@@ -288,9 +390,9 @@ async function login({ email, phone, password }) {
 }
 
 async function issueTokens(userId, { recordLogin = false } = {}) {
-  const { rows } = await query('SELECT admin_status,session_version FROM users WHERE id=$1 LIMIT 1', [userId]);
+  const { rows } = await query('SELECT admin_status,session_version,email_verified FROM users WHERE id=$1 LIMIT 1', [userId]);
   const currentUser = rows[0];
-  if (!currentUser || currentUser.admin_status === 'suspendu') {
+  if (!currentUser || currentUser.admin_status === 'suspendu' || currentUser.email_verified === false) {
     throw ApiError.unauthorized('Session invalide, reconnecte-toi');
   }
   const refreshToken = generateRefreshToken();
@@ -382,6 +484,9 @@ async function resetPassword({ token, newPassword }) {
 
 async function getProfile(uid, tokenVersion = null) {  const user = await userRepository.findById(uid);
   if (!user) throw ApiError.notFound('Utilisateur introuvable');
+  if (user.email_verified === false) {
+    throw ApiError.unauthorized('Adresse e-mail non vérifiée');
+  }
   if (user.admin_status === 'suspendu' || (tokenVersion !== null && Number(user.session_version || 0) !== Number(tokenVersion || 0))) {
     throw ApiError.unauthorized('Session invalide, reconnecte-toi');
   }
@@ -465,6 +570,8 @@ module.exports = {
   register,
   requestRegistrationCode,
   resendRegistrationCode,
+  cancelRegistrationCode,
+  resendVerificationForAccount,
   verifyRegistrationCode,
   login,
   refresh,

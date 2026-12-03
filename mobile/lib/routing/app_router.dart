@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
+import '../features/auth/email_verification_screen.dart';
 import '../features/onboarding/wallet_setup_screen.dart';
 import '../features/savings/savings_screen.dart';
 import '../features/shell/main_shell.dart';
@@ -17,6 +18,7 @@ import '../features/enterprise/enterprise_documents_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
+import '../services/auth_repository.dart';
 import 'app_redirect.dart';
 
 /// Notifie le routeur des changements d'auth/onboarding sans recréer GoRouter
@@ -61,7 +63,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register',
-        builder: (context, state) => const RegisterScreen(),
+        builder: (context, state) => RegisterScreen(
+          initialEmail: state.uri.queryParameters['email'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/verify-email',
+        builder: (context, state) {
+          final challenge = state.extra;
+          if (challenge is! RegistrationChallenge) {
+            return const RegisterScreen();
+          }
+          return EmailVerificationScreen(challenge: challenge);
+        },
       ),
       GoRoute(
         path: '/forgot-password',

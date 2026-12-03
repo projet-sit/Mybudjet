@@ -1,4 +1,7 @@
-FROM node:20-alpine
+FROM node:20-alpine AS build
+
+# argon2 compiles a native addon on Alpine when no prebuilt binary is available.
+RUN apk add --no-cache python3 make g++
 
 ENV NODE_ENV=production
 
@@ -7,6 +10,17 @@ WORKDIR /app
 # Dépendances (package-lock.json requis pour reproductibilité)
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
+
+FROM node:20-alpine
+
+ENV NODE_ENV=production
+
+RUN apk add --no-cache libstdc++
+
+WORKDIR /app
+
+COPY --from=build /app/node_modules ./node_modules
+COPY package.json ./
 
 # Code source
 COPY src ./src

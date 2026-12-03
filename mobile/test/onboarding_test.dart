@@ -550,7 +550,7 @@ void main() {
 
         await pumpApp(tester, container);
 
-        // On démarre sur la connexion (non connecté) : bascule sur Inscription.
+        // Depuis la connexion, ouvrir le nouveau formulaire d'inscription.
         expect(find.text('Se connecter'), findsWidgets);
         await tester.ensureVisible(find.text('Créer un compte'));
         await tester.tap(find.text('Créer un compte'));
@@ -558,26 +558,31 @@ void main() {
           await tester.pump(const Duration(milliseconds: 150));
         }
         expect(find.text('Créer mon compte'), findsOneWidget);
+        expect(find.text('Numéro de téléphone'), findsNothing);
 
         await tester.enterText(
           find.byKey(const ValueKey('auth_name_field')),
           'Ulrich',
         );
         await tester.enterText(
-          find.byKey(const ValueKey('auth_phone_field')),
-          '97000000',
-        );
-        await tester.enterText(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is TextField &&
-                widget.decoration?.hintText == 'Adresse e-mail',
-          ),
+          find.byKey(const ValueKey('auth_email_field')),
           'ulrich@example.com',
         );
         await tester.enterText(
           find.byKey(const ValueKey('auth_password_field')),
-          'secret123',
+          'StrongPass123',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_confirmation_field')),
+          'DifferentPass123',
+        );
+        await tester.ensureVisible(find.text('Créer mon compte'));
+        await tester.tap(find.text('Créer mon compte'));
+        await tester.pump();
+        expect(find.text('Les mots de passe ne correspondent pas'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_confirmation_field')),
+          'StrongPass123',
         );
         await tester.ensureVisible(find.byType(CheckboxListTile));
         await tester.tap(find.byType(CheckboxListTile));
@@ -587,16 +592,16 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 150));
         }
-        expect(find.text('Vérifie ton e-mail'), findsOneWidget);
+        expect(find.text('Vérifiez votre adresse e-mail'), findsOneWidget);
         final otpField = find.byWidgetPredicate(
           (widget) =>
               widget is TextField &&
-              widget.decoration?.labelText == 'Code de vérification',
+              widget.key == const ValueKey('auth_otp_field'),
         );
         await tester.enterText(otpField, '123456');
         await tester.pump();
         expect(tester.widget<TextField>(otpField).controller!.text, '123456');
-        final verifyButton = find.widgetWithText(FilledButton, 'Vérifier');
+        final verifyButton = find.widgetWithText(FilledButton, 'Vérifier mon adresse e-mail');
         expect(verifyButton, findsOneWidget);
         expect(tester.widget<FilledButton>(verifyButton).onPressed, isNotNull);
         await tester.tap(verifyButton);
@@ -604,7 +609,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 150));
         }
         expect(container.read(authControllerProvider).value, isNotNull);
-        expect(find.text('Vérifie ton e-mail'), findsNothing);
+        expect(find.text('Vérifiez votre adresse e-mail'), findsNothing);
 
         // Directement sur l'accueil — aucun passage par l'écran de connexion.
         expect(find.text('Reste'), findsOneWidget);
@@ -620,6 +625,7 @@ void main() {
           onboardingSeenProvider.overrideWith(
             () => OnboardingSeenNotifier(true),
           ),
+          authControllerProvider.overrideWith(() => _FakeAuthController(null)),
         ],
       );
       addTearDown(container.dispose);
@@ -677,14 +683,15 @@ class _FakeAuthController extends AuthController {
   @override
   Future<RegistrationChallenge> requestRegistrationCode({
     required String displayName,
-    required String phone,
     required String email,
     required String password,
+    required bool acceptedTerms,
   }) async => RegistrationChallenge(
     id: 'test-challenge',
     channel: 'email',
     destination: 'u***@example.com',
     expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+    email: email,
   );
 
   @override

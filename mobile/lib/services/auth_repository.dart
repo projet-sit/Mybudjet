@@ -13,6 +13,7 @@ class AuthRepository {
 
   final Dio _dio = ApiClient.instance.dio;
   final TokenStorage _storage = TokenStorage();
+  String? _registrationEmail;
   String? get currentAccessToken => ApiClient.instance.accessToken;
 
   /// POST vers l'API d'authentification avec réveil du serveur endormi
@@ -75,18 +76,20 @@ class AuthRepository {
 
   Future<RegistrationChallenge> requestRegistrationCode({
     required String displayName,
-    required String phone,
     required String password,
     required String email,
+    required bool acceptedTerms,
   }) async {
+    _registrationEmail = email.trim();
     final response = await _postWithWakeRetry('/auth/register/request-code', {
       'displayName': displayName,
-      'phone': phone,
       'email': email.trim(),
       'password': password,
+      'acceptedTerms': acceptedTerms,
     });
     return RegistrationChallenge.fromJson(
       response.data['data'] as Map<String, dynamic>,
+      email: email.trim(),
     );
   }
 
@@ -98,6 +101,28 @@ class AuthRepository {
     });
     return RegistrationChallenge.fromJson(
       response.data['data'] as Map<String, dynamic>,
+      email: _registrationEmail ?? '',
+    );
+  }
+
+  Future<void> cancelRegistrationCode(String challengeId) async {
+    await _postWithWakeRetry('/auth/register/cancel-code', {
+      'challengeId': challengeId,
+    });
+  }
+
+  Future<RegistrationChallenge> resendVerificationForAccount({
+    required String email,
+    required String password,
+  }) async {
+    _registrationEmail = email.trim();
+    final response = await _postWithWakeRetry('/auth/register/resend-verification', {
+      'email': email.trim(),
+      'password': password,
+    });
+    return RegistrationChallenge.fromJson(
+      response.data['data'] as Map<String, dynamic>,
+      email: email.trim(),
     );
   }
 
@@ -206,12 +231,10 @@ class AuthRepository {
     final session = AuthSession.fromJson(data);
     ApiClient.instance.setAccessToken(session.accessToken);
     await _storage.saveSession(session);
-    if (session.user.phone != null && session.user.phone!.isNotEmpty) {
+    final identifier = session.user.identifier;
+    if (identifier.isNotEmpty) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'mybudget.remembered_identifier',
-        session.user.phone!,
-      );
+      await prefs.setString('mybudget.remembered_identifier', identifier);
     }
     return session;
   }
@@ -254,14 +277,16 @@ class RegistrationChallenge {
     required this.channel,
     required this.destination,
     required this.expiresAt,
+    this.email = '',
   });
 
   final String id;
   final String channel;
   final String destination;
   final DateTime expiresAt;
+  final String email;
 
-  factory RegistrationChallenge.fromJson(Map<String, dynamic> json) =>
+  factory RegistrationChallenge.fromJson(Map<String, dynamic> json, {String email = ''}) =>
       RegistrationChallenge(
         id: json['challengeId'] as String,
         channel: json['channel'] as String? ?? 'email',
@@ -269,5 +294,6 @@ class RegistrationChallenge {
         expiresAt:
             DateTime.tryParse(json['expiresAt'] as String? ?? '') ??
             DateTime.now().add(const Duration(minutes: 10)),
+        email: email,
       );
 }

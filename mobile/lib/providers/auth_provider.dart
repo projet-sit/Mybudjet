@@ -148,18 +148,29 @@ class AuthController extends AsyncNotifier<AuthSession?> {
 
   Future<RegistrationChallenge> requestRegistrationCode({
     required String displayName,
-    required String phone,
     required String email,
     required String password,
+    required bool acceptedTerms,
   }) => AuthRepository.instance.requestRegistrationCode(
     displayName: displayName,
-    phone: phone,
     email: email,
     password: password,
+    acceptedTerms: acceptedTerms,
   );
 
   Future<RegistrationChallenge> resendRegistrationCode(String challengeId) =>
       AuthRepository.instance.resendRegistrationCode(challengeId);
+
+  Future<void> cancelRegistrationCode(String challengeId) =>
+      AuthRepository.instance.cancelRegistrationCode(challengeId);
+
+  Future<RegistrationChallenge> resendVerificationForAccount({
+    required String email,
+    required String password,
+  }) => AuthRepository.instance.resendVerificationForAccount(
+    email: email,
+    password: password,
+  );
 
   Future<AuthSession> verifyRegistrationCode({
     required String challengeId,

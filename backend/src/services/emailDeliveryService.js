@@ -11,16 +11,12 @@ function isConfigured(configuration = env) {
   );
 }
 
-async function sendRegistrationCode({ email, code, expiresMinutes }, dependencies = {}) {
+async function sendRegistrationCode({ email, name, code, expiresMinutes }, dependencies = {}) {
   const configuration = dependencies.env || env;
   const ResendClient = dependencies.Resend || Resend;
   const createTransport = dependencies.createTransport || nodemailer.createTransport;
   const request = dependencies.fetch || globalThis.fetch;
   if (!isConfigured(configuration)) {
-    if (configuration.exposeDevRegistrationOtp) {
-      console.info(`[auth] code OTP d'inscription pour ${email}: ${code}`);
-      return { delivered: 'development' };
-    }
     throw new ApiError(
       503,
       'OTP_DELIVERY_UNAVAILABLE',
@@ -28,9 +24,10 @@ async function sendRegistrationCode({ email, code, expiresMinutes }, dependencie
     );
   }
 
-  const subject = 'Ton code de vérification MyBudget';
-  const text = `Ton code de vérification MyBudget est ${code}. Il expire dans ${expiresMinutes} minutes. Si tu n'as pas demandé de code, ignore ce message.`;
-  const html = `<p>Ton code de vérification MyBudget :</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${code}</p><p>Il expire dans ${expiresMinutes} minutes. Si tu n'as pas demandé de code, ignore ce message.</p>`;
+  const subject = 'Vérification de votre adresse e-mail — MyBudget';
+  const greeting = escapeHtml(name || email.split('@')[0]);
+  const text = `Bonjour ${name || email.split('@')[0]},\n\nBienvenue sur MyBudget. Voici votre code de vérification : ${code}\n\nCe code expire dans ${expiresMinutes} minutes. Ne le partagez avec personne. Si vous n'avez pas demandé ce code, ignorez cet e-mail.\n\nL'équipe MyBudget`;
+  const html = `<div style="margin:0;background:#f1f5f9;padding:32px 12px;font-family:Arial,sans-serif;color:#0f172a"><div style="max-width:520px;margin:auto;background:#fff;border-radius:18px;overflow:hidden"><div style="background:#0284c7;padding:24px 30px;color:#fff"><div style="font-size:13px;letter-spacing:2px;font-weight:bold">MYBUDGET</div><h1 style="margin:12px 0 0;font-size:23px">Vérifiez votre adresse e-mail</h1></div><div style="padding:28px 30px"><p>Bonjour ${greeting},</p><p>Bienvenue sur MyBudget. Utilisez ce code pour confirmer votre adresse e-mail :</p><div style="margin:24px 0;padding:18px;text-align:center;background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;color:#075985;font-size:32px;font-weight:bold;letter-spacing:8px">${code}</div><p>Ce code expire dans <strong>${expiresMinutes} minutes</strong>.</p><p style="font-size:13px;color:#475569">Pour votre sécurité, ne partagez jamais ce code. Si vous n'avez pas créé de compte MyBudget, ignorez cet e-mail.</p><p style="margin-top:28px">À bientôt,<br><strong>L'équipe MyBudget</strong></p></div></div></div>`;
 
   if (configuration.resend.apiKey && configuration.resend.from) {
     const resend = new ResendClient(configuration.resend.apiKey);
@@ -48,7 +45,9 @@ async function sendRegistrationCode({ email, code, expiresMinutes }, dependencie
   }
 
   if (configuration.brevo.apiKey && configuration.brevo.fromEmail) {
-    const response = await request('https://api.brevo.com/v3/smtp/email', {
+    let response;
+    try {
+      response = await request('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
         accept: 'application/json',
@@ -65,7 +64,10 @@ async function sendRegistrationCode({ email, code, expiresMinutes }, dependencie
         textContent: text,
         htmlContent: html,
       }),
-    });
+      });
+    } catch (_) {
+      throw new ApiError(502, 'OTP_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
+    }
     if (!response.ok) {
       throw new ApiError(502, 'OTP_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
     }
@@ -87,6 +89,12 @@ async function sendRegistrationCode({ email, code, expiresMinutes }, dependencie
     html,
   });
   return { delivered: 'email' };
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
 }
 
 module.exports = { isConfigured, sendRegistrationCode };

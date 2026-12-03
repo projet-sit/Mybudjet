@@ -31,8 +31,8 @@ async function register(req, res, next) {
 
 async function requestRegistrationCode(req, res, next) {
   try {
-    const { displayName, email, phone, password } = parseBody(req.body, ['displayName', 'email', 'phone', 'password']);
-    const result = await authService.requestRegistrationCode({ displayName, email, phone, password });
+    const { displayName, email, phone, password, acceptedTerms } = parseBody(req.body, ['displayName', 'email', 'phone', 'password', 'acceptedTerms']);
+    const result = await authService.requestRegistrationCode({ displayName, email, phone, password, acceptedTerms });
     return success(res, result, 200);
   } catch (err) {
     return next(err);
@@ -43,6 +43,26 @@ async function resendRegistrationCode(req, res, next) {
   try {
     const { challengeId } = parseBody(req.body, ['challengeId']);
     const result = await authService.resendRegistrationCode({ challengeId });
+    return success(res, result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function cancelRegistrationCode(req, res, next) {
+  try {
+    const { challengeId } = parseBody(req.body, ['challengeId']);
+    await authService.cancelRegistrationCode({ challengeId });
+    return success(res, { cancelled: true });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function resendVerificationForAccount(req, res, next) {
+  try {
+    const { email, password } = parseBody(req.body, ['email', 'password']);
+    const result = await authService.resendVerificationForAccount({ email, password });
     return success(res, result);
   } catch (err) {
     return next(err);
@@ -148,4 +168,4 @@ async function resetMe(req, res, next) {
   }
 }
 
-module.exports = { register, requestRegistrationCode, resendRegistrationCode, verifyRegistrationCode, login, refresh, logout, forgotPassword, resetPassword, me, updateMe, deleteMe, resetMe };
+module.exports = { register, requestRegistrationCode, resendRegistrationCode, cancelRegistrationCode, resendVerificationForAccount, verifyRegistrationCode, login, refresh, logout, forgotPassword, resetPassword, me, updateMe, deleteMe, resetMe };

@@ -38,7 +38,7 @@ Règle d'or : `solde = montant initial + Σ revenus − Σ dépenses`, recalcul�
 - Aide et FAQ intégrée (Profil → Aide et FAQ), fonctionne hors-ligne
 - Préférences persistantes : thèmes clair/sombre/système, français/anglais et 9 devises d'affichage (montants conservés en XOF)
 - Espace Entreprise : devis et factures PDF, avec montants calculés côté serveur et documents verrouillés après émission
-- Inscription : code OTP par e-mail via Resend ; le téléphone est mémorisé localement pour la prochaine connexion, jamais le mot de passe
+- Inscription sans téléphone obligatoire : compte en attente jusqu'à validation d'un code e-mail à 6 chiffres (10 minutes), puis session JWT. Les comptes historiques gardent leur téléphone et restent compatibles.
 
 ## Prérequis
 
@@ -111,10 +111,11 @@ Copie `backend/.env.example` vers `backend/.env` et renseigne les **noms** suiva
 | `JWT_REFRESH_EXPIRES_IN` | Durée refresh token (défaut `30d`) |
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | Fenêtre et quota du rate limiting global (défaut 60000 ms / 120) |
 | `EXPOSE_DEV_RESET_TOKEN` | `true` uniquement en développement local pour tester le reset de mot de passe |
-| `RESEND_API_KEY` / `RESEND_FROM` | Envoi OTP principal. Clé Resend limitée à l'envoi et adresse d'un domaine vérifié requis. |
-| `BREVO_API_KEY` / `BREVO_FROM_EMAIL` / `BREVO_FROM_NAME` | Alternative par API HTTPS, compatible avec Render gratuit. Le compte Brevo doit vérifier l'adresse expéditrice ; l'offre gratuite annonce 300 e-mails/jour. Un domaine authentifié reste recommandé pour la délivrabilité. |
+| `RESEND_API_KEY` / `RESEND_FROM` | Envoi OTP par Resend. Clé limitée à l'envoi et adresse d'un domaine vérifié requis. |
+| `BREVO_API_KEY` / `BREVO_FROM_EMAIL` / `BREVO_FROM_NAME` | Envoi OTP par API HTTPS Brevo. Garder la clé uniquement dans l'environnement du backend Render et vérifier l'adresse expéditrice. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Repli SMTP temporaire si Resend n'est pas configuré. |
-| `EXPOSE_DEV_REGISTRATION_OTP` | `true` en développement local seulement : le code OTP est écrit dans le journal backend au lieu d'un envoi e-mail. |
+
+Le code d'inscription est stocké haché côté backend, expire en 10 minutes, ne peut être utilisé qu'une fois et est bloqué après 5 erreurs. Un renvoi attend 60 secondes (2 renvois maximum; 3 envois par adresse et par heure). Aucun mode de développement ne journalise le code : les tests substituent le service d'e-mail.
 
 > Exemple factice (à remplacer) : `JWT_SECRET=exemple-factice-a-remplacer-000`, `DATABASE_URL=postgresql://exemple:exemple@localhost:5434/mybudget`.
 
@@ -158,7 +159,8 @@ Endpoints principaux (tous préfixés `/api/v1`, authentification `Authorization
 | Endpoint | Description |
 |---|---|
 | `GET /health` | Sonde publique (service, version, connexion DB) — utilisée par Render |
-| `POST /auth/register/request-code` `POST /auth/register/verify-code` `POST /auth/register/resend-code` | Inscription vérifiée par OTP e-mail (Resend configuré) |
+| `POST /auth/register/request-code` `POST /auth/register/verify-code` `POST /auth/register/resend-code` `POST /auth/register/cancel-code` | Inscription vérifiée par OTP e-mail |
+| `POST /auth/register/resend-verification` | Renvoi authentifié pour un compte en attente (e-mail + mot de passe) |
 | `POST /auth/login` `POST /auth/refresh` `POST /auth/logout` | Authentification JWT |
 | `POST /auth/forgot-password` `POST /auth/reset-password` | Réinitialisation de mot de passe |
 | `GET/PATCH/DELETE /auth/me` | Profil / mise à jour / suppression définitive du compte |
@@ -253,7 +255,7 @@ docs/          documentation (architecture, données, métier, API, guide, conce
 
 ## Déploiement du backend (Render)
 
-Le backend est hébergé sur **Render** (plan gratuit) via `render.yaml` à la racine : runtime Docker, `healthCheckPath: /api/v1/health`, région `frankfurt`. Chaque push sur `main` redéploie automatiquement. La base est migrée au démarrage du conteneur (`node src/database/migrate.js && node src/server.js`). Configurer Resend (`RESEND_API_KEY`, `RESEND_FROM`) ou l'alternative Brevo (`BREVO_API_KEY`, `BREVO_FROM_EMAIL`) dans l'environnement Render avant d'activer l'inscription OTP en production.
+Le backend est hébergé sur **Render** (plan gratuit) via `render.yaml` à la racine : runtime Docker, `healthCheckPath: /api/v1/health`, région `frankfurt`. Chaque push sur `main` redéploie automatiquement. La migration `015_email_verification.sql` est appliquée au démarrage du conteneur. Configurer Resend (`RESEND_API_KEY`, `RESEND_FROM`) ou Brevo (`BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME`) dans l'environnement Render avant d'activer l'inscription OTP en production.
 
 - **URL de prod** : `https://mybudjet-rslh.onrender.com/api/v1`
 - **Plan gratuit** : le service s'endort après ~15 min d'inactivité ; le premier appel le réveille (~30–60 s). Pour éviter tout sommeil (et tout risque de mise en veille du plan gratuit), passer au plan payant ou utiliser un cron externe.

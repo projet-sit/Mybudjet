@@ -6,7 +6,7 @@ const { sendRegistrationCode } = require('../../src/services/emailDeliveryServic
 const payload = {
   email: 'awa@example.com',
   code: '012345',
-  expiresMinutes: 5,
+  expiresMinutes: 10,
 };
 
 test('envoie le code avec Resend et ne divulgue pas le secret au client', async () => {
@@ -28,7 +28,7 @@ test('envoie le code avec Resend et ne divulgue pas le secret au client', async 
   assert.deepEqual(sent.to, ['awa@example.com']);
   assert.equal(sent.from, 'MyBudget <otp@example.test>');
   assert.match(sent.text, /012345/);
-  assert.match(sent.html, /5 minutes/);
+  assert.match(sent.html, /10 minutes/);
 });
 
 test('refuse de signaler une livraison si Resend retourne une erreur', async () => {
@@ -86,5 +86,19 @@ test('masque les erreurs du fournisseur Brevo', async () => {
       fetch: async () => ({ ok: false, status: 401 }),
     }),
     (error) => error instanceof ApiError && error.statusCode === 502,
+  );
+});
+
+test('ne déclare pas une livraison réussie si la requête Brevo échoue au réseau', async () => {
+  await assert.rejects(
+    sendRegistrationCode(payload, {
+      env: {
+        resend: { apiKey: null, from: null },
+        brevo: { apiKey: 'xkeysib_test_key', fromEmail: 'mybudget@gmail.com' },
+        smtp: { host: null, from: null },
+      },
+      fetch: async () => { throw new Error('private transport detail'); },
+    }),
+    (error) => error instanceof ApiError && error.statusCode === 502 && !error.message.includes('private transport detail'),
   );
 });

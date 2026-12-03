@@ -13,5 +13,6 @@ COPY src ./src
 
 EXPOSE 3000
 
-# Migrations idempotentes au démarrage, puis serveur.
-CMD ["sh", "-c", "node src/database/migrate.js && node src/server.js"]
+# Neon peut prendre quelques secondes à réveiller un compute suspendu.
+# Le délai élargi ne s'applique qu'à la migration de démarrage.
+CMD ["sh", "-c", "DB_CONNECTION_TIMEOUT_MS=30000 node src/database/migrate.js && node src/server.js"]

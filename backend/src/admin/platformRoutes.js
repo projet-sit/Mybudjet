@@ -3,6 +3,10 @@ const { z } = require('zod');
 const db = require('../config/db');
 const { writeAudit } = require('./audit');
 const { adminReady, authenticateAdmin, requireAdminRole, requireRecentTotp, sendError } = require('./middleware');
+const { getDashboardSummary } = require('../controllers/adminDashboardController');
+const { getPaymentsSupervision, getPaymentStatistics } = require('../controllers/adminPaymentsController');
+const { getEmailSupervision, getEmailStatistics, retryEmail } = require('../controllers/adminEmailController');
+const { getPlatformStatus, apiHealthCheck, getSystemUsage } = require('../controllers/adminTechController');
 
 const router = express.Router();
 const listSchema = z.object({
@@ -173,6 +177,69 @@ router.patch('/companies/:id/status', requireAdminRole('support'), requireRecent
     if (!result) return sendError(res, 404, 'COMPANY_NOT_FOUND');
     res.json({ company: result });
   } catch (_) { sendError(res, 500, 'ADMIN_ACTION_FAILED'); }
+});
+
+router.get('/dashboard/summary', requireAdminRole('super_admin'), async (req, res) => {
+  try { res.json(await getDashboardSummary()); } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.get('/payments', requireAdminRole('super_admin'), async (req, res) => {
+  try {
+    const filters = {
+      period: req.query.period || 'all',
+      type: req.query.type || 'all',
+      search: req.query.search || '',
+      page: Number(req.query.page) || 1,
+      pageSize: Number(req.query.pageSize) || 50,
+    };
+    res.json(await getPaymentsSupervision(filters));
+  } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.get('/payments/statistics', requireAdminRole('super_admin'), async (req, res) => {
+  try {
+    const filters = { period: req.query.period || 'all' };
+    res.json(await getPaymentStatistics(filters));
+  } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.get('/emails', requireAdminRole('super_admin'), async (req, res) => {
+  try {
+    const filters = {
+      period: req.query.period || 'all',
+      type: req.query.type || 'all',
+      search: req.query.search || '',
+      page: Number(req.query.page) || 1,
+      pageSize: Number(req.query.pageSize) || 50,
+    };
+    res.json(await getEmailSupervision(filters));
+  } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.get('/emails/statistics', requireAdminRole('super_admin'), async (req, res) => {
+  try {
+    const filters = { period: req.query.period || 'all' };
+    res.json(await getEmailStatistics(filters));
+  } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.post('/emails/:id/retry', requireAdminRole('super_admin'), requireRecentTotp(), async (req, res) => {
+  try {
+    const result = await retryEmail(req.params.id);
+    res.json(result);
+  } catch (_) { sendError(res, 500, 'ADMIN_ACTION_FAILED'); }
+});
+
+router.get('/tech/status', requireAdminRole('super_admin'), async (req, res) => {
+  try { res.json(await getPlatformStatus()); } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.get('/tech/health', requireAdminRole('super_admin'), async (req, res) => {
+  try { res.json(await apiHealthCheck()); } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+router.get('/tech/usage', requireAdminRole('super_admin'), async (req, res) => {
+  try { res.json(await getSystemUsage()); } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
 });
 
 module.exports = router;

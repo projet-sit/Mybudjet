@@ -300,3 +300,4 @@ Le backend est hébergé sur **Render** (plan gratuit) via `render.yaml` à la r
 [À REMPLIR] — e-mail de contact du mainteneur.
 
 *MyBudget — l'argent, clair et simple. Montants stockés en XOF entiers, convertis à l'affichage.*
+# Force redeploy 12/04/2026 08:30:44

@@ -27,6 +27,8 @@ function readAdminConfig(source = process.env) {
   const allowedOrigin = normalizeOrigin(source.ADMIN_ALLOWED_ORIGIN || '');
   const originSecure = source.NODE_ENV !== 'production' || Boolean(allowedOrigin && allowedOrigin.startsWith('https://'));
   const telegramConfigured = source.NODE_ENV !== 'production' || Boolean(source.TELEGRAM_BOT_TOKEN && source.TELEGRAM_ADMIN_CHAT_ID);
+  const rawBootstrap = source.ADMIN_BOOTSTRAP_SECRET || '';
+  const bootstrapSecret = Buffer.byteLength(rawBootstrap) >= 32 ? rawBootstrap : null;
   const rawAllowlist = (source.ADMIN_IP_ALLOWLIST || '').split(',').map((item) => item.trim()).filter(Boolean);
   const allowlistValid = rawAllowlist.every((item) => isIP(item) !== 0);
   const ipAllowlist = allowlistValid ? rawAllowlist : ['__invalid_allowlist__'];
@@ -46,6 +48,7 @@ function readAdminConfig(source = process.env) {
     secureCookies: source.NODE_ENV === 'production',
     telegramBotToken: source.TELEGRAM_BOT_TOKEN || null,
     telegramAdminChatId: source.TELEGRAM_ADMIN_CHAT_ID || null,
+    bootstrapSecret,
     issuer: 'mybudget-admin',
     accessTtlSeconds: 15 * 60,
     refreshTtlSeconds: 8 * 60 * 60,

@@ -22,6 +22,15 @@ authentification propres. Aucun compte admin ne peut être créé depuis le web.
 Le mot de passe doit faire au moins 12 caractères et ne pas être courant.
 Les erreurs de connexion ne distinguent pas e-mail inconnu et mot de passe faux.
 
+### Initialisation sans Shell (Render plan gratuit)
+
+Si le Shell Render n'est pas disponible, l'API fournit une route d'initialisation à usage unique `POST /admin/api/v1/auth/bootstrap`, désactivée par défaut :
+
+1. Dans Render (**Environment** de `mybudget-api`), ajouter temporairement `ADMIN_BOOTSTRAP_SECRET` (chaîne aléatoire d'au moins 32 caractères, par ex. `openssl rand -hex 32`) et enregistrer pour redéployer.
+2. Récupérer un jeton CSRF et le cookie `admin_csrf` via `GET /admin/api/v1/auth/csrf`, puis appeler `POST /admin/api/v1/auth/bootstrap` avec les en-têtes `X-Admin-CSRF`, `X-Admin-Bootstrap-Secret` et le corps JSON `{ "email", "password" }` (mot de passe fort ≥ 12 caractères, aucun identifiant par défaut).
+3. Dès la création du premier `super_admin`, la route se désactive automatiquement (`409 BOOTSTRAP_ALREADY_COMPLETED` sur toute nouvelle tentative). Supprimer ensuite `ADMIN_BOOTSTRAP_SECRET` des variables d'environnement Render.
+4. Se connecter sur le panneau admin (`admin-web`) avec l'e-mail et le mot de passe choisis, puis finaliser la configuration TOTP (QR code + 10 codes de secours).
+
 ## Authentification et récupération
 
 - Access token admin : 15 minutes, conservé uniquement en mémoire dans le

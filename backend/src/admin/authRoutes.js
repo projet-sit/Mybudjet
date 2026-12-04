@@ -5,7 +5,7 @@ const { z } = require('zod');
 const QRCode = require('qrcode');
 const db = require('../config/db');
 const { readAdminConfig } = require('./config');
-const { verifyPassword, hmacHex, safeEqualHex, isNewAdminLogin } = require('./security');
+const { validateStrongPassword, hashPassword, verifyPassword, hmacHex, safeEqualHex, isNewAdminLogin } = require('./security');
 const { generateSecret, matchTotpCounter, encryptSecret, decryptSecret, generateBackupCodes, otpauthUrl } = require('./totp');
 const { writeAudit } = require('./audit');
 const { sendTelegram } = require('./alerts');
@@ -13,6 +13,7 @@ const { adminReady, csrfDoubleSubmit, verifyChallenge, authenticateAdmin, cookie
 
 const router = express.Router();
 const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(1024) }).strict();
+const bootstrapSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(12).max(128) }).strict();
 const verifySchema = z.union([
   z.object({ code: z.string().regex(/^\d{6}$/) }).strict(),
   z.object({ backupCode: z.string().regex(/^[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}$/) }).strict(),
@@ -120,6 +121,94 @@ router.get('/csrf', adminReady, (req, res) => {
   const token = crypto.randomBytes(32).toString('base64url');
   setCsrfCookie(res, config, token);
   res.json({ csrfToken: token });
+});
+
+router.post('/bootstrap', adminReady, csrfDoubleSubmit, async (req, res) => {
+  const config = readAdminConfig();
+  const { ip, userAgent } = peer(req);
+
+  if (!config.bootstrapSecret) {
+    try {
+      await writeAudit({ action: 'auth.bootstrap.rejected', targetType: 'route', targetId: 'bootstrap', after: { reason: 'disabled' }, ip, userAgent });
+    } catch (_) { /* audit best-effort when disabled */ }
+    return sendError(res, 404, 'BOOTSTRAP_DISABLED');
+  }
+
+  try {
+    const rate = await db.query("SELECT count(*)::int AS n FROM admin_login_attempts WHERE ip_address=$1 AND created_at>now()-interval '1 minute'", [ip]);
+    if (rate.rows[0].n >= 10) {
+      await writeAudit({ action: 'auth.bootstrap.rate_limited', targetType: 'ip', targetId: ip, ip, userAgent });
+      return sendError(res, 429, 'RATE_LIMITED');
+    }
+
+    const providedSecret = String(req.get('x-admin-bootstrap-secret') || '');
+    const secretValid = Boolean(providedSecret) && safeEqualHex(
+      hmacHex(config.jwtSecret, providedSecret),
+      hmacHex(config.jwtSecret, config.bootstrapSecret)
+    );
+    if (!secretValid) {
+      await db.query('INSERT INTO admin_login_attempts (email,ip_address,user_agent,succeeded,failure_reason) VALUES ($1,$2,$3,FALSE,$4)', ['bootstrap', ip, userAgent, 'invalid_bootstrap_secret']);
+      await writeAudit({ action: 'auth.bootstrap.rejected', targetType: 'route', targetId: 'bootstrap', after: { reason: 'invalid_secret' }, ip, userAgent });
+      const failed = await db.query("SELECT count(*)::int AS n FROM admin_login_attempts WHERE ip_address=$1 AND succeeded=FALSE AND created_at>now()-interval '15 minutes'", [ip]);
+      if (failed.rows[0].n >= 3) await sendTelegram(config, `Alerte MyBudget Admin : ${failed.rows[0].n} tentatives d'initialisation invalides depuis ${ip}.`);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return sendError(res, 403, 'BOOTSTRAP_FORBIDDEN');
+    }
+
+    const parsed = bootstrapSchema.safeParse(req.body);
+    if (!parsed.success) {
+      await writeAudit({ action: 'auth.bootstrap.rejected', targetType: 'route', targetId: 'bootstrap', after: { reason: 'invalid_input' }, ip, userAgent });
+      return sendError(res, 400, 'INVALID_INPUT');
+    }
+    const passwordProblem = validateStrongPassword(parsed.data.password);
+    if (passwordProblem) {
+      await writeAudit({ action: 'auth.bootstrap.rejected', targetType: 'route', targetId: 'bootstrap', after: { reason: 'weak_password' }, ip, userAgent });
+      return res.status(400).json({ success: false, error: { code: 'WEAK_PASSWORD', message: passwordProblem } });
+    }
+
+    const outcome = await db.withTransaction(async (tx) => {
+      // Verrou exclusif pour empêcher toute création concurrente de plusieurs super_admin.
+      await tx.query('LOCK TABLE admins IN EXCLUSIVE MODE');
+      const existing = await tx.query("SELECT count(*)::int AS count FROM admins WHERE role='super_admin'");
+      if (existing.rows[0].count !== 0) {
+        await tx.query(
+          `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, after_data, ip_address, user_agent)
+           VALUES (NULL,'auth.bootstrap.rejected','route','bootstrap',$1::jsonb,$2,$3)`,
+          [JSON.stringify({ reason: 'already_exists' }), ip, userAgent]
+        );
+        return { conflict: true };
+      }
+
+      const passwordHash = await hashPassword(parsed.data.password);
+      const created = await tx.query(
+        "INSERT INTO admins (email,password_hash,role,status) VALUES ($1,$2,'super_admin','actif') RETURNING id, email, role",
+        [parsed.data.email, passwordHash]
+      );
+      const admin = created.rows[0];
+      await tx.query(
+        `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, after_data, ip_address, user_agent)
+         VALUES ($1,'admin.create.initial','admin',$1,$2::jsonb,$3,$4)`,
+        [admin.id, JSON.stringify({ email: admin.email, role: 'super_admin', createdBy: 'bootstrap_http' }), ip, userAgent]
+      );
+      return { conflict: false, admin };
+    });
+
+    if (outcome.conflict) {
+      return sendError(res, 409, 'BOOTSTRAP_ALREADY_COMPLETED');
+    }
+
+    await sendTelegram(config, `Initialisation MyBudget Admin : premier compte super_admin créé pour ${outcome.admin.email}.`);
+    return res.status(201).json({
+      success: true,
+      admin: { id: outcome.admin.id, email: outcome.admin.email, role: outcome.admin.role },
+      nextStep: 'login_and_setup_totp',
+    });
+  } catch (error) {
+    if (error && error.code === '23505') {
+      return sendError(res, 409, 'BOOTSTRAP_ALREADY_COMPLETED');
+    }
+    return sendError(res, 500, 'ADMIN_BOOTSTRAP_UNAVAILABLE');
+  }
 });
 
 router.post('/login', adminReady, csrfDoubleSubmit, async (req, res) => {

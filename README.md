@@ -305,3 +305,4 @@ Le backend est hébergé sur **Render** (plan gratuit) via `render.yaml` à la r
 # force redeploy 12/04/2026 09:29:09
 # Force redeploy 12/04/2026 11:35:43
 # Force redeploy 12/04/2026 11:38:55
+# Force redeploy 12/04/2026 11:39:28

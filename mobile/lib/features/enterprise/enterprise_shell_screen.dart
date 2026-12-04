@@ -1,0 +1,696 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/money.dart';
+import '../../providers/space_provider.dart';
+import 'enterprise_documents_screen.dart';
+import 'enterprise_models.dart';
+import 'enterprise_profile_screen.dart';
+import 'enterprise_repository.dart';
+import 'enterprise_treasury_screen.dart';
+
+/// Coquille de l'espace entreprise : tableau de bord (essai, chiffre
+/// d’affaires, documents), Trésorerie, onglet Factures et onglet Profil.
+///
+/// Séparée de l'espace personnel (`MainShell`) : mêmes données, isolation
+/// stricte des écrans. On revient à l'espace personnel via le switcher du
+/// profil.
+class EnterpriseShellScreen extends ConsumerStatefulWidget {
+  const EnterpriseShellScreen({super.key});
+
+  @override
+  ConsumerState<EnterpriseShellScreen> createState() =>
+      _EnterpriseShellScreenState();
+}
+
+class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
+  int _tab = 0;
+  EnterpriseProfile? _profile;
+  List<EnterpriseDocument> _documents = [];
+  bool _loading = true;
+
+  bool get _english => Localizations.localeOf(context).languageCode == 'en';
+  String tr(String fr, String en) => _english ? en : fr;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final profile = await EnterpriseRepository.instance.getProfile();
+      final documents = profile == null
+          ? <EnterpriseDocument>[]
+          : await EnterpriseRepository.instance.listDocuments();
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _documents = documents;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _editProfile() async {
+    final result = await Navigator.of(context).push<EnterpriseProfile>(
+      MaterialPageRoute(builder: (_) => const EnterpriseProfileScreen()),
+    );
+    if (result != null) {
+      await _load();
+      await ref.read(spacesProvider.notifier).refresh();
+    }
+  }
+
+  /// Revenir à l'espace personnel (choix local immédiat + synchro serveur).
+  Future<void> _switchToPersonal() async {
+    await ref
+        .read(activeSpaceProvider.notifier)
+        .set(ActiveSpaceNotifier.personal);
+    try {
+      await ref
+          .read(spacesProvider.notifier)
+          .select(ActiveSpaceNotifier.personal);
+    } catch (_) {
+      // Hors ligne : le choix local suffit (rétabli par GET /spaces).
+    }
+    if (!mounted) return;
+    context.go('/home');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final pages = <Widget>[
+      _dashboard(scheme),
+      const EnterpriseTreasuryScreen(),
+      const EnterpriseDocumentsScreen(),
+      _profileTab(scheme),
+    ];
+    return Scaffold(
+      backgroundColor: AppColors.offWhite,
+      body: SafeArea(
+        child: IndexedStack(index: _tab, children: pages),
+      ),
+      bottomNavigationBar: _bottomBar(scheme),
+    );
+  }
+
+  // ---------------------------------------------------------------- dashboard
+
+  Widget _dashboard(ColorScheme scheme) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final profile = _profile;
+    if (profile == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.business_outlined, size: 54, color: scheme.primary),
+              const SizedBox(height: 14),
+              Text(
+                tr('Profil entreprise manquant', 'Business profile missing'),
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: _editProfile,
+                icon: const Icon(Icons.settings_outlined),
+                label: Text(tr('Configurer', 'Set up')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final invoices = _documents.where((d) => d.documentType == 'invoice');
+    final quotes = _documents.where((d) => d.documentType == 'quote');
+    var collected = 0;
+    var due = 0;
+    var overdue = 0;
+    for (final doc in invoices) {
+      collected += doc.paidXof;
+      if (doc.status == 'sent' || doc.status == 'overdue') {
+        due += doc.balanceDueXof;
+      }
+      if (doc.status == 'overdue') overdue++;
+    }
+    final trial = profile.trial;
+    final trialActive = trial?['active'] == true;
+    final daysLeft = (trial?['daysLeft'] as num?)?.toInt() ?? 0;
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          // En-tête.
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.name.isEmpty
+                          ? tr('Mon entreprise', 'My business')
+                          : profile.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr('Espace entreprise', 'Business space'),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: _editProfile,
+                tooltip: tr('Profil entreprise', 'Business profile'),
+                icon: const Icon(Icons.settings_outlined),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Bandeau d'essai / abonnement.
+          if (trial != null)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: trialActive
+                    ? AppColors.incomeGreen.withValues(alpha: 0.10)
+                    : AppColors.warning.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: trialActive
+                      ? AppColors.incomeGreen.withValues(alpha: 0.4)
+                      : AppColors.warning.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    trialActive
+                        ? Icons.workspace_premium_outlined
+                        : Icons.hourglass_bottom_outlined,
+                    color: trialActive
+                        ? AppColors.incomeGreen
+                        : AppColors.warning,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          trialActive
+                              ? tr(
+                                  'Essai gratuit — $daysLeft jours restants',
+                                  'Free trial — $daysLeft days left',
+                                )
+                              : tr(
+                                  'Essai terminé — souscrivez pour continuer',
+                                  'Trial over — subscribe to continue',
+                                ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          trialActive
+                              ? tr(
+                                  'Aucune donnée ne sera supprimée à la fin de l’essai.',
+                                  'No data will be deleted at the end of the trial.',
+                                )
+                              : tr(
+                                  'Vos documents et données restent consultables.',
+                                  'Your documents and data remain accessible.',
+                                ),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          // Chiffres clés.
+          Row(
+            children: [
+              Expanded(
+                child: _metricCard(
+                  tr('Encaissé', 'Collected'),
+                  formatMoney(collected),
+                  Icons.trending_up_rounded,
+                  AppColors.incomeGreen,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _metricCard(
+                  tr('À encaisser', 'Outstanding'),
+                  formatMoney(due),
+                  Icons.pending_actions_outlined,
+                  AppColors.deepGreenDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _metricCard(
+                  tr('Factures', 'Invoices'),
+                  '${invoices.length}',
+                  Icons.receipt_long_outlined,
+                  scheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _metricCard(
+                  tr('Devis', 'Quotes'),
+                  '${quotes.length}',
+                  Icons.request_quote_outlined,
+                  AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          if (overdue > 0) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.expenseRed.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.expenseRed.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline,
+                    color: AppColors.expenseRed,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      tr(
+                        '$overdue facture(s) en retard',
+                        '$overdue overdue invoice(s)',
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.expenseRed,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          // Actions rapides.
+          Text(
+            tr('Actions rapides', 'Quick actions'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppColors.textDark,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _actionTile(
+            icon: Icons.account_balance_wallet_outlined,
+            title: tr('Trésorerie', 'Treasury'),
+            subtitle: tr(
+              'Comptes pro, revenus et dépenses',
+              'Business accounts, income and expenses',
+            ),
+            onTap: () => setState(() => _tab = 1),
+          ),
+          _actionTile(
+            icon: Icons.receipt_long_outlined,
+            title: tr('Gérer mes factures', 'Manage invoices'),
+            subtitle: tr(
+              'Devis, factures, paiements et PDF',
+              'Quotes, invoices, payments and PDFs',
+            ),
+            onTap: () => setState(() => _tab = 2),
+          ),
+          _actionTile(
+            icon: Icons.business_outlined,
+            title: tr('Profil et personnalisation', 'Profile and branding'),
+            subtitle: tr(
+              'Logo, modèle, devise, coordonnées',
+              'Logo, template, currency, details',
+            ),
+            onTap: _editProfile,
+          ),
+          _actionTile(
+            icon: Icons.swap_horiz_rounded,
+            title: tr('Revenir à l’espace personnel', 'Back to personal space'),
+            subtitle: tr(
+              'Vos finances personnelles restent intactes',
+              'Your personal finances stay untouched',
+            ),
+            onTap: _switchToPersonal,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricCard(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: AppColors.line),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.04),
+          blurRadius: 10,
+          offset: const Offset(0, 4),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(height: 8),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+        ),
+      ],
+    ),
+  );
+
+  Widget _actionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AppColors.line),
+    ),
+    child: ListTile(
+      onTap: onTap,
+      leading: CircleAvatar(
+        backgroundColor: AppColors.deepGreenLight.withValues(alpha: 0.14),
+        child: Icon(icon, color: AppColors.deepGreenDark, size: 20),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: AppColors.textMuted),
+    ),
+  );
+
+  // ------------------------------------------------------------------ profil
+
+  Widget _profileTab(ColorScheme scheme) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final profile = _profile;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        Text(
+          tr('Paramètres de l’entreprise', 'Business settings'),
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: AppColors.textDark,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (profile != null)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                if (profile.sector.isNotEmpty)
+                  Text(
+                    profile.sector,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (profile.countryCode.isNotEmpty)
+                      _infoChip(profile.countryCode),
+                    if (profile.currency.isNotEmpty)
+                      _infoChip(profile.currency),
+                    if (profile.template.isNotEmpty) _infoChip(profile.template),
+                  ],
+                ),
+              ],
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.line),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.business_outlined, color: AppColors.textMuted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    tr(
+                      'Profil non configuré',
+                      'Profile not configured',
+                    ),
+                  ),
+                ),
+                FilledButton(
+                  onPressed: _editProfile,
+                  child: Text(tr('Configurer', 'Set up')),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        _actionTile(
+          icon: Icons.edit_outlined,
+          title: tr('Modifier le profil', 'Edit profile'),
+          subtitle: tr(
+            'Coordonnées, logo, modèle, paiements acceptés',
+            'Details, logo, template, accepted payments',
+          ),
+          onTap: _editProfile,
+        ),
+        _actionTile(
+          icon: Icons.description_outlined,
+          title: tr('Mes devis et factures', 'My quotes and invoices'),
+          subtitle: tr(
+            'Consulter, envoyer, encaisser',
+            'Review, send, collect payments',
+          ),
+          onTap: () => setState(() => _tab = 2),
+        ),
+        _actionTile(
+          icon: Icons.account_balance_wallet_outlined,
+          title: tr('Ma trésorerie', 'My treasury'),
+          subtitle: tr(
+            'Comptes professionnels et transactions',
+            'Business accounts and transactions',
+          ),
+          onTap: () => setState(() => _tab = 1),
+        ),
+        _actionTile(
+          icon: Icons.swap_horiz_rounded,
+          title: tr('Changer d’espace', 'Switch space'),
+          subtitle: tr(
+            'Revenir à l’espace personnel',
+            'Back to the personal space',
+          ),
+          onTap: _switchToPersonal,
+        ),
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            onPressed: _switchToPersonal,
+            icon: const Icon(Icons.person_outline, size: 18),
+            label: Text(
+              tr('Espace personnel', 'Personal space'),
+              style: const TextStyle(color: AppColors.deepGreenDark),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _infoChip(String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    decoration: BoxDecoration(
+      color: AppColors.offWhite,
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: AppColors.line),
+    ),
+    child: Text(
+      label.toUpperCase(),
+      style: const TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textDark,
+      ),
+    ),
+  );
+
+  // ------------------------------------------------------------ navigation
+
+  Widget _bottomBar(ColorScheme scheme) {
+    Widget item(int index, IconData icon, IconData activeIcon, String label) {
+      final selected = _tab == index;
+      return InkWell(
+        onTap: () => setState(() => _tab = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected ? activeIcon : icon,
+                size: 23,
+                color: selected ? scheme.primary : AppColors.textMuted,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? scheme.primary : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.line)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: item(
+              0,
+              Icons.dashboard_outlined,
+              Icons.dashboard,
+              tr('Accueil', 'Home'),
+            ),
+          ),
+          Expanded(
+            child: item(
+              1,
+              Icons.account_balance_wallet_outlined,
+              Icons.account_balance_wallet,
+              tr('Trésorerie', 'Treasury'),
+            ),
+          ),
+          Expanded(
+            child: item(
+              2,
+              Icons.receipt_long_outlined,
+              Icons.receipt_long,
+              tr('Factures', 'Invoices'),
+            ),
+          ),
+          Expanded(
+            child: item(
+              3,
+              Icons.settings_outlined,
+              Icons.settings,
+              tr('Profil', 'Profile'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

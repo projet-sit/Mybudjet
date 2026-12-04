@@ -7,11 +7,16 @@ class EnterpriseProfile {
     this.taxId = '',
     this.registrationId = '',
     this.logoData,
+    this.sector = '',
+    this.countryCode = '',
+    this.companySize = '',
     this.template = 'modern',
     this.accentColor = '#176B5B',
     this.language = 'fr',
     this.currency = 'XOF',
     this.acceptedPayments = const [],
+    this.subscriptionStatus,
+    this.trial,
   });
 
   final String name;
@@ -21,11 +26,18 @@ class EnterpriseProfile {
   final String taxId;
   final String registrationId;
   final String? logoData;
+  final String sector;
+  final String countryCode;
+  final String companySize;
   final String template;
   final String accentColor;
   final String language;
   final String currency;
   final List<Map<String, dynamic>> acceptedPayments;
+  final String? subscriptionStatus;
+
+  /// Essai gratuit : `{startedAt, endsAt, daysLeft, active}` ou null.
+  final Map<String, dynamic>? trial;
 
   factory EnterpriseProfile.fromJson(Map<String, dynamic> json) =>
       EnterpriseProfile(
@@ -36,6 +48,9 @@ class EnterpriseProfile {
         taxId: json['taxId'] as String? ?? '',
         registrationId: json['registrationId'] as String? ?? '',
         logoData: json['logoData'] as String?,
+        sector: json['sector'] as String? ?? '',
+        countryCode: json['countryCode'] as String? ?? '',
+        companySize: json['companySize'] as String? ?? '',
         template: json['template'] as String? ?? 'modern',
         accentColor: json['accentColor'] as String? ?? '#176B5B',
         language: json['language'] as String? ?? 'fr',
@@ -43,6 +58,8 @@ class EnterpriseProfile {
         acceptedPayments: (json['acceptedPayments'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList(),
+        subscriptionStatus: json['subscriptionStatus'] as String?,
+        trial: json['trial'] as Map<String, dynamic>?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -53,6 +70,9 @@ class EnterpriseProfile {
     'taxId': taxId,
     'registrationId': registrationId,
     if (logoData != null) 'logoData': logoData,
+    'sector': sector,
+    'countryCode': countryCode,
+    'companySize': companySize,
     'template': template,
     'accentColor': accentColor,
     'language': language,
@@ -127,4 +147,100 @@ class EnterpriseDocument {
 
   static int _int(dynamic value) =>
       value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+}
+
+int _financeInt(dynamic value) =>
+    value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+
+/// Compte professionnel de l'espace entreprise (caisse, banque, mobile money).
+/// Les montants sont des entiers XOF (jamais de flottants).
+class EnterpriseAccount {
+  const EnterpriseAccount({
+    required this.id,
+    required this.name,
+    required this.initialAmount,
+    required this.balance,
+  });
+
+  final String id;
+  final String name;
+  final int initialAmount;
+  final int balance;
+
+  factory EnterpriseAccount.fromJson(Map<String, dynamic> json) =>
+      EnterpriseAccount(
+        id: json['id'] as String,
+        name: json['name'] as String? ?? '',
+        initialAmount: _financeInt(json['initialAmount']),
+        balance: _financeInt(json['balance']),
+      );
+}
+
+/// Transaction pro (revenu ou dépense) rattachée à un compte.
+class EnterpriseTransaction {
+  const EnterpriseTransaction({
+    required this.id,
+    required this.accountId,
+    required this.type,
+    required this.amountXof,
+    required this.label,
+    required this.category,
+    required this.occurredOn,
+    this.documentId,
+  });
+
+  final String id;
+  final String accountId;
+
+  /// 'income' ou 'expense'.
+  final String type;
+  final int amountXof;
+  final String label;
+  final String category;
+
+  /// Date AAAA-MM-JJ.
+  final String occurredOn;
+  final String? documentId;
+
+  bool get isIncome => type == 'income';
+
+  factory EnterpriseTransaction.fromJson(Map<String, dynamic> json) =>
+      EnterpriseTransaction(
+        id: json['id'] as String,
+        accountId: json['accountId'] as String? ?? '',
+        type: json['type'] as String? ?? 'expense',
+        amountXof: _financeInt(json['amountXof']),
+        label: json['label'] as String? ?? '',
+        category: json['category'] as String? ?? '',
+        occurredOn: json['occurredOn'] as String? ?? '',
+        documentId: json['documentId'] as String?,
+      );
+}
+
+/// Résumé financier global de l'espace entreprise.
+class FinanceSummary {
+  const FinanceSummary({
+    required this.accountsCount,
+    required this.balanceXof,
+    required this.incomeXof,
+    required this.expenseXof,
+    required this.netXof,
+    required this.transactionsCount,
+  });
+
+  final int accountsCount;
+  final int balanceXof;
+  final int incomeXof;
+  final int expenseXof;
+  final int netXof;
+  final int transactionsCount;
+
+  factory FinanceSummary.fromJson(Map<String, dynamic> json) => FinanceSummary(
+    accountsCount: _financeInt(json['accountsCount']),
+    balanceXof: _financeInt(json['balanceXof']),
+    incomeXof: _financeInt(json['incomeXof']),
+    expenseXof: _financeInt(json['expenseXof']),
+    netXof: _financeInt(json['netXof']),
+    transactionsCount: _financeInt(json['transactionsCount']),
+  );
 }

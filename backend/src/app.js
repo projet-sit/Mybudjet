@@ -25,6 +25,7 @@ const meRoutes = require('./routes/me');
 const cielRoutes = require('./routes/cielRoutes');
 const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 const { readAdminConfig } = require('./admin/config');
+const subscriptionAdmin = require('./admin/subscriptionAdmin');
 const { isAdminApiPath, applyAdminHttpPolicy } = require('./admin/http-policy');
 const adminAuthRoutes = require('./admin/authRoutes');
 const adminPlatformRoutes = require('./admin/platformRoutes');
@@ -106,6 +107,7 @@ app.use('/api/v1/subscription', subscriptionRoutes);
 app.use('/api/v1/saspay', saspayRoutes);
 app.use('/admin/api/v1/auth', adminAuthRoutes);
 app.use('/admin/api/v1', adminPlatformRoutes);
+app.use('/admin/api/v1', subscriptionAdmin);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

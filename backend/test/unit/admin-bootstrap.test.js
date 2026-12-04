@@ -275,3 +275,19 @@ test('bootstrap crée le premier super_admin puis refuse toute réutilisation (4
   assert.equal(reuseBody.error.code, 'BOOTSTRAP_ALREADY_COMPLETED');
   assert.equal(fakeDb.state.admins.length, 1);
 });
+
+test('authRoutes ne réutilise jamais $1 non typé entre admin_id (UUID) et target_id (VARCHAR) sur admin_audit_log', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '../../src/admin/authRoutes.js'), 'utf8');
+  const auditInserts = src.match(/INSERT\s+INTO\s+admin_audit_log[\s\S]*?VALUES\s*\([^)]+\)/gi) || [];
+  assert.ok(auditInserts.length > 0);
+  for (const stmt of auditInserts) {
+    const valuesPart = stmt.slice(stmt.toUpperCase().indexOf('VALUES'));
+    assert.equal(
+      /\(\$1\s*,[^)]*,\s*\$1\s*,/.test(valuesPart),
+      false,
+      `Paramètre $1 non typé réutilisé pour admin_id et target_id : ${stmt}`
+    );
+  }
+});

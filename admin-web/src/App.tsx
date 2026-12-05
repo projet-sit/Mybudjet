@@ -72,11 +72,12 @@ function LoginScreen({ theme, changeTheme }: { theme: 'dark' | 'light'; changeTh
     : errorCode === 'CSRF_INVALID' ? t('csrfInvalid')
     : errorCode === 'INVALID_CODE' && challenge?.nextStep === 'setup' ? t('setupInvalidCode')
     : t(codeKey);
-  const errorText = error === 'login' ? (errorCode === 'RATE_LIMITED' ? t('rateLimited') : t('loginError'))
+  const rawErrorText = error === 'login' ? (errorCode === 'RATE_LIMITED' ? t('rateLimited') : t('loginError'))
     : error === 'setup' ? (errorCode === 'CHALLENGE_EXPIRED' ? t('challengeExpired') : t('setupError'))
     : error === 'network' ? t('networkError')
     : error === 'code' ? mappedCodeError
     : null;
+  const errorText = rawErrorText && errorCode ? `${rawErrorText} (${errorCode})` : rawErrorText;
   return <main className="auth-page">
     <div className="auth-top"><Brand /><LanguageTheme theme={theme} changeTheme={changeTheme} /></div>
     <section className="auth-card" aria-labelledby="auth-title">

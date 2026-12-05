@@ -117,6 +117,9 @@ app.use('/admin/api/v1', subscriptionAdmin);
 const adminWebBuild = path.join(__dirname, 'admin-ui');
 app.use('/admin', (req, res, next) => {
   if (req.path.startsWith('/api/') || !['GET', 'HEAD'].includes(req.method)) return next();
+  if (req.path === '/' || req.path === '/index.html' || !path.extname(req.path)) {
+    res.set('Cache-Control', 'no-store');
+  }
   express.static(adminWebBuild, { index: 'index.html' })(req, res, (error) => {
     if (error) return next(error);
     if (path.extname(req.path)) return next();

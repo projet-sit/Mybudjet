@@ -58,7 +58,7 @@ async function consumeChallenge(config, challenge, req, purpose) {
      FROM admin_auth_challenges WHERE id=$1 FOR UPDATE`, [challenge.id]
   );
   const row = result.rows[0];
-  if (!row || row.admin_id !== challenge.adminId || row.purpose !== purpose || row.consumed_at || new Date(row.expires_at) <= new Date() || row.ip_address !== ip || !safeEqualHex(row.challenge_hash, tokenHash)) return null;
+  if (!row || row.admin_id !== challenge.adminId || row.purpose !== purpose || row.consumed_at || new Date(row.expires_at) <= new Date() || !safeEqualHex(row.challenge_hash, tokenHash)) return null;
   if (row.attempts >= 5 || row.user_agent !== userAgent) return null;
   return row;
 }
@@ -305,7 +305,7 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
       const challenge = challengeResult.rows[0];
       const adminResult = await tx.query('SELECT * FROM admins WHERE id=$1 FOR UPDATE', [req.adminChallenge.adminId]);
       const admin = adminResult.rows[0];
-      if (!challenge || !admin || challenge.consumed_at || new Date(challenge.expires_at) <= new Date() || challenge.attempts >= 5 || challenge.purpose !== req.adminChallenge.purpose || challenge.ip_address !== ip || challenge.user_agent !== userAgent || !safeEqualHex(challenge.challenge_hash, hmacHex(config.jwtSecret, req.adminChallenge.token)) || admin.status !== 'actif' || (admin.locked_until && new Date(admin.locked_until) > new Date())) {
+      if (!challenge || !admin || challenge.consumed_at || new Date(challenge.expires_at) <= new Date() || challenge.attempts >= 5 || challenge.purpose !== req.adminChallenge.purpose || challenge.user_agent !== userAgent || !safeEqualHex(challenge.challenge_hash, hmacHex(config.jwtSecret, req.adminChallenge.token)) || admin.status !== 'actif' || (admin.locked_until && new Date(admin.locked_until) > new Date())) {
         return { ok: false, challengeRejected: true };
       }
       let valid = false;

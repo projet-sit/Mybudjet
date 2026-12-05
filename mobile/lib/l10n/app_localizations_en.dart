@@ -36,7 +36,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get english => 'English';
 
   @override
-  String get currency => 'Currency';
+  String get currency => 'Currencies';
 
   @override
   String get changeCurrency => 'Change currency';
@@ -113,4 +113,254 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loginSuccess => 'Signed in successfully';
+
+  @override
+  String get informationsConnexion => 'Login information';
+
+  @override
+  String get informationsDuCompte => 'Account information';
+
+  @override
+  String get informationsAdministratives => 'Administrative information';
+
+  @override
+  String get preferencesFinancieres => 'Financial preferences';
+
+  @override
+  String get preferencesFinancieresEntreprise => 'Enterprise financial preferences';
+
+  @override
+  String get profilEntreprise => 'Enterprise profile';
+
+  @override
+  String get parametresTaxes => 'Tax settings';
+
+  @override
+  String get parametresFacturation => 'Billing settings';
+
+  @override
+  String get nouvelleCategorie => 'New category';
+
+  @override
+  String get colonnes => 'Columns';
+
+  @override
+  String get colonnesTitle => 'Columns';
+
+  @override
+  String get colonnesSubtitle => 'Columns';
+
+  @override
+  String get colonnesOperationCount => 'operations';
+
+  @override
+  String get gestionDesPortefeuilles => 'Wallets management';
+
+  @override
+  String get creerPremierPortefeuille => 'Create your first wallet';
+
+  @override
+  String get tapPourConfigurer => 'Tap to configure';
+
+  @override
+  String get actions => 'Actions';
+
+  @override
+  String get reseauPreferences => 'Notifications';
+
+  @override
+  String get reseauAlertesBudget => 'Budget alerts';
+
+  @override
+  String get reseauRappelsDepenses => 'Expense reminders';
+
+  @override
+  String get reseauRappelsRevenus => 'Recurring income reminders';
+
+  @override
+  String get reseauResumeHebdomadaire => 'Weekly financial summary';
+
+  @override
+  String get reseauBilanMensuel => 'Monthly statement';
+
+  @override
+  String get facturation => 'Billing';
+
+  @override
+  String get logoSurFactures => 'Logo on invoices';
+
+  @override
+  String get conditionsPaiement => 'Payment conditions';
+
+  @override
+  String get mentionsLegales => 'Legal mentions';
+
+  @override
+  String get collaborateurs => 'Collaborators';
+
+  @override
+  String get abonnement => 'Subscription';
+
+  @override
+  String get nomCommercial => 'Business name';
+
+  @override
+  String get raisonSociale => 'Company name';
+
+  @override
+  String get secteurActivite => 'Sector of activity';
+
+  @override
+  String get description => 'Description';
+
+  @override
+  String get identifiantFiscal => 'Tax ID';
+
+  @override
+  String get ifu => 'IFU';
+
+  @override
+  String get rccm => 'RCCM';
+
+  @override
+  String get informationsFacturation => 'Billing information';
+
+  @override
+  String get devisePrincipale => 'Main currency';
+
+  @override
+  String get tauxTvaParDefaut => 'Default VAT rate';
+
+  @override
+  String get preixeNumerotation => 'Numbering prefix';
+
+  @override
+  String get delaiPaiementParDefaut => 'Default payment delay';
+
+  @override
+  String get nouvelleEntreprise => 'New enterprise';
+
+  @override
+  String get enterpriseSettings => 'Enterprise settings';
+
+  @override
+  String get personalSettings => 'Personal settings';
+
+  @override
+  String get accountSettings => 'Account settings';
+
+  @override
+  String get parametresGeneraux => 'General settings';
+
+  @override
+  String get passerEspace => 'Switch space';
+
+  @override
+  String get changerMotDePasse => 'Change password';
+
+  @override
+  String get verificationEmail => 'Email verification';
+
+  @override
+  String get telephone => 'Phone';
+
+  @override
+  String get masquerSoldes => 'Hide balances';
+
+  @override
+  String get deverrouillageBiometrique => 'Biometric unlock';
+
+  @override
+  String get sessions => 'Sessions';
+
+  @override
+  String get sessionsActives => 'Active sessions';
+
+  @override
+  String get deconnexionTousAppareils => 'Log out all devices';
+
+  @override
+  String get exportationDonnees => 'Data export';
+
+  @override
+  String get supprimerCompte => 'Delete my account';
+
+  @override
+  String get gererAbonnement => 'Manage subscription';
+
+  @override
+  String get configSasPay => 'SasPay configuration';
+
+  @override
+  String get supportEntreprise => 'Enterprise support';
+
+  @override
+  String get infoSasPay => 'SasPay info';
+
+  @override
+  String get formuleActuelle => 'Current formula';
+
+  @override
+  String get statutAbonnement => 'Subscription status';
+
+  @override
+  String get essaiGratuit => 'Free trial';
+
+  @override
+  String get joursRestants => 'Days remaining';
+
+  @override
+  String get historiquePaiements => 'Payments history';
+
+  @override
+  String get historiqueFactures => 'Invoices history';
+
+  @override
+  String get renouvellement => 'Renewal';
+
+  @override
+  String get changementFormule => 'Formula change';
+
+  @override
+  String get resiliation => 'Cancellation';
+
+  @override
+  String get ajouterCollaborateur => 'Add collaborator';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get emailCollaborateur => 'Collaborator email';
+
+  @override
+  String get gererSessions => 'Manage sessions';
+
+  @override
+  String get tousAppareils => 'All devices';
+
+  @override
+  String get confirmerDeconnexion => 'Are you sure you want to log out of all devices?';
+
+  @override
+  String get donneesPersonnelles => 'Personal data';
+
+  @override
+  String get exportation => 'Export';
+
+  @override
+  String get suppressionDefinitif => 'Permanent deletion';
+
+  @override
+  String get confirmerSuppression =>
+      'ALL your data will be deleted (account, wallet, transactions, budgets, savings, enterprise information). This action is permanent and cannot be undone.';
+
+  @override
+  String get resetPreferences => 'Reset preferences';
+
+  @override
+  String get viderCache => 'Clear cache';
+
+  @override
+  String get preferencesRemisesAZero => 'Your personal preferences will be reset to zero.';
 }

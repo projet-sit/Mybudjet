@@ -1,5 +1,5 @@
 // ignore: unused_import
-import 'package:intl/intl.dart' as intl;
+import 'package:intl/intl' as intl;
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -12,7 +12,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get profile => 'Profil';
 
   @override
-  String get preferences => 'Préférences';
+  String get preferences => 'Preferences';
 
   @override
   String get appearance => 'Apparence';
@@ -24,19 +24,19 @@ class AppLocalizationsFr extends AppLocalizations {
   String get darkTheme => 'Sombre';
 
   @override
-  String get systemTheme => 'Système';
+  String get systemTheme => 'System';
 
   @override
   String get language => 'Langue';
 
   @override
-  String get french => 'Français';
+  String get french => 'Francais';
 
   @override
   String get english => 'Anglais';
 
   @override
-  String get currency => 'Devise';
+  String get currency => 'Devises';
 
   @override
   String get changeCurrency => 'Changer de devise';
@@ -55,7 +55,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get income => 'Revenus';
 
   @override
-  String get expenses => 'Dépenses';
+  String get expenses => 'Depenses';
 
   @override
   String get remaining => 'Reste';
@@ -64,10 +64,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get monthBudget => 'Budget du mois';
 
   @override
-  String get privacyPolicy => 'Politique de confidentialité';
+  String get privacyPolicy => 'Politique de confidentialite';
 
   @override
-  String get success => 'Opération enregistrée';
+  String get success => 'Operation enregistree';
 
   @override
   String get savePending => 'En attente de synchronisation';
@@ -79,7 +79,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get currencyXaf => 'Franc CFA BEAC (XAF)';
 
   @override
-  String get currencyUsd => 'Dollar américain (USD)';
+  String get currencyUsd => 'Dollar americain (USD)';
 
   @override
   String get currencyEur => 'Euro (EUR)';
@@ -88,10 +88,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get currencyGbp => 'Livre sterling (GBP)';
 
   @override
-  String get currencyNgn => 'Naira nigérian (NGN)';
+  String get currencyNgn => 'Naira nigeria (NGN)';
 
   @override
-  String get currencyGhs => 'Cedi ghanéen (GHS)';
+  String get currencyGhs => 'Cedi ghanen (GHS)';
 
   @override
   String get currencyMad => 'Dirham marocain (MAD)';
@@ -103,14 +103,265 @@ class AppLocalizationsFr extends AppLocalizations {
   String get homeTab => 'Accueil';
 
   @override
-  String get transactionsTab => 'Opérations';
+  String get transactionsTab => 'Operations';
 
   @override
   String get budgetsTab => 'Budgets';
 
   @override
-  String get accountCreated => 'Compte créé avec succès';
+  String get accountCreated => 'Compte cree avec succes';
 
   @override
-  String get loginSuccess => 'Connexion réussie';
+  String get loginSuccess => 'Connexion realisee';
+
+  @override
+  String get informationsConnexion => 'Informations de connexion';
+
+  @override
+  String get informationsDuCompte => 'Informations du compte';
+
+  @override
+  String get informationsAdministratives => 'Informations administratives';
+
+  @override
+  String get preferencesFinancieres => 'Preferences financieres';
+
+  @override
+  String get preferencesFinancieresEntreprise => 'Preferences financieres entreprise';
+
+  @override
+  String get profilEntreprise => 'Profil entreprise';
+
+  @override
+  String get parametresTaxes => 'Parametres de taxes';
+
+  @override
+  String get parametresFacturation => 'Parametres de facturation';
+
+  @override
+  String get nouvelleCategorie => 'Nouvelle categorie';
+
+  @override
+  String get colonnes => 'Colonnes';
+
+  @override
+  String get colonnesTitle => 'Colonnes';
+
+  @override
+  String get colonnesSubtitle => 'Colonnes';
+
+  @override
+  String get colonnesOperationCount => 'operations';
+
+  @override
+  String get gestionDesPortefeuilles => 'Gestion des portefeuilles';
+
+  @override
+  String get creerPremierPortefeuille => 'Creer votre premier portefeuille';
+
+  @override
+  String get tapPourConfigurer => 'Tapotez pour configurer';
+
+  @override
+  String get actions => 'Actions';
+
+  @override
+  String get reseauPreferences => 'Notifications';
+
+  @override
+  String get reseauAlertesBudget => 'Alertes de budget';
+
+  @override
+  String get reseauRappelsDepenses => 'Rappels de depenses';
+
+  @override
+  String get reseauRappelsRevenus => 'Rappels de revenus recurrent';
+
+  @override
+  String get reseauResumeHebdomadaire => 'Resume financier hebdomadaire';
+
+  @override
+  String get reseauBilanMensuel => 'Bilan mensuel';
+
+  @override
+  String get facturation => 'Facturation';
+
+  @override
+  String get logoSurFactures => 'Logo sur factures';
+
+  @override
+  String get conditionsPaiement => 'Conditions de paiement';
+
+  @override
+  String get mentionsLegales => 'Mentions legales';
+
+  @override
+  String get collaborateurs => 'Collaborateurs';
+
+  @override
+  String get abonnement => 'Abonnement';
+
+  @override
+  String get nomCommercial => 'Nom commercial';
+
+  @override
+  String get raisonSociale => 'Raison sociale';
+
+  @override
+  String get secteurActivite => 'Secteur d activite';
+
+  @override
+  String get description => 'Description';
+
+  @override
+  String get identifiantFiscal => 'Identifiant fiscal';
+
+  @override
+  String get ifu => 'IFU';
+
+  @override
+  String get rccm => 'RCCM';
+
+  @override
+  String get informationsFacturation => 'Informations de facturation';
+
+  @override
+  String get devisePrincipale => 'Devise principale';
+
+  @override
+  String get tauxTvaParDefaut => 'Taux de TVA par defaut';
+
+  @override
+  String get preixeNumerotation => 'Prefixe de num rotation';
+
+  @override
+  String get delaiPaiementParDefaut => 'Delai de paiement par defaut';
+
+  @override
+  String get nouvelleEntreprise => 'Nouvelle entreprise';
+
+  @override
+  String get enterpriseSettings => 'Parametres entreprise';
+
+  @override
+  String get personalSettings => 'Parametres personnels';
+
+  @override
+  String get accountSettings => 'Parametres du compte';
+
+  @override
+  String get parametresGeneraux => 'Parametres generaux';
+
+  @override
+  String get passerEspace => 'Passer d''un espace a l''autre';
+
+  @override
+  String get changerMotDePasse => 'Changer le mot de passe';
+
+  @override
+  String get verificationEmail => 'Verification de l email';
+
+  @override
+  String get telephone => 'Telephone';
+
+  @override
+  String get masquerSoldes => 'Masquer les soldes';
+
+  @override
+  String get deverrouillageBiometrique => 'Deverrouillage biométrique';
+
+  @override
+  String get sessions => 'Sessions';
+
+  @override
+  String get sessionsActives => 'Sessions actives';
+
+  @override
+  String get deconnexionTousAppareils => 'Deconnexion de tous les appareils';
+
+  @override
+  String get exportationDonnees => 'Exportation des donnees';
+
+  @override
+  String get supprimerCompte => 'Supprimer mon compte';
+
+  @override
+  String get gererAbonnement => 'Gerer l abonnement';
+
+  @override
+  String get configSasPay => 'Configuration SasPay';
+
+  @override
+  String get supportEntreprise => 'Support enterprise';
+
+  @override
+  String get infoSasPay => 'Informations SasPay';
+
+  @override
+  String get formuleActuelle => 'Formule actuelle';
+
+  @override
+  String get statutAbonnement => 'Statut de l abonnement';
+
+  @override
+  String get essaiGratuit => 'Essai gratuit';
+
+  @override
+  String get joursRestants => 'Jours restants';
+
+  @override
+  String get historiquePaiements => 'Historique des paiements';
+
+  @override
+  String get historiqueFactures => 'Historique des factures';
+
+  @override
+  String get renouvellement => 'Renouvellement';
+
+  @override
+  String get changementFormule => 'Changement de formule';
+
+  @override
+  String get resiliation => 'Resiliation';
+
+  @override
+  String get ajouterCollaborateur => 'Ajouter un collaborateur';
+
+  @override
+  String get role => 'Role';
+
+  @override
+  String get emailCollaborateur => 'Email du collaborateur';
+
+  @override
+  String get gererSessions => 'Gerer les sessions';
+
+  @override
+  String get tousAppareils => 'Tous les appareils';
+
+  @override
+  String get confirmerDeconnexion =>
+      'Etes-vous sûr de vous déconnecter de tous vos appareils ?';
+
+  @override
+  String get donneesPersonnelles => 'Données personnelles';
+
+  @override
+  String get exportation => 'Exportation';
+
+  @override
+  String get suppressionDefinitif => 'Suppression définitive';
+
+  @override
+  String get confirmerSuppression =>
+      'TOUTES vos données seront effacées (compte, portefeuille, opérations, budgets, épargne, informations entreprise). Cette action est définitive et ne peut pas être annulée.';
+
+  @override
+  String get resetPreferences => 'Réinitialiser les préférences';
+
+  @override
+  String get viderCache => 'Vider le cache';
+
+  @override
+  String get preferencesRemisesAZero => 'Tes préférences personnelles seront remises à zéro.';
 }

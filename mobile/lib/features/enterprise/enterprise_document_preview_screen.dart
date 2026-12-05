@@ -4,8 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'enterprise_models.dart';
-import 'enterprise_pdf_service.dart';
 import 'enterprise_repository.dart';
+import 'enterprise_report_service.dart';
 
 class EnterpriseDocumentPreviewScreen extends StatefulWidget {
   const EnterpriseDocumentPreviewScreen({
@@ -28,6 +28,7 @@ class _EnterpriseDocumentPreviewScreenState
   bool get _english => widget.profile.language == 'en';
   String tr(String fr, String en) => _english ? en : fr;
 
+  /// --- Partage / PDF ---
   Future<void> _share() async {
     setState(() => _working = true);
     try {
@@ -53,6 +54,70 @@ class _EnterpriseDocumentPreviewScreenState
     }
   }
 
+  /// Générer et exporter un rapport financier PDF
+  Future<void> _generateReport() async {
+    setState(() => _working = true);
+    try {
+      final font = await rootBundle.load('assets/fonts/Inter.ttf');
+      final bytes = await EnterpriseReportService.buildFinanceReport(
+        profile: widget.profile,
+        accounts: await EnterpriseRepository.instance.listAccounts(),
+        transactions: await EnterpriseRepository.instance
+            .listTransactions()
+            .then((t) => t.transactions),
+        summary: await EnterpriseRepository.instance.summary(),
+        context: context,
+      );
+      final path = await EnterpriseReportService.saveFinanceReport(
+        profile: widget.profile,
+        document: _document,
+        context: context,
+      );
+      await Share.shareXFiles(
+        [XFile(path)],
+        subject:
+            tr('Rapport financier', 'Financial report') - _document.number,
+        text:
+            tr('Rapport financier', 'Financial report') - _document.number,
+      );
+    } catch (_) {
+      if (mounted) {
+        _message(
+          tr('Impossible de générer le rapport.', 'Could not generate report.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  /// Exporter les données en CSV
+  Future<void> _exportCSV() async {
+    setState(() => _working = true);
+    try {
+      final transactions = await EnterpriseRepository.instance
+          .listTransactions()
+          .then((t) => t.transactions);
+      final csv = EnterpriseReportService.exportFinanceCSV(
+        transactions: transactions,
+        summary: await EnterpriseRepository.instance.summary(),
+      );
+      await Share.share(
+        csv,
+        filename: '${_document.number}_rapport.csv',
+      );
+    } catch (_) {
+      if (mounted) {
+        _message(
+          tr('Impossible d\\'exporter le CSV.', 'Could not export CSV.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  /// --- Actions document ---
   Future<void> _send() async {
     final ok = await _confirm(
       tr('Envoyer ce document ?', 'Issue this document?'),
@@ -63,8 +128,7 @@ class _EnterpriseDocumentPreviewScreenState
     );
     if (!ok) return;
     await _mutate(
-      () async =>
-          _document = await EnterpriseRepository.instance.send(_document.id),
+      () async => _document = await EnterpriseRepository.instance.send(_document.id),
     );
   }
 
@@ -112,15 +176,14 @@ class _EnterpriseDocumentPreviewScreenState
     if (!await _confirm(
       tr('Annuler cette facture ?', 'Cancel this invoice?'),
       tr(
-        'Elle restera dans l’historique avec le filigrane ANNULÉE.',
+        'Elle restera dans l\\'historique avec le filigrane ANNULÉE.',
         'It will remain in history with a CANCELLED watermark.',
       ),
     )) {
       return;
     }
     await _mutate(
-      () async =>
-          _document = await EnterpriseRepository.instance.cancel(_document.id),
+      () async => _document = await EnterpriseRepository.instance.cancel(_document.id),
     );
   }
 
@@ -142,29 +205,54 @@ class _EnterpriseDocumentPreviewScreenState
     }
   }
 
-  Future<bool> _confirm(String title, String message) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(tr('Retour', 'Back')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(tr('Confirmer', 'Confirm')),
-            ),
+  Future<bool> _confirm(String title, String message) async {
+    return await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('Retour', 'Back')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('Confirmer', 'Confirm')),
           ],
-        ),
-      ) ??
-      false;
+        ],
+      ),
+    ) ?? false;
+  }
 
   void _message(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
+  /// --- Rapports ---
+  Widget _buildReportActions() {
+    return Row(
+      children: [
+        Tooltip(
+          message: tr('Générer un rapport PDF financier'),
+          child: FilledButton.icon(
+            onPressed: _working ? null : _generateReport,
+            icon: const Icon(Icons.bar_chart_outlined),
+            label: Text(tr('Rapport financier', 'Financial report')),
+          ),
+        ),
+        Tooltip(
+          message: tr('Exporter en CSV'),
+          child: FilledButton.icon(
+            onPressed: _working ? null : _exportCSV,
+            icon: const Icon(Icons.grid_3x3_outlined),
+            label: Text(tr('Exporter CSV', 'Export CSV')),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// --- Build ---
   @override
   Widget build(BuildContext context) {
     final lang = _english;
@@ -184,6 +272,7 @@ class _EnterpriseDocumentPreviewScreenState
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Informations document
           Card(
             elevation: 2,
             child: Padding(
@@ -282,7 +371,7 @@ class _EnterpriseDocumentPreviewScreenState
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const Divider(height: 24),
                   _lineHead(accent, lang),
                   ..._document.lines.map((line) => _linePreview(line, accent)),
                   const Divider(height: 24),
@@ -326,10 +415,9 @@ class _EnterpriseDocumentPreviewScreenState
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if ((_document.settings['acceptedPayments']
-                              as List<dynamic>? ??
-                          [])
-                      .isNotEmpty) ...[
+                  if ((_document.settings['acceptedPayments'] as List<dynamic>?
+                              ? []
+                          : []).isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Text(
                       tr('MODES DE PAIEMENT', 'PAYMENT METHODS'),
@@ -376,7 +464,7 @@ class _EnterpriseDocumentPreviewScreenState
                     Container(
                       height: 75,
                       decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey),
+                        border: Border(color: Colors.grey),
                       ),
                       padding: const EdgeInsets.all(8),
                       alignment: Alignment.bottomLeft,
@@ -388,7 +476,7 @@ class _EnterpriseDocumentPreviewScreenState
                       ),
                     ),
                   ],
-                  if (_document.status == 'cancelled')
+                  if (_document.status == 'cancelled') ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Center(
@@ -402,6 +490,7 @@ class _EnterpriseDocumentPreviewScreenState
                         ),
                       ),
                     ),
+                  ],
                   const SizedBox(height: 18),
                   Center(
                     child: Text(
@@ -418,6 +507,9 @@ class _EnterpriseDocumentPreviewScreenState
           ),
           const SizedBox(height: 12),
           if (_working) const LinearProgressIndicator(),
+          // Actions : partage, rapport, CSV
+          _buildReportActions(),
+          const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _working ? null : _share,
             icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -435,7 +527,8 @@ class _EnterpriseDocumentPreviewScreenState
                 ),
               ),
             ),
-          if (!isQuote && ['sent', 'overdue'].contains(_document.status)) ...[
+          if (!isQuote &&
+              ['sent', 'overdue'].contains(_document.status)) ...[
             OutlinedButton(
               onPressed: _working ? null : _pay,
               child: Text(tr('Enregistrer un paiement', 'Record payment')),
@@ -480,7 +573,6 @@ class _EnterpriseDocumentPreviewScreenState
           ),
         ),
         Expanded(
-          flex: 2,
           child: Text(
             english ? 'TOTAL' : 'TOTAL',
             textAlign: TextAlign.right,
@@ -502,7 +594,6 @@ class _EnterpriseDocumentPreviewScreenState
           ),
         ),
         Expanded(
-          flex: 2,
           child: Text(
             _money(_num(line['taxableXof']), _english),
             textAlign: TextAlign.right,
@@ -538,7 +629,7 @@ class _EnterpriseDocumentPreviewScreenState
       ],
     ),
   );
-  String _date(String? value, bool english) {
+  String _date(String value, bool english) {
     if (value == null) return '—';
     final date = DateTime.tryParse(value);
     return date == null
@@ -550,7 +641,7 @@ class _EnterpriseDocumentPreviewScreenState
   }
 
   String _money(int amount, bool english) =>
-      '${amount.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => english ? ',' : ' ')} FCFA';
+      '${amount.toString().replaceAllMapped(RegExp(r'\\B(?=(\\d{3})+(?!\\d))'), (_) => english ? ',' : ' ')} FCFA';
   int _num(dynamic value) =>
       value is num ? value.toInt() : int.tryParse('$value') ?? 0;
   String _quantity(dynamic value) {

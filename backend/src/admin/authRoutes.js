@@ -15,8 +15,8 @@ const router = express.Router();
 const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(1024) }).strict();
 const bootstrapSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(12).max(128) }).strict();
 const verifySchema = z.union([
-  z.object({ code: z.string().regex(/^\d{6}$/) }).strict(),
-  z.object({ backupCode: z.string().regex(/^[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}$/) }).strict(),
+  z.object({ code: z.string().transform((v) => v.replace(/\s+/g, '')).pipe(z.string().regex(/^\d{6}$/)) }).strict(),
+  z.object({ backupCode: z.string().trim().regex(/^[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}$/) }).strict(),
 ]);
 
 const peer = (req) => ({ ip: String(req.ip || '').replace(/^::ffff:/, '').slice(0, 64), userAgent: String(req.get('user-agent') || '').slice(0, 512) });

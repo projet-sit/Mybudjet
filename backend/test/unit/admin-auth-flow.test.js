@@ -59,9 +59,20 @@ function makeFakeDatabase(admin) {
       state.audits.push({ sql: q, params });
       return { rows: [], rowCount: 1 };
     }
-    if (q.startsWith('update admins set pending_totp_secret_encrypted')) {
-      const row = state.admins.find((item) => item.id === params[0]);
-      if (row) row.pending_totp_secret_encrypted = params[1];
+    if (q.startsWith('update admins set pending_totp_secret_encrypted=null')) {
+      const row = state.admins.find((item) => item.id === params[0] && !item.totp_enabled);
+      if (row) {
+        row.pending_totp_secret_encrypted = null;
+        row.last_totp_counter = null;
+      }
+      return { rows: [], rowCount: row ? 1 : 0 };
+    }
+    if (q.startsWith('update admins set pending_totp_secret_encrypted=$2')) {
+      const row = state.admins.find((item) => item.id === params[0] && !item.totp_enabled);
+      if (row) {
+        row.pending_totp_secret_encrypted = params[1];
+        row.last_totp_counter = null;
+      }
       return { rows: [], rowCount: row ? 1 : 0 };
     }
     if (q.startsWith('update admins set totp_secret_encrypted')) {
@@ -91,6 +102,26 @@ function makeFakeDatabase(admin) {
         if (row.failed_login_count >= 5) row.locked_until = new Date(Date.now() + 15 * 60_000);
       }
       return { rows: row ? [{ failed_login_count: row.failed_login_count }] : [], rowCount: row ? 1 : 0 };
+    }
+    if (q.startsWith("update admin_auth_challenges set consumed_at=now() where admin_id=$1 and purpose='totp_setup' and id<>$2")) {
+      let count = 0;
+      for (const item of state.challenges) {
+        if (item.admin_id === params[0] && item.purpose === 'totp_setup' && item.id !== params[1] && !item.consumed_at) {
+          item.consumed_at = new Date();
+          count += 1;
+        }
+      }
+      return { rows: [], rowCount: count };
+    }
+    if (q.startsWith("update admin_auth_challenges set consumed_at=now() where admin_id=$1 and purpose='totp_setup'")) {
+      let count = 0;
+      for (const item of state.challenges) {
+        if (item.admin_id === params[0] && item.purpose === 'totp_setup' && !item.consumed_at) {
+          item.consumed_at = new Date();
+          count += 1;
+        }
+      }
+      return { rows: [], rowCount: count };
     }
     if (q.startsWith('update admin_auth_challenges set consumed_at')) {
       const row = state.challenges.find((item) => item.id === params[0]);
@@ -265,4 +296,98 @@ test('admin route locks after five invalid TOTP attempts and revokes active sess
   assert.equal(account.failed_login_count, 5);
   assert.ok(account.locked_until > new Date());
   assert.ok(db.state.sessions.every((session) => session.revoked_at));
+});
+
+test('admin 2FA setup rejects wrong secret, expired code/challenge, allows clean retry, and supports TOTP relogin', async (t) => {
+  const { db, account, request, secretKey } = await fixture(t);
+  let csrf = (await (await request('/auth/csrf')).json()).csrfToken;
+
+  // 1. Initial login -> setup
+  const login1 = await request('/auth/login', { method: 'POST', body: { email, password }, csrf });
+  assert.equal(login1.status, 200);
+  const setupChallenge1 = (await login1.json()).challengeToken;
+
+  const qr1 = await request('/auth/setup-totp', { method: 'POST', csrf, challenge: setupChallenge1 });
+  assert.equal(qr1.status, 200);
+  const firstSecret = decryptSecret(account.pending_totp_secret_encrypted, secretKey);
+
+  // 2. Code from a different secret than QR code -> rejected
+  const wrongSecret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+  assert.notEqual(wrongSecret, firstSecret);
+  const wrongSecretRes = await request('/auth/verify-totp', {
+    method: 'POST', csrf, challenge: setupChallenge1,
+    body: { code: totpAt(wrongSecret, Date.now()) },
+  });
+  assert.equal(wrongSecretRes.status, 401);
+  assert.equal((await wrongSecretRes.json()).error.code, 'INVALID_CODE');
+
+  // 3. Expired TOTP code (outside +/- 2 steps window) -> rejected
+  const expiredCodeRes = await request('/auth/verify-totp', {
+    method: 'POST', csrf, challenge: setupChallenge1,
+    body: { code: totpAt(firstSecret, Date.now() - 10 * 60_000) },
+  });
+  assert.equal(expiredCodeRes.status, 401);
+  assert.equal((await expiredCodeRes.json()).error.code, 'INVALID_CODE');
+
+  // 4. Regenerate QR code -> produces new secret, invalidates old secret
+  const qr2 = await request('/auth/setup-totp', { method: 'POST', csrf, challenge: setupChallenge1, body: { regenerate: true } });
+  assert.equal(qr2.status, 200);
+  const secondSecret = decryptSecret(account.pending_totp_secret_encrypted, secretKey);
+  assert.notEqual(secondSecret, firstSecret);
+
+  // 5. New login invalidates older setup challenge so old config cannot replace new one
+  const login2 = await request('/auth/login', { method: 'POST', body: { email, password }, csrf });
+  assert.equal(login2.status, 200);
+  const setupChallenge2 = (await login2.json()).challengeToken;
+  const oldChallengeRes = await request('/auth/verify-totp', {
+    method: 'POST', csrf, challenge: setupChallenge1,
+    body: { code: totpAt(secondSecret, Date.now()) },
+  });
+  assert.equal(oldChallengeRes.status, 401);
+  assert.equal((await oldChallengeRes.json()).error.code, 'CHALLENGE_EXPIRED');
+
+  // 6. Expired challenge -> rejected with CHALLENGE_EXPIRED
+  const qr3 = await request('/auth/setup-totp', { method: 'POST', csrf, challenge: setupChallenge2 });
+  assert.equal(qr3.status, 200);
+  const thirdSecret = decryptSecret(account.pending_totp_secret_encrypted, secretKey);
+  const decoded2 = jwt.decode(setupChallenge2);
+  const challengeRow = db.state.challenges.find((c) => c.id === decoded2.jti);
+  challengeRow.expires_at = new Date(Date.now() - 1000);
+  const expiredChallengeRes = await request('/auth/verify-totp', {
+    method: 'POST', csrf, challenge: setupChallenge2,
+    body: { code: totpAt(thirdSecret, Date.now()) },
+  });
+  assert.equal(expiredChallengeRes.status, 401);
+  assert.equal((await expiredChallengeRes.json()).error.code, 'CHALLENGE_EXPIRED');
+
+  // 7. Clean retry -> valid code with whitespace activates 2FA
+  const login3 = await request('/auth/login', { method: 'POST', body: { email, password }, csrf });
+  assert.equal(login3.status, 200);
+  const setupChallenge3 = (await login3.json()).challengeToken;
+  const qr4 = await request('/auth/setup-totp', { method: 'POST', csrf, challenge: setupChallenge3 });
+  assert.equal(qr4.status, 200);
+  const activeSecret = decryptSecret(account.pending_totp_secret_encrypted, secretKey);
+  const currentCode = totpAt(activeSecret, Date.now());
+  const spacedCode = `${currentCode.slice(0, 3)} ${currentCode.slice(3)}`;
+  const activated = await request('/auth/verify-totp', {
+    method: 'POST', csrf, challenge: setupChallenge3,
+    body: { code: spacedCode },
+  });
+  assert.equal(activated.status, 200);
+  const sessionData = await activated.json();
+  assert.equal(account.totp_enabled, true);
+  assert.equal(account.pending_totp_secret_encrypted, null);
+  assert.equal(sessionData.backupCodes.length, 10);
+
+  // 8. Re-login after activation uses TOTP code (nextStep: 'totp')
+  const relogin = await request('/auth/login', { method: 'POST', body: { email, password }, csrf: sessionData.csrfToken });
+  assert.equal(relogin.status, 200);
+  const reloginBody = await relogin.json();
+  assert.equal(reloginBody.nextStep, 'totp');
+  const nextCounter = Math.floor(Date.now() / 30_000) + 1;
+  const reloginVerify = await request('/auth/verify-totp', {
+    method: 'POST', csrf: sessionData.csrfToken, challenge: reloginBody.challengeToken,
+    body: { code: totpAt(activeSecret, nextCounter * 30_000) },
+  });
+  assert.equal(reloginVerify.status, 200);
 });

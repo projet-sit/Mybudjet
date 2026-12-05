@@ -10,6 +10,7 @@ const { generateSecret, matchTotpCounter, encryptSecret, decryptSecret, generate
 const { writeAudit } = require('./audit');
 const { sendTelegram } = require('./alerts');
 const { adminReady, csrfDoubleSubmit, verifyChallenge, authenticateAdmin, cookieValue, sendError } = require('./middleware');
+const logger = require('../utils/logger');
 
 const router = express.Router();
 const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(1024) }).strict();
@@ -32,9 +33,10 @@ const clearCookies = (res, config) => {
 };
 
 function signChallenge(config, adminId, purpose, jti) {
+  const ttlSeconds = purpose === 'totp_setup' ? 10 * 60 : 5 * 60;
   return jwt.sign({ purpose }, config.jwtSecret, {
     algorithm: 'HS256', audience: 'admin-challenge', issuer: config.issuer,
-    subject: adminId, jwtid: jti, expiresIn: 5 * 60,
+    subject: adminId, jwtid: jti, expiresIn: ttlSeconds,
   });
 }
 
@@ -42,9 +44,22 @@ async function createChallenge(config, adminId, purpose, req) {
   const id = crypto.randomUUID();
   const token = signChallenge(config, adminId, purpose, id);
   const { ip, userAgent } = peer(req);
+  const intervalSql = purpose === 'totp_setup' ? "now()+interval '10 minutes'" : "now()+interval '5 minutes'";
+  if (purpose === 'totp_setup') {
+    // Invalidate any previous unconsumed setup challenges and stale pending secret
+    // so an older setup session can never replace or collide with the new one.
+    await db.query(
+      `UPDATE admin_auth_challenges SET consumed_at=now() WHERE admin_id=$1 AND purpose='totp_setup' AND consumed_at IS NULL`,
+      [adminId]
+    );
+    await db.query(
+      'UPDATE admins SET pending_totp_secret_encrypted=NULL, last_totp_counter=NULL WHERE id=$1 AND totp_enabled=FALSE',
+      [adminId]
+    );
+  }
   await db.query(
     `INSERT INTO admin_auth_challenges (id, admin_id, challenge_hash, purpose, expires_at, ip_address, user_agent)
-     VALUES ($1,$2,$3,$4,now()+interval '5 minutes',$5,$6)`,
+     VALUES ($1,$2,$3,$4,${intervalSql},$5,$6)`,
     [id, adminId, hmacHex(config.jwtSecret, token), purpose, ip, userAgent]
   );
   return token;
@@ -246,6 +261,7 @@ router.post('/login', adminReady, csrfDoubleSubmit, async (req, res) => {
     await writeAudit({ adminId: admin.id, action: 'auth.password.accepted', targetType: 'admin', targetId: admin.id, after: { nextStep: purpose }, ip, userAgent: peer(req).userAgent });
     res.json({ nextStep: purpose === 'totp_setup' ? 'setup' : 'totp', challengeToken });
   } catch (error) {
+    logger.error('admin_login_error', { code: error?.code, message: error?.message });
     return res.status(500).json({ success: false, error: { code: 'ADMIN_AUTH_UNAVAILABLE' } });
   }
 });
@@ -259,30 +275,55 @@ async function dummyHash() {
   return cachedDummyHash;
 }
 
+const setupTotpSchema = z.object({ regenerate: z.boolean().optional() }).strict().optional();
+
 router.post('/setup-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async (req, res) => {
   try {
     const config = readAdminConfig();
+    const { ip, userAgent } = peer(req);
+    const rate = await db.query("SELECT count(*)::int AS n FROM admin_login_attempts WHERE ip_address=$1 AND created_at>now()-interval '1 minute'", [ip]);
+    if (rate.rows[0].n >= 15) {
+      await writeAudit({ action: 'auth.totp.setup_rate_limited', targetType: 'ip', targetId: ip, ip, userAgent });
+      return sendError(res, 429, 'RATE_LIMITED');
+    }
+    const parsedBody = setupTotpSchema.safeParse(req.body && Object.keys(req.body).length ? req.body : undefined);
+    const regenerate = Boolean(parsedBody.success && parsedBody.data?.regenerate);
+
     if (req.adminChallenge.purpose !== 'totp_setup') {
-      await writeAudit({ action: 'auth.totp.setup_rejected', targetType: 'admin', targetId: req.adminChallenge.adminId, ip: peer(req).ip, userAgent: req.get('user-agent') });
+      await writeAudit({ action: 'auth.totp.setup_rejected', targetType: 'admin', targetId: req.adminChallenge.adminId, ip, userAgent });
       return sendError(res, 400, 'TOTP_SETUP_NOT_REQUIRED');
     }
     const activeChallenge = await consumeChallenge(config, req.adminChallenge, req, 'totp_setup');
     if (!activeChallenge) {
-      await writeAudit({ action: 'auth.totp.setup_challenge_rejected', targetType: 'auth_challenge', targetId: req.adminChallenge.id, ip: peer(req).ip, userAgent: req.get('user-agent') });
-      return sendError(res, 401, 'AUTH_INVALID');
+      await writeAudit({ action: 'auth.totp.setup_challenge_rejected', targetType: 'auth_challenge', targetId: req.adminChallenge.id, ip, userAgent });
+      return sendError(res, 401, 'CHALLENGE_EXPIRED');
     }
     const result = await db.query('SELECT id,email,pending_totp_secret_encrypted,totp_enabled FROM admins WHERE id=$1 AND status=$2', [req.adminChallenge.adminId, 'actif']);
     const admin = result.rows[0];
     if (!admin || admin.totp_enabled) return sendError(res, 401, 'AUTH_INVALID');
+
+    let secret = null;
     let encrypted = admin.pending_totp_secret_encrypted;
-    if (!encrypted) {
-      encrypted = encryptSecret(generateSecret(), config.encryptionKey);
-      await db.query('UPDATE admins SET pending_totp_secret_encrypted=$2 WHERE id=$1 AND totp_enabled=FALSE', [admin.id, encrypted]);
+    if (encrypted && !regenerate) {
+      try {
+        secret = decryptSecret(encrypted, config.encryptionKey);
+      } catch (_) {
+        secret = null;
+      }
     }
-    const secret = decryptSecret(encrypted, config.encryptionKey);
+    if (!secret) {
+      secret = generateSecret();
+      encrypted = encryptSecret(secret, config.encryptionKey);
+      await db.query('UPDATE admins SET pending_totp_secret_encrypted=$2, last_totp_counter=NULL WHERE id=$1 AND totp_enabled=FALSE', [admin.id, encrypted]);
+      await db.query("UPDATE admin_auth_challenges SET consumed_at=now() WHERE admin_id=$1 AND purpose='totp_setup' AND id<>$2 AND consumed_at IS NULL", [admin.id, req.adminChallenge.id]);
+      await writeAudit({ adminId: admin.id, action: 'auth.totp.setup_secret_generated', targetType: 'admin', targetId: admin.id, after: { regenerate }, ip, userAgent });
+    }
     const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl(admin.email, secret), { errorCorrectionLevel: 'M', margin: 2, width: 240 });
     return res.json({ qrCodeDataUrl });
-  } catch (_) { return sendError(res, 500, 'TOTP_SETUP_FAILED'); }
+  } catch (error) {
+    logger.error('admin_setup_totp_error', { code: error?.code, message: error?.message });
+    return sendError(res, 500, 'TOTP_SETUP_FAILED');
+  }
 });
 
 router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async (req, res) => {
@@ -305,15 +346,27 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
       const challenge = challengeResult.rows[0];
       const adminResult = await tx.query('SELECT * FROM admins WHERE id=$1 FOR UPDATE', [req.adminChallenge.adminId]);
       const admin = adminResult.rows[0];
-      if (!challenge || !admin || challenge.consumed_at || new Date(challenge.expires_at) <= new Date() || challenge.attempts >= 5 || challenge.purpose !== req.adminChallenge.purpose || challenge.user_agent !== userAgent || !safeEqualHex(challenge.challenge_hash, hmacHex(config.jwtSecret, req.adminChallenge.token)) || admin.status !== 'actif' || (admin.locked_until && new Date(admin.locked_until) > new Date())) {
-        return { ok: false, challengeRejected: true };
+      if (!challenge || challenge.purpose !== req.adminChallenge.purpose || challenge.user_agent !== userAgent || !safeEqualHex(challenge.challenge_hash, hmacHex(config.jwtSecret, req.adminChallenge.token))) {
+        return { ok: false, challengeRejected: true, errorCode: 'CHALLENGE_INVALID' };
+      }
+      if (challenge.consumed_at || new Date(challenge.expires_at) <= new Date()) {
+        return { ok: false, challengeRejected: true, errorCode: 'CHALLENGE_EXPIRED' };
+      }
+      if (challenge.attempts >= 5) {
+        return { ok: false, challengeRejected: true, errorCode: 'CHALLENGE_MAX_ATTEMPTS' };
+      }
+      if (!admin || admin.status !== 'actif') {
+        return { ok: false, challengeRejected: true, errorCode: 'AUTH_INVALID' };
+      }
+      if (admin.locked_until && new Date(admin.locked_until) > new Date()) {
+        return { ok: false, challengeRejected: true, errorCode: 'ACCOUNT_LOCKED' };
       }
       let valid = false;
       let acceptedTotpCounter = null;
       let nextBackupHashes = admin.backup_codes_hashes || [];
       if (req.adminChallenge.purpose === 'totp_setup') {
         if (!admin.totp_enabled && admin.pending_totp_secret_encrypted && 'code' in parsed.data) {
-          acceptedTotpCounter = matchTotpCounter(decryptSecret(admin.pending_totp_secret_encrypted, config.encryptionKey), parsed.data.code, Date.now(), 1, admin.last_totp_counter);
+          acceptedTotpCounter = matchTotpCounter(decryptSecret(admin.pending_totp_secret_encrypted, config.encryptionKey), parsed.data.code, Date.now(), 2, admin.last_totp_counter);
           valid = acceptedTotpCounter !== null;
         }
       } else if (admin.totp_enabled && admin.totp_secret_encrypted) {
@@ -353,9 +406,9 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
       return { ok: true, admin };
     });
     if (!result.ok) {
-      if (result.challengeRejected) await writeAudit({ action: 'auth.totp.challenge_rejected', targetType: 'auth_challenge', targetId: req.adminChallenge.id, ip, userAgent });
+      if (result.challengeRejected) await writeAudit({ action: 'auth.totp.challenge_rejected', targetType: 'auth_challenge', targetId: req.adminChallenge.id, after: { reason: result.errorCode || 'INVALID_CODE' }, ip, userAgent });
       if (result.adminId) await sendTelegram(config, `Alerte MyBudget Admin : code 2FA invalide pour un administrateur depuis ${ip}.`);
-      return sendError(res, 401, 'INVALID_CODE');
+      return sendError(res, 401, result.errorCode || 'INVALID_CODE');
     }
     const admin = result.admin;
     const previous = isNewAdminLogin(admin, ip, userAgent);
@@ -363,7 +416,10 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
     if (result.backupCodes) await sendTelegram(config, `Alerte MyBudget Admin : activation initiale de la 2FA pour ${admin.email}.`);
     if (previous) await sendTelegram(config, `Alerte MyBudget Admin : nouvelle connexion (${ip}, ${userAgent.slice(0, 100)}).`);
     return res.json(session);
-  } catch (_) { return sendError(res, 500, 'ADMIN_AUTH_UNAVAILABLE'); }
+  } catch (error) {
+    logger.error('admin_verify_totp_error', { code: error?.code, message: error?.message });
+    return sendError(res, 500, 'ADMIN_AUTH_UNAVAILABLE');
+  }
 });
 
 router.post('/refresh', adminReady, csrfDoubleSubmit, async (req, res) => {

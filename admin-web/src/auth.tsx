@@ -18,8 +18,10 @@ type AuthContextValue = {
   backupCodes: string[];
   busy: boolean;
   error: 'login' | 'code' | 'setup' | 'network' | null;
+  errorCode: string | null;
   login: (email: string, password: string) => Promise<void>;
-  refreshSetupQr: () => Promise<void>;
+  refreshSetupQr: (regenerate?: boolean) => Promise<void>;
+  restartSetup: () => void;
   verify: (code: string, backupCode?: boolean) => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
@@ -48,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AuthContextValue['error']>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const idleTimer = useRef<number | null>(null);
 
   const clearSession = useCallback(() => {
@@ -112,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     setBusy(true);
     setError(null);
+    setErrorCode(null);
     try {
       await adminApi.csrf();
       const next = await adminApi.login(email, password);
@@ -120,32 +124,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const setup = await adminApi.setupTotp(next.challengeToken);
         setQrCodeDataUrl(setup.qrCodeDataUrl);
       }
-    } catch {
+    } catch (err) {
       setError('login');
+      setErrorCode(err instanceof Error ? err.message : null);
       throw new Error('ADMIN_LOGIN_FAILED');
     } finally {
       setBusy(false);
     }
   }, []);
 
-  const refreshSetupQr = useCallback(async () => {
+  const refreshSetupQr = useCallback(async (regenerate = false) => {
     if (!challenge) return;
     setBusy(true);
     setError(null);
+    setErrorCode(null);
     try {
-      const setup = await adminApi.setupTotp(challenge.challengeToken);
+      const setup = await adminApi.setupTotp(challenge.challengeToken, regenerate);
       setQrCodeDataUrl(setup.qrCodeDataUrl);
-    } catch {
+    } catch (err) {
       setError('setup');
+      setErrorCode(err instanceof Error ? err.message : null);
     } finally {
       setBusy(false);
     }
   }, [challenge]);
 
+  const restartSetup = useCallback(() => {
+    setChallenge(null);
+    setQrCodeDataUrl(null);
+    setError(null);
+    setErrorCode(null);
+  }, []);
+
   const verify = useCallback(async (value: string, backup = false) => {
     if (!challenge) return;
     setBusy(true);
     setError(null);
+    setErrorCode(null);
     try {
       const result = await adminApi.verifyTotp(
         challenge.challengeToken,
@@ -156,8 +171,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setBackupCodes(result.backupCodes ?? []);
       setChallenge(null);
       setQrCodeDataUrl(null);
-    } catch {
+    } catch (err) {
       setError('code');
+      setErrorCode(err instanceof Error ? err.message : null);
       throw new Error('ADMIN_CODE_FAILED');
     } finally {
       setBusy(false);
@@ -176,13 +192,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     backupCodes,
     busy,
     error,
+    errorCode,
     login,
     refreshSetupQr,
+    restartSetup,
     verify,
     logout,
-    clearError: () => setError(null),
+    clearError: () => { setError(null); setErrorCode(null); },
     finishShowingBackupCodes: () => setBackupCodes([]),
-  }), [admin, ready, challenge, qrCodeDataUrl, backupCodes, busy, error, login, refreshSetupQr, verify, logout]);
+  }), [admin, ready, challenge, qrCodeDataUrl, backupCodes, busy, error, errorCode, login, refreshSetupQr, restartSetup, verify, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

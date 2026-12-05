@@ -50,6 +50,12 @@ function makeFakeDatabase(initialAdmins = []) {
       state.admins.push(row);
       return { rows: [{ id: row.id, email: row.email, role: row.role }], rowCount: 1 };
     }
+    if (q.startsWith('update admin_auth_challenges set consumed_at=now()')) {
+      return { rows: [], rowCount: 0 };
+    }
+    if (q.startsWith('update admins set pending_totp_secret_encrypted=null')) {
+      return { rows: [], rowCount: 0 };
+    }
     if (q.startsWith('insert into admin_auth_challenges')) {
       const [id, adminId, challengeHash, purpose, ip, userAgent] = params;
       state.challenges.push({ id, admin_id: adminId, challenge_hash: challengeHash, purpose, ip, userAgent });

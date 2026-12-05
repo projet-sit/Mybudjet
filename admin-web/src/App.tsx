@@ -60,12 +60,23 @@ function LanguageTheme({ theme, changeTheme }: { theme: 'dark' | 'light'; change
 
 function LoginScreen({ theme, changeTheme }: { theme: 'dark' | 'light'; changeTheme: () => void }) {
   const { t } = useI18n();
-  const { challenge, qrCodeDataUrl, busy, error, login, verify, refreshSetupQr, clearError } = useAuth();
+  const { challenge, qrCodeDataUrl, busy, error, errorCode, login, verify, refreshSetupQr, restartSetup, clearError } = useAuth();
   const [backupMode, setBackupMode] = useState(false);
   const form = useForm<LoginFields>({ resolver: zodResolver(loginSchema), mode: 'onTouched' });
   const codeForm = useForm<CodeFields>({ resolver: zodResolver(backupSchema), mode: 'onTouched' });
   const codeKey = challenge?.nextStep === 'setup' ? 'setupError' : 'codeError';
-  const errorText = error === 'login' ? t('loginError') : error === 'setup' ? t('setupError') : error === 'network' ? t('networkError') : error === 'code' ? t(codeKey) : null;
+  const mappedCodeError = errorCode === 'CHALLENGE_EXPIRED' ? t('challengeExpired')
+    : errorCode === 'CHALLENGE_MAX_ATTEMPTS' ? t('challengeMaxAttempts')
+    : errorCode === 'ACCOUNT_LOCKED' ? t('accountLocked')
+    : errorCode === 'RATE_LIMITED' ? t('rateLimited')
+    : errorCode === 'CSRF_INVALID' ? t('csrfInvalid')
+    : errorCode === 'INVALID_CODE' && challenge?.nextStep === 'setup' ? t('setupInvalidCode')
+    : t(codeKey);
+  const errorText = error === 'login' ? (errorCode === 'RATE_LIMITED' ? t('rateLimited') : t('loginError'))
+    : error === 'setup' ? (errorCode === 'CHALLENGE_EXPIRED' ? t('challengeExpired') : t('setupError'))
+    : error === 'network' ? t('networkError')
+    : error === 'code' ? mappedCodeError
+    : null;
   return <main className="auth-page">
     <div className="auth-top"><Brand /><LanguageTheme theme={theme} changeTheme={changeTheme} /></div>
     <section className="auth-card" aria-labelledby="auth-title">
@@ -90,14 +101,18 @@ function LoginScreen({ theme, changeTheme }: { theme: 'dark' | 'light'; changeTh
         <p className="muted lead">{challenge.nextStep === 'setup' ? t('setupBody') : backupMode ? t('backupCode') : t('totpBody')}</p>
         {challenge.nextStep === 'setup' && (qrCodeDataUrl ? <div className="qr-frame"><img src={qrCodeDataUrl} alt={t('setupTitle')} /></div> : <button className="text-button" type="button" onClick={() => void refreshSetupQr()} disabled={busy}>{t('qrLoading')}</button>)}
         {!qrCodeDataUrl && challenge.nextStep === 'setup' && error === 'setup' && <div className="notice error-notice" role="alert">{t('qrUnavailable')}</div>}
-        <form className="form-stack" onSubmit={codeForm.handleSubmit(async ({ code }) => { clearError(); try { await verify(code, backupMode); } catch { /* translated error is shown below */ } })}>
+        <form className="form-stack" onSubmit={codeForm.handleSubmit(async ({ code }) => { clearError(); const cleaned = backupMode ? code.trim() : code.replace(/\D/g, ''); try { await verify(cleaned, backupMode); } catch { /* translated error is shown below */ } })}>
           <label htmlFor="totp-code">{backupMode ? t('backupCode') : t('totpCode')}</label>
-          <input id="totp-code" autoComplete="one-time-code" inputMode={backupMode ? 'text' : 'numeric'} type="text" maxLength={backupMode ? 32 : 8} placeholder={backupMode ? '••••-••••' : '000000'} {...codeForm.register('code')} aria-invalid={!!codeForm.formState.errors.code} />
+          <input id="totp-code" autoComplete="one-time-code" inputMode={backupMode ? 'text' : 'numeric'} type="text" maxLength={backupMode ? 32 : 12} placeholder={backupMode ? '••••-••••' : '000000'} {...codeForm.register('code')} aria-invalid={!!codeForm.formState.errors.code} />
           {codeForm.formState.errors.code && <small className="field-error">{backupMode ? t('backupCodeRequired') : t('codeInvalid')}</small>}
           {errorText && <div role="alert" className="notice error-notice">{errorText}</div>}
           <button className="primary-button" disabled={busy || (challenge.nextStep === 'setup' && !qrCodeDataUrl)} type="submit">{busy ? <><span className="spinner small" />{t('verifying')}</> : <>{t('verify')}<ArrowRight size={17} /></>}</button>
         </form>
         {challenge.nextStep === 'totp' && <button className="text-button" type="button" onClick={() => { clearError(); setBackupMode((value) => !value); codeForm.reset(); }}>{backupMode ? t('useAuthenticator') : t('useBackupCode')}</button>}
+        {challenge.nextStep === 'setup' && <>
+          <button className="text-button" type="button" disabled={busy} onClick={() => { clearError(); codeForm.reset(); void refreshSetupQr(true); }}>{t('regenerateQr')}</button>
+          <button className="text-button" type="button" disabled={busy} onClick={() => { codeForm.reset(); restartSetup(); }}>{t('restartSetup')}</button>
+        </>}
       </>}
     </section>
     <p className="page-foot">{t('secureSession')}</p>

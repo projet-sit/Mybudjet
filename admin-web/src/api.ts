@@ -127,10 +127,11 @@ export const adminApi = {
       body: JSON.stringify({ email, password }),
     }, false);
   },
-  setupTotp(challengeToken: string) {
+  setupTotp(challengeToken: string, regenerate = false) {
     return request<{ qrCodeDataUrl: string }>('/auth/setup-totp', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + challengeToken },
+      ...(regenerate ? { body: JSON.stringify({ regenerate: true }) } : {}),
     }, false);
   },
   verifyTotp(challengeToken: string, value: { code: string } | { backupCode: string }) {

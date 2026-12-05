@@ -9,6 +9,7 @@ function toPublicUser(row) {
     phone: row.phone,
     photoUrl: row.photo_url,
     currency: row.currency,
+    lastSpace: row.last_space || null,
     dataEpoch: row.data_epoch ?? 0,
     createdAt: row.created_at,
   };

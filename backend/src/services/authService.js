@@ -434,6 +434,24 @@ async function logout({ refreshToken }) {
   return true;
 }
 
+async function changePassword({ userId, currentPassword, newPassword }) {
+  const current = String(currentPassword || '');
+  const next = String(newPassword || '');
+  if (next.length < 6 || next.length > 128) {
+    throw ApiError.validation('Le nouveau mot de passe doit contenir entre 6 et 128 caractères', { field: 'newPassword' });
+  }
+  const user = await userRepository.findById(userId);
+  if (!user || !(await bcrypt.compare(current, user.password_hash))) {
+    throw ApiError.unauthorized('Mot de passe actuel incorrect');
+  }
+  const passwordHash = await bcrypt.hash(next, BCRYPT_ROUNDS);
+  await query(
+    'UPDATE users SET password_hash = $1, session_version = session_version + 1, updated_at = now() WHERE id = $2',
+    [passwordHash, userId],
+  );
+  await tokenRepository.revokeAllRefreshTokens(userId);
+  return true;
+}
 async function forgotPassword({ email }) {
   const mail = String(email || '').trim().toLowerCase();
   if (!EMAIL_RE.test(mail)) {
@@ -577,6 +595,7 @@ module.exports = {
   refresh,
   logout,
   forgotPassword,
+  changePassword,
   resetPassword,
   getProfile,
   updateProfile,

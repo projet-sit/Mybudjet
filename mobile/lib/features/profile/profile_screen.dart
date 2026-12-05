@@ -408,6 +408,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ],
               ),
             ),
+          const SizedBox(height: 18),
+          _card(
+            context,
+            children: [
+              ListTile(
+                leading: Icon(Icons.tune_outlined, color: scheme.primary),
+                title: const _TileTitle('Paramètres personnels'),
+                subtitle: const _TileSubtitle('Préférences et portefeuille'),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onTap: () => context.push('/personal/settings'),
+              ),
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
+                leading: Icon(
+                  Icons.manage_accounts_outlined,
+                  color: scheme.primary,
+                ),
+                title: const _TileTitle('Compte et sécurité'),
+                subtitle: const _TileSubtitle(
+                  'Espaces, confidentialité et compte',
+                ),
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: scheme.onSurfaceVariant,
+                ),
+                onTap: () => context.push('/account/settings'),
+              ),
+            ],
+          ),
           const SizedBox(height: 22),
           _sectionLabel(context, l10n.preferences),
           const SizedBox(height: 8),

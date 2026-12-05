@@ -168,17 +168,17 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
                           : profile.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.textDark,
-                          ),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       tr('Espace entreprise', 'Business space'),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textMuted),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -389,50 +389,46 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
     );
   }
 
-  Widget _metricCard(
-    String label,
-    String value,
-    IconData icon,
-    Color color,
-  ) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: AppColors.line),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.04),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
+  Widget _metricCard(String label, String value, IconData icon, Color color) =>
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.line),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
-      ],
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: color, size: 20),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textDark,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textDark,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+            ),
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-        ),
-      ],
-    ),
-  );
+      );
 
   Widget _actionTile({
     required IconData icon,
@@ -516,7 +512,8 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
                       _infoChip(profile.countryCode),
                     if (profile.currency.isNotEmpty)
                       _infoChip(profile.currency),
-                    if (profile.template.isNotEmpty) _infoChip(profile.template),
+                    if (profile.template.isNotEmpty)
+                      _infoChip(profile.template),
                   ],
                 ),
               ],
@@ -536,10 +533,7 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    tr(
-                      'Profil non configuré',
-                      'Profile not configured',
-                    ),
+                    tr('Profil non configuré', 'Profile not configured'),
                   ),
                 ),
                 FilledButton(
@@ -550,6 +544,15 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
             ),
           ),
         const SizedBox(height: 14),
+        _actionTile(
+          icon: Icons.tune_outlined,
+          title: tr('Paramètres de l’entreprise', 'Business settings'),
+          subtitle: tr(
+            'Préférences de l’espace entreprise',
+            'Business space preferences',
+          ),
+          onTap: () => context.push('/enterprise/settings'),
+        ),
         _actionTile(
           icon: Icons.edit_outlined,
           title: tr('Modifier le profil', 'Edit profile'),

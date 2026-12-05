@@ -75,6 +75,23 @@ async function startApp() {
     returns: DataType.text,
     implementation: (value) => (value == null ? null : String(value).trim()),
   });
+  const textArrayType = db.public.getType(DataType.text).asArray();
+  db.public.registerFunction({
+    name: 'cardinality',
+    args: [textArrayType],
+    returns: DataType.integer,
+    implementation: (arr) => (Array.isArray(arr) ? arr.length : 0),
+  });
+  db.public.registerOperator({
+    operator: '<@',
+    left: textArrayType,
+    right: textArrayType,
+    returns: DataType.bool,
+    implementation: (left, right) =>
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.every((item) => right.includes(item)),
+  });
   db.public.registerFunction({
     name: 'to_char',
     args: [DataType.date, DataType.text],

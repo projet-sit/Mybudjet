@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -11,300 +10,190 @@ import 'enterprise_models.dart';
 class EnterpriseReportService {
   EnterpriseReportService._();
 
-  /// Génère un rapport financier PDF résumé pour l'entreprise.
   static Future<List<int>> buildFinanceReport({
     required EnterpriseProfile profile,
     required List<EnterpriseAccount> accounts,
     required List<EnterpriseTransaction> transactions,
     required FinanceSummary summary,
-    required BuildContext context,
   }) async {
-    final fontBytes = await rootBundle.load('assets/fonts/Inter.ttf');
-    final embeddedFont = pw.Font.ttf(
-      ByteDataView(
-        Uint8List.view(fontBytes.buffer),
-      ),
+    final fontData = await rootBundle.load('assets/fonts/Inter.ttf');
+    final font = pw.Font.ttf(fontData);
+    final pdf = pw.Document(
+      theme: pw.ThemeData.withFont(base: font, bold: font),
+      compress: true,
     );
-    final theme = pw.ThemeData.withFont(base: embeddedFont);
+    final currency = profile.currency;
+    final money = NumberFormat(
+      '#,##0',
+      profile.language == 'en' ? 'en_US' : 'fr_FR',
+    );
 
-    final currency =
-        (profile.currency == 'XOF' || profile.currency == 'XAF')
-            ? 'FCFA'
-            : profile.currency;
-
-    final reportPdf = pw.Document(theme: theme, compress: true);
-    reportPdf.addPage(
+    pdf.addPage(
       pw.MultiPage(
-        theme: theme,
         pageFormat: PdfPageFormat.a4,
-        build: (context) => [
-          // En-tête
-          pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.SizedBox(height: 20),
-              pw.Text(
-                'Rapport Financier - ${profile.name}',
-                style: pw.TextStyle(
-                  fontSize: 22,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.grey800,
-                ),
-              ),
-              pw.Text(
-                'Période : ${_formatPeriod(context)}',
-                style: pw.TextStyle(fontSize: 11, color: PdfColors.grey600),
-              ),
-              pw.SizedBox(height: 15),
-              pw.Divider(
-                color: PdfColors.grey300,
-                thickness: 1,
-              ),
+        margin: const pw.EdgeInsets.all(36),
+        build: (_) => [
+          pw.Text(
+            profile.name,
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            profile.language == 'en' ? 'Financial report' : 'Rapport financier',
+            style: const pw.TextStyle(fontSize: 15),
+          ),
+          pw.Text(
+            DateFormat.yMMMMd(
+              profile.language == 'en' ? 'en_US' : 'fr_FR',
+            ).format(DateTime.now()),
+          ),
+          pw.SizedBox(height: 18),
+          pw.TableHelper.fromTextArray(
+            headers: [
+              profile.language == 'en' ? 'Metric' : 'Indicateur',
+              profile.language == 'en' ? 'Value' : 'Montant',
             ],
-          ),
-          // Résumé financier
-          pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: pw.BoxDecoration(
-              color: PdfColors.grey50,
-              borderRadius: const pw.BorderRadius.all(
-                pw.Radius.circular(8),
-              ),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Résumé Financier',
-                  style: pw.TextStyle(
-                    fontSize: 12,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.grey800,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Solde', style: pw.TextStyle(fontSize: 9)),
-                    pw.Text(
-                      '${summary.balanceXof} ${currency}',
-                      style: pw.TextStyle(
-                        fontSize: 11,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Revenus', style: pw.TextStyle(fontSize: 9)),
-                    pw.Text(
-                      '${summary.incomeXof} ${currency}',
-                      style: pw.TextStyle(
-                        fontSize: 11,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Dépenses', style: pw.TextStyle(fontSize: 9)),
-                    pw.Text(
-                      '${summary.expenseXof} ${currency}',
-                      style: pw.TextStyle(
-                        fontSize: 11,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Bénéfice net', style: pw.TextStyle(fontSize: 9)),
-                    pw.Text(
-                      '${summary.netXof} ${currency}',
-                      style: pw.TextStyle(
-                        fontSize: 11,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text('Nb transactions', style: pw.TextStyle(fontSize: 9)),
-                    pw.Text(
-                      '${summary.transactionsCount}',
-                      style: pw.TextStyle(fontSize: 11),
-                    ),
-                  ],
-                ),
+            data: [
+              [
+                profile.language == 'en' ? 'Balance' : 'Solde',
+                '${money.format(summary.balanceXof)} $currency',
               ],
-            ),
-          ),
-          // Comptes
-          pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: pw.BoxDecoration(
-              color: PdfColors.grey50,
-              borderRadius: const pw.BorderRadius.all(
-                pw.Radius.circular(8),
-              ),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Comptes (${accounts.length})',
-                  style: pw.TextStyle(
-                    fontSize: 12,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.grey800,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                ...accounts.map((account) => pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 4),
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [
-                      pw.Text(account.name),
-                      pw.Text(
-                        '${account.balance} ${currency}',
-                        style: pw.TextStyle(
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                )),
+              [
+                profile.language == 'en' ? 'Income' : 'Revenus',
+                '${money.format(summary.incomeXof)} $currency',
               ],
-            ),
-          ),
-          // Transactions récentes
-          pw.Container(
-            padding: const pw.EdgeInsets.all(12),
-            decoration: pw.BoxDecoration(
-              color: PdfColors.grey50,
-              borderRadius: const pw.BorderRadius.all(
-                pw.Radius.circular(8),
-              ),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'Transactions récentes',
-                  style: pw.TextStyle(
-                    fontSize: 12,
-                    fontWeight: pw.FontWeight.bold,
-                    color: PdfColors.grey800,
-                  ),
-                ),
-                pw.SizedBox(height: 8),
-                ...take(5, transactions).map((tx) => pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 4),
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                    children: [
-                      pw.Text(
-                        '${tx.type == 'income' ? '+' : '−'} ${tx.label}',
-                        style: pw.TextStyle(fontSize: 9),
-                      ),
-                      pw.Text(
-                        '${_formatMoney(tx.amountXof, currency)}',
-                        style: pw.TextStyle(
-                          fontSize: 9,
-                          fontWeight: pw.FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                )),
+              [
+                profile.language == 'en' ? 'Expenses' : 'Dépenses',
+                '${money.format(summary.expenseXof)} $currency',
               ],
+              [
+                profile.language == 'en' ? 'Net' : 'Résultat net',
+                '${money.format(summary.netXof)} $currency',
+              ],
+              [
+                profile.language == 'en' ? 'Transactions' : 'Opérations',
+                '${summary.transactionsCount}',
+              ],
+            ],
+            headerStyle: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
             ),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.teal800),
+            cellPadding: const pw.EdgeInsets.all(7),
           ),
-          // Pied de page
-          pw.Container(
-            alignment: pw.Alignment.bottomCenter,
-            padding: const pw.EdgeInsets.all(12),
-            child: pw.Text(
-              'Document généré avec My Budget Enterprise',
-              style: pw.TextStyle(
-                fontSize: 8,
-                color: PdfColors.grey500,
-              ),
+          pw.SizedBox(height: 20),
+          pw.Text(
+            profile.language == 'en' ? 'Accounts' : 'Comptes',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 6),
+          pw.TableHelper.fromTextArray(
+            headers: [
+              profile.language == 'en' ? 'Name' : 'Nom',
+              profile.language == 'en' ? 'Balance' : 'Solde',
+            ],
+            data: accounts
+                .map(
+                  (account) => [
+                    account.name,
+                    '${money.format(account.balance)} $currency',
+                  ],
+                )
+                .toList(),
+            headerStyle: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
             ),
+            headerDecoration: const pw.BoxDecoration(
+              color: PdfColors.blueGrey700,
+            ),
+            cellPadding: const pw.EdgeInsets.all(7),
+          ),
+          pw.SizedBox(height: 20),
+          pw.Text(
+            profile.language == 'en' ? 'Transactions' : 'Opérations',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 6),
+          pw.TableHelper.fromTextArray(
+            headers: [
+              profile.language == 'en' ? 'Date' : 'Date',
+              profile.language == 'en' ? 'Type' : 'Type',
+              profile.language == 'en' ? 'Description' : 'Libellé',
+              profile.language == 'en' ? 'Amount' : 'Montant',
+            ],
+            data: transactions
+                .map(
+                  (transaction) => [
+                    transaction.occurredOn,
+                    transaction.type == 'income'
+                        ? (profile.language == 'en' ? 'Income' : 'Revenu')
+                        : (profile.language == 'en' ? 'Expense' : 'Dépense'),
+                    transaction.label,
+                    '${money.format(transaction.amountXof)} $currency',
+                  ],
+                )
+                .toList(),
+            headerStyle: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
+            ),
+            headerDecoration: const pw.BoxDecoration(
+              color: PdfColors.blueGrey700,
+            ),
+            cellPadding: const pw.EdgeInsets.all(6),
           ),
         ],
       ),
     );
-
-    return reportPdf.save();
+    return pdf.save();
   }
 
-  /// Exporte les données financières en format CSV.
   static String exportFinanceCSV({
     required List<EnterpriseTransaction> transactions,
     required FinanceSummary summary,
   }) {
-    final lines = <String>[];
-    lines.add('Date,Type,Libellé,Catégorie,Montant (XOF)');
-    for (final tx in transactions) {
-      final date = tx.occurredOn.split('-').reversed.join('-');
-      lines.add(
-        '"$date",${tx.type},"${tx.label}",${tx.category},${tx.amountXof}',
-      );
+    String escape(Object? value) {
+      final text = '$value';
+      return '"${text.replaceAll('"', '""')}"';
     }
-    lines.add('');
-    lines.add('Résumé,Revenus,${summary.incomeXof},Dépenses,${summary.expenseXof},Bénéfice net,${summary.netXof},Nb transactions,${summary.transactionsCount}');
-    return lines.join('\n');
+
+    final rows = <List<Object?>>[
+      ['Date', 'Type', 'Libellé', 'Catégorie', 'Montant XOF'],
+      ...transactions.map(
+        (tx) => [tx.occurredOn, tx.type, tx.label, tx.category, tx.amountXof],
+      ),
+      [],
+      [
+        'Résumé',
+        'Revenus XOF',
+        summary.incomeXof,
+        'Dépenses XOF',
+        summary.expenseXof,
+        'Résultat net XOF',
+        summary.netXof,
+      ],
+    ];
+    return rows.map((row) => row.map(escape).join(';')).join('\r\n');
   }
 
-  /// Formatte un montant en devise.
-  static String _formatMoney(int amount, String currency) {
-    final grouped = NumberFormat('#,##0', 'fr_FR').format(amount);
-    return '$grouped $currency';
-  }
-
-  /// Format la période d'affichage.
-  static String _formatPeriod(BuildContext context) {
-    final dateFormat = DateFormat.yMMMMd(
-            context.locale.languageCode == 'fr' ? 'fr_FR' : 'en_US',
-          ).add_Y();
-    return dateFormat.format(DateTime.now());
-  }
-
-  /// Prend les n premiers éléments d'une liste.
-  static List<T> take<T>(int n, List<T> list) {
-    return list.take(n).toList();
-  }
-
-  /// Sauvegarde le rapport financier généré dans un fichier temporaire.
   static Future<String> saveFinanceReport({
     required EnterpriseProfile profile,
     required List<EnterpriseAccount> accounts,
     required List<EnterpriseTransaction> transactions,
     required FinanceSummary summary,
-    required BuildContext context,
   }) async {
     final bytes = await buildFinanceReport(
       profile: profile,
       accounts: accounts,
       transactions: transactions,
       summary: summary,
-      context: context,
     );
-    final directory = await getTemporaryDirectory();
-    final filename =
-        '${profile.name.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}_rapport.pdf';
-    final file = File('${directory.path}${Platform.pathSeparator}$filename');
+    final name = profile.name.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    final file = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}${name}_rapport.pdf',
+    );
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
   }

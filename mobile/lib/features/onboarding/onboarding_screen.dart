@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -10,16 +10,16 @@ import 'onboarding_art.dart' show panelGradient;
 
 const _onboardingIllustrations = [
   _OnboardingIllustrationData(
-    asset: 'assets/onboarding/onboarding_1.svg',
-    description: 'Portefeuille avec des entrées de revenus et de dépenses',
+    asset: 'assets/images/onboarding/onboarding_offline.png',
+    description: 'Illustration disponible même sans internet',
   ),
   _OnboardingIllustrationData(
-    asset: 'assets/onboarding/onboarding_2.svg',
-    description: 'Budget mensuel avec objectifs et progression',
+    asset: 'assets/images/onboarding/onboarding_budget.png',
+    description: 'Illustration budget et contrôle',
   ),
   _OnboardingIllustrationData(
-    asset: 'assets/onboarding/onboarding_3.svg',
-    description: 'Téléphone synchronisé et protégé, même hors connexion',
+    asset: 'assets/images/onboarding/onboarding_expenses.png',
+    description: 'Illustration note de dépenses',
   ),
 ];
 
@@ -42,9 +42,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   static const _pages = [
     _OnboardingPageData(
-      title: 'Notez vos dépenses en quelques secondes',
+      title: 'Disponible même sans internet',
       body:
-          'Ajoutez une dépense ou un revenu, et voyez tout de suite combien il vous reste.',
+          'Notez vos opérations hors-ligne : tout se synchronise dès que le réseau revient, et vos données restent privées.',
     ),
     _OnboardingPageData(
       title: 'Gardez le contrôle de votre budget',
@@ -52,9 +52,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           "Fixez des budgets par catégorie, suivez vos objectifs d'épargne et repartez à zéro chaque mois.",
     ),
     _OnboardingPageData(
-      title: 'Disponible même sans internet',
+      title: 'Notez vos dépenses en quelques secondes',
       body:
-          'Notez vos opérations hors-ligne : tout se synchronise dès que le réseau revient, et vos données restent privées.',
+          'Ajoutez une dépense ou un revenu, et voyez tout de suite combien il vous reste.',
     ),
   ];
 
@@ -71,10 +71,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.didChangeDependencies();
     if (_firstIllustrationPrecacheStarted) return;
     _firstIllustrationPrecacheStarted = true;
-    // Charge et compile le premier SVG avant que l'utilisateur ne le voie.
-    SvgAssetLoader(
-      _onboardingIllustrations.first.asset,
-    ).loadBytes(context).ignore();
+    // Précache la première illustration avant que l'utilisateur ne la voie.
+    // Flutter gère automatiquement le chargement avec Image.asset().
   }
 
   void _complete(String route) {
@@ -441,13 +439,14 @@ class _OnboardingIllustration extends StatelessWidget {
       curve: Curves.easeOut,
       builder: (context, opacity, child) =>
           Opacity(opacity: opacity, child: child),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: SvgPicture.asset(
-          data.asset,
-          fit: BoxFit.contain,
-          semanticsLabel: data.description,
-          placeholderBuilder: (_) => const SizedBox.expand(),
+      child: Semantics(
+        label: data.description,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Image.asset(
+            data.asset,
+            fit: BoxFit.contain,
+          ),
         ),
       ),
     );

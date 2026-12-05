@@ -1,9 +1,10 @@
 # Administration MyBudget
 
-Le panneau est une application web séparée (`admin-web`) qui appelle le backend
-sur `/admin/api/v1`. Il partage le dépôt et l'hébergement Render avec l'API,
-mais reste un service web distinct. L'API mobile conserve ses routes et son
-authentification propres. Aucun compte admin ne peut être créé depuis le web.
+Le panneau est l'application web `admin-web`, compilée dans l'image backend et
+servie sur la même origine à `/admin/`. Son API est `/admin/api/v1`; cette
+origine commune est nécessaire aux cookies `SameSite=Strict`. L'API mobile
+conserve ses routes et son authentification propres. Aucun compte admin ne peut
+être créé depuis le web.
 
 ## Création du premier administrateur
 
@@ -78,13 +79,15 @@ de supprimer l'ancienne valeur.
 
 ## Déploiement Render
 
-Le `render.yaml` à la racine définit deux services : l'API Node et le site statique
-`mybudget-admin`. Le front utilise `VITE_ADMIN_API_BASE_URL` pour joindre l'API;
-Render intègre cette variable au build, donc tout changement exige un nouveau
-build du site. Les valeurs `sync: false` ne sont pas stockées dans Git.
+L'image du service API inclut le build `admin-web`. L'adresse de production du
+panneau est donc `https://mybudjet-rslh.onrender.com/admin/`; elle utilise
+`/admin/api/v1` sur la même origine. Le service statique séparé déclaré dans
+`render.yaml` est une option de déploiement distincte, pas l'adresse canonique.
+Les domaines Render statiques et API sont cross-site pour les cookies stricts.
 
-**Utiliser deux domaines personnalisés sous le même domaine de site**, par
-exemple `admin.example.com` et `api.example.com`. Les domaines Render générés
+Pour activer le site statique séparé, utiliser deux domaines personnalisés sous
+le même domaine de site, par exemple `admin.example.com` et `api.example.com`.
+Les domaines Render générés
 `*.onrender.com` sont des sites distincts dans la [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat); avec le
 cookie requis `SameSite=Strict`, le navigateur n'enverra pas le cookie de session
 entre les deux. Le front ne pourra donc pas s'authentifier sur les domaines
@@ -93,9 +96,8 @@ leur HTTPS actif, définir `VITE_ADMIN_API_BASE_URL=https://api.example.com/admi
 dans le service statique et `ADMIN_ALLOWED_ORIGIN=https://admin.example.com` dans
 le service API. Ne pas élargir l'origine CORS ni le domaine des cookies.
 
-Le site admin est préparé dans le blueprint, mais l'authentification de
-production reste fermée tant que ces domaines et les secrets ne sont pas
-configurés. Les domaines `.onrender.com` sont des URL uniques fournies aux
+L'option statique n'est pas adaptée à l'authentification tant que ces domaines
+et les secrets ne sont pas configurés. Les domaines `.onrender.com` sont des URL uniques fournies aux
 services statiques Render, tandis que Render permet d'ajouter des domaines
 personnalisés et de définir les en-têtes dans le blueprint [documentation Render
 des sites statiques](https://render.com/docs/static-sites) et [en-têtes de sites

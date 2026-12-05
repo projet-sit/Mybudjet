@@ -13,6 +13,7 @@ import 'package:mybudget/models/dashboard.dart';
 import 'package:mybudget/features/onboarding/onboarding_screen.dart';
 import 'package:mybudget/providers/auth_provider.dart';
 import 'package:mybudget/providers/onboarding_provider.dart';
+import 'package:mybudget/providers/space_provider.dart';
 import 'package:mybudget/providers/transaction_provider.dart';
 import 'package:mybudget/providers/wallet_provider.dart';
 import 'package:mybudget/routing/app_redirect.dart';
@@ -78,6 +79,7 @@ void main() {
             onboardingSeen: true,
             authLoading: false,
             loggedIn: true,
+            spaceChosen: true,
             location: '/onboarding',
           ),
           '/home',
@@ -100,6 +102,7 @@ void main() {
           onboardingSeen: true,
           authLoading: false,
           loggedIn: true,
+          spaceChosen: true,
           location: '/',
         ),
         isNull,
@@ -109,6 +112,7 @@ void main() {
           onboardingSeen: true,
           authLoading: false,
           loggedIn: true,
+          spaceChosen: true,
           location: '/home',
         ),
         isNull,
@@ -121,6 +125,7 @@ void main() {
           onboardingSeen: true,
           authLoading: false,
           loggedIn: true,
+          spaceChosen: true,
           location: '/login',
         ),
         '/home',
@@ -130,6 +135,7 @@ void main() {
           onboardingSeen: true,
           authLoading: false,
           loggedIn: true,
+          spaceChosen: true,
           location: '/register',
         ),
         '/home',
@@ -160,6 +166,7 @@ void main() {
           onboardingSeen: true,
           authLoading: false,
           loggedIn: true,
+          spaceChosen: true,
           location: '/splash',
         ),
         '/home',
@@ -257,7 +264,7 @@ void main() {
   }
 
   group('OnboardingScreen', () {
-    testWidgets('les trois SVG restent rendus en thème clair et sombre', (
+    testWidgets('les trois illustrations restent rendues en thème clair et sombre', (
       tester,
     ) async {
       for (final mode in [ThemeMode.light, ThemeMode.dark]) {
@@ -266,7 +273,7 @@ void main() {
 
         expect(
           find.bySemanticsLabel(
-            'Portefeuille avec des entrées de revenus et de dépenses',
+            'Illustration disponible même sans internet',
           ),
           findsOneWidget,
         );
@@ -306,7 +313,7 @@ void main() {
 
         await tester.tap(find.text('Suivant'));
         await tester.pumpAndSettle();
-        expect(find.text('Disponible même sans internet'), findsOneWidget);
+        expect(find.text('Notez vos dépenses en quelques secondes'), findsOneWidget);
         expect(find.text('Commencer'), findsOneWidget);
         expect(find.text("J'ai déjà un compte"), findsOneWidget);
         expect(find.text('Passer'), findsNothing);
@@ -447,7 +454,7 @@ void main() {
       await pumpApp(tester, container);
 
       expect(
-        find.text('Notez vos dépenses en quelques secondes'),
+        find.text('Disponible même sans internet'),
         findsOneWidget,
       );
     });
@@ -459,6 +466,9 @@ void main() {
         overrides: [
           onboardingSeenProvider.overrideWith(
             () => OnboardingSeenNotifier(true),
+          ),
+          activeSpaceProvider.overrideWith(
+            () => ActiveSpaceNotifier(ActiveSpaceNotifier.personal),
           ),
           authControllerProvider.overrideWith(
             () => _FakeAuthController(fakeSession()),
@@ -505,7 +515,7 @@ void main() {
 
         // On est sur l'onboarding (première ouverture).
         expect(
-          find.text('Notez vos dépenses en quelques secondes'),
+          find.text('Disponible même sans internet'),
           findsOneWidget,
         );
 
@@ -528,6 +538,9 @@ void main() {
           overrides: [
             onboardingSeenProvider.overrideWith(
               () => OnboardingSeenNotifier(true),
+            ),
+            activeSpaceProvider.overrideWith(
+              () => ActiveSpaceNotifier(ActiveSpaceNotifier.personal),
             ),
             authControllerProvider.overrideWith(
               () => _FakeAuthController(null),
@@ -624,6 +637,9 @@ void main() {
         overrides: [
           onboardingSeenProvider.overrideWith(
             () => OnboardingSeenNotifier(true),
+          ),
+          activeSpaceProvider.overrideWith(
+            () => ActiveSpaceNotifier(ActiveSpaceNotifier.personal),
           ),
           authControllerProvider.overrideWith(() => _FakeAuthController(null)),
         ],

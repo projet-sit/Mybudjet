@@ -87,6 +87,9 @@ function normalizeProfile(input) {
     template,
     language,
     currency,
+    sector: text(input.sector, 120, 'Secteur d’activité'),
+    countryCode: text(input.countryCode, 8, 'Pays').toUpperCase(),
+    companySize: text(input.companySize, 20, 'Taille de l’entreprise'),
   };
 }
 
@@ -184,6 +187,19 @@ function normalizeDocument(input, profile) {
   };
 }
 
+function trialDto(row) {
+  if (!row.trial_ends_at) return null;
+  const ends = new Date(row.trial_ends_at).getTime();
+  const started = row.trial_started_at ? new Date(row.trial_started_at).getTime() : ends;
+  const msLeft = Math.max(0, ends - Date.now());
+  return {
+    startedAt: new Date(started).toISOString(),
+    endsAt: new Date(ends).toISOString(),
+    daysLeft: Math.ceil(msLeft / (24 * 60 * 60 * 1000)),
+    active: ends > Date.now(),
+  };
+}
+
 function profileDto(row) {
   if (!row) return null;
   return {
@@ -192,6 +208,11 @@ function profileDto(row) {
     logoData: row.logo_data,
     acceptedPayments: row.accepted_payments, accentColor: row.accent_color,
     template: row.template, language: row.document_language, currency: row.currency,
+    sector: row.sector || null,
+    countryCode: row.country_code || null,
+    companySize: row.company_size || null,
+    subscriptionStatus: row.subscription_status || null,
+    trial: trialDto(row),
   };
 }
 
@@ -219,29 +240,50 @@ function documentDto(row) {
 }
 
 async function getProfile(userId) {
-  const { rows } = await db.query('SELECT * FROM enterprise_profiles WHERE user_id = $1', [userId]);
+  const { rows } = await db.query('SELECT * FROM enterprise_profiles WHERE id = $1 OR user_id = $1 ORDER BY (id = $1) DESC LIMIT 1', [userId]);
   return profileDto(rows[0]);
 }
 
 async function saveProfile(userId, input) {
   const p = normalizeProfile(input);
-  const { rows } = await db.query(
-    `INSERT INTO enterprise_profiles
-      (user_id, name, address, phone, email, tax_id, registration_id, logo_data, accepted_payments, accent_color, template, document_language, currency)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13)
-     ON CONFLICT (user_id) DO UPDATE SET
-      name=EXCLUDED.name,address=EXCLUDED.address,phone=EXCLUDED.phone,email=EXCLUDED.email,
-      tax_id=EXCLUDED.tax_id,registration_id=EXCLUDED.registration_id,logo_data=EXCLUDED.logo_data,accepted_payments=EXCLUDED.accepted_payments,
-      accent_color=EXCLUDED.accent_color,template=EXCLUDED.template,document_language=EXCLUDED.document_language,
-      currency=EXCLUDED.currency,updated_at=now()
-     RETURNING *`,
-    [userId,p.name,p.address,p.phone,p.email,p.taxId,p.registrationId,p.logoData || null,JSON.stringify(p.acceptedPayments),p.accentColor,p.template,p.language,p.currency]
-  );
-  return profileDto(rows[0]);
+  return db.withTransaction(async (client) => {
+    const { rows } = await client.query(
+      `INSERT INTO enterprise_profiles
+        (user_id, name, address, phone, email, tax_id, registration_id, logo_data, accepted_payments, accent_color, template, document_language, currency, sector, country_code, company_size, trial_started_at, trial_ends_at, subscription_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13,$14,$15,$16,now(),now() + interval '14 days','trial')
+       ON CONFLICT (user_id) DO UPDATE SET
+        name=EXCLUDED.name,address=EXCLUDED.address,phone=EXCLUDED.phone,email=EXCLUDED.email,
+        tax_id=EXCLUDED.tax_id,registration_id=EXCLUDED.registration_id,logo_data=EXCLUDED.logo_data,accepted_payments=EXCLUDED.accepted_payments,
+        accent_color=EXCLUDED.accent_color,template=EXCLUDED.template,document_language=EXCLUDED.document_language,
+        currency=EXCLUDED.currency,
+        sector=COALESCE(EXCLUDED.sector, enterprise_profiles.sector),
+        country_code=COALESCE(EXCLUDED.country_code, enterprise_profiles.country_code),
+        company_size=COALESCE(EXCLUDED.company_size, enterprise_profiles.company_size),
+        trial_started_at=COALESCE(enterprise_profiles.trial_started_at, EXCLUDED.trial_started_at),
+        trial_ends_at=COALESCE(enterprise_profiles.trial_ends_at, EXCLUDED.trial_ends_at),
+        subscription_status=COALESCE(enterprise_profiles.subscription_status, EXCLUDED.subscription_status),
+        updated_at=now()
+       RETURNING *`,
+      [
+        userId, p.name, p.address, p.phone, p.email, p.taxId, p.registrationId,
+        p.logoData || null, JSON.stringify(p.acceptedPayments), p.accentColor,
+        p.template, p.language, p.currency,
+        p.sector || null, p.countryCode || null, p.companySize || null,
+      ],
+    );
+    const saved = rows[0];
+    await client.query(
+      `INSERT INTO enterprise_members (profile_id, user_id, role)
+       VALUES ($1, $2, 'owner')
+       ON CONFLICT (profile_id, user_id) DO NOTHING`,
+      [saved.id, userId],
+    );
+    return profileDto(saved);
+  });
 }
 
 async function requireProfile(userId, client = db) {
-  const { rows } = await client.query('SELECT * FROM enterprise_profiles WHERE user_id=$1', [userId]);
+  const { rows } = await client.query('SELECT * FROM enterprise_profiles WHERE id=$1 OR user_id=$1 ORDER BY (id=$1) DESC LIMIT 1', [userId]);
   if (!rows[0]) throw ApiError.conflict('ENTERPRISE_PROFILE_REQUIRED', 'Complète d’abord le profil de ton entreprise');
   return rows[0];
 }

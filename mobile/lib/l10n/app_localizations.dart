@@ -19,7 +19,6 @@ import 'app_localizations_fr.dart';
 ///
 /// ```dart
 /// import 'l10n/app_localizations.dart';
-/// ```
 ///
 /// return MaterialApp(
 ///   localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -36,58 +35,32 @@ import 'app_localizations_fr.dart';
 /// ```yaml
 /// dependencies:
 ///   # Internationalization support.
-///   flutter_localizations: sdk: flutter
+///   flutter_localizations:
+///     sdk: flutter
 ///   intl: any # Use the pinned version from flutter_localizations
+///
 ///   # Rest of dependencies
 /// ```
 ///
 /// ## iOS Applications
 ///
 /// iOS applications define key application metadata, including supported
-/// locales, in an Info.plist file that is built into the application bundle. To
-/// configure the locales supported by your app, you'll need to edit this
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
 /// file.
 ///
-/// First, open your project's ios/Runner.xcworkspace Xcode workspace file.
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
 /// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
+/// project’s Runner folder.
 ///
 /// Next, select the Information Property List item, select Add Item from the
-/// Editor menu, then select Localizations from the pop-up menu. This list should
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
-///
-/// First, open your project's ios/Runner.xcworkspace Xcode workspace file.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
-/// Then, in the Project Navigator, open the Info.plist file under the Runner
-/// project's Runner folder.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
     : localeName = intl.Intl.canonicalizedLocale(locale.toString());
@@ -105,7 +78,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate, and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -157,7 +131,7 @@ abstract class AppLocalizations {
   /// No description provided for @systemTheme.
   ///
   /// In fr, this message translates to:
-  /// **'Système'**
+  /// **'System'**
   String get systemTheme;
 
   /// No description provided for @language.
@@ -175,7 +149,7 @@ abstract class AppLocalizations {
   /// No description provided for @english.
   ///
   /// In fr, this message translates to:
-  /// **'English'**
+  /// **'Anglais'**
   String get english;
 
   /// No description provided for @currency.
@@ -409,7 +383,7 @@ abstract class AppLocalizations {
   /// No description provided for @colonnesOperationCount.
   ///
   /// In fr, this message translates to:
-  /// **'opérations'**
+  /// **'operations'**
   String get colonnesOperationCount;
 
   /// No description provided for @gestionDesPortefeuilles.
@@ -590,7 +564,7 @@ abstract class AppLocalizations {
   ///
   /// In fr, this message translates to:
   /// **'Parametres entreprise'**
-  String get enterpriseSettings;
+  String get entrepriseSettings;
 
   /// No description provided for @personalSettings.
   ///
@@ -613,7 +587,7 @@ abstract class AppLocalizations {
   /// No description provided for @passerEspace.
   ///
   /// In fr, this message translates to:
-  /// **'Passer d'un espace a l'autre'**
+  /// **'Passer d\'un espace a l\'autre'**
   String get passerEspace;
 
   /// No description provided for @changerMotDePasse.
@@ -763,7 +737,7 @@ abstract class AppLocalizations {
   /// No description provided for @role.
   ///
   /// In fr, this message translates to:
-  /// **'Rôle'**
+  /// **'Role'**
   String get role;
 
   /// No description provided for @emailCollaborateur.

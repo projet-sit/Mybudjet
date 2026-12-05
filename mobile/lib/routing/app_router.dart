@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,9 +16,14 @@ import '../features/splash/splash_screen.dart';
 import '../features/help/help_screen.dart';
 import '../features/profile/privacy_policy_screen.dart';
 import '../features/profile/notification_detection_screen.dart';
+import '../features/profile/personal_settings_screen.dart';
+import '../features/enterprise/enterprise_settings_screen.dart';
+import '../features/account/account_settings_screen.dart';
 import '../features/enterprise/enterprise_documents_screen.dart';
 import '../features/enterprise/enterprise_setup_screen.dart';
 import '../features/enterprise/enterprise_shell_screen.dart';
+import '../features/enterprise/enterprise_collaborators_screen.dart';
+import '../features/enterprise/enterprise_invitations_screen.dart';
 import '../features/spaces/space_selection_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
@@ -119,6 +124,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/space-selection',
         builder: (context, state) => const SpaceSelectionScreen(),
+      ),
+      GoRoute(
+        path: '/personal/settings',
+        builder: (context, state) => const PersonalSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise/settings',
+        builder: (context, state) => const EnterpriseSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise/collaborators',
+        builder: (context, state) => const EnterpriseCollaboratorsScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise/invitations',
+        builder: (context, state) => const EnterpriseInvitationsScreen(),
+      ),
+      GoRoute(
+        path: '/account/settings',
+        builder: (context, state) => const AccountSettingsScreen(),
       ),
       GoRoute(
         path: '/enterprise',

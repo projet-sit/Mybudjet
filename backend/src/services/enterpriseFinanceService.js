@@ -145,7 +145,7 @@ function transactionDto(row) {
 /** Profil d'entreprise de l'utilisateur (409 s'il n'existe pas encore). */
 async function requireProfile(userId, client = db, lock = false) {
   const { rows } = await client.query(
-    `SELECT * FROM enterprise_profiles WHERE user_id = $1${lock ? ' FOR UPDATE' : ''}`,
+    `SELECT * FROM enterprise_profiles WHERE id = $1 OR user_id = $1 ORDER BY (id = $1) DESC LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [userId],
   );
   if (!rows[0]) {

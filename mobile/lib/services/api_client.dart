@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 import 'package:dio/dio.dart';
 
 import '../config/app_env.dart';
+import 'api_read_cache.dart';
 
 /// Client HTTP centralisé (Dio) pour toutes les communications avec le backend.
 ///
@@ -24,6 +25,7 @@ class ApiClient {
       ),
     );
     _dio.interceptors.add(_timingInterceptor());
+    _dio.interceptors.add(_readCacheInterceptor());
     _dio.interceptors.add(_retryInterceptor());
     _dio.interceptors.add(_authInterceptor());
   }
@@ -32,6 +34,7 @@ class ApiClient {
 
   late final Dio _dio;
   String? _accessToken;
+  final ApiReadCache _readCache = ApiReadCache();
 
   /// Appel de réveil discret : réveille le backend endormi sans bloquer l'UI.
   /// L'erreur éventuelle est ignorée — c'est juste un battement de cœur.
@@ -50,7 +53,66 @@ class ApiClient {
   }
 
   void setAccessToken(String? token) {
+    if (_accessToken != token) _readCache.clear();
     _accessToken = token;
+  }
+
+  InterceptorsWrapper _readCacheInterceptor() {
+    String? cacheKey(RequestOptions options) {
+      if (options.method.toUpperCase() != 'GET' ||
+          options.extra['forceNetwork'] == true ||
+          options.responseType != ResponseType.json) {
+        return null;
+      }
+      final path = options.uri.path;
+      if (path.contains('/auth/') ||
+          path.endsWith('/auth') ||
+          path.contains('/me/')) {
+        return null;
+      }
+      if (!RegExp(
+        r'/api/v1/(wallets|categories|spaces|enterprise)(?:/|$)',
+      ).hasMatch(path)) {
+        return null;
+      }
+      return '${options.uri.path}?${options.uri.query}';
+    }
+
+    return InterceptorsWrapper(
+      onRequest: (options, handler) {
+        if (options.method.toUpperCase() != 'GET') _readCache.clear();
+        final key = cacheKey(options);
+        if (key != null) {
+          final cached = _readCache.read(key);
+          if (cached != null) {
+            return handler.resolve(
+              Response<dynamic>(
+                requestOptions: options,
+                data: cached,
+                statusCode: 200,
+              ),
+            );
+          }
+        }
+        handler.next(options);
+      },
+      onResponse: (response, handler) {
+        final key = cacheKey(response.requestOptions);
+        if (key != null &&
+            response.statusCode != null &&
+            response.statusCode! >= 200 &&
+            response.statusCode! < 300) {
+          _readCache.write(key, response.data);
+        }
+        handler.next(response);
+      },
+      onError: (error, handler) {
+        if (error.requestOptions.method.toUpperCase() != 'GET') {
+          _readCache.clear();
+        }
+        handler.next(error);
+      },
+    );
   }
 
   String? get accessToken => _accessToken;

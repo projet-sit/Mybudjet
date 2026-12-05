@@ -127,7 +127,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get preferencesFinancieres => 'Financial preferences';
 
   @override
-  String get preferencesFinancieresEntreprise => 'Enterprise financial preferences';
+  String get preferencesFinancieresEntreprise =>
+      'Enterprise financial preferences';
 
   @override
   String get profilEntreprise => 'Enterprise profile';
@@ -241,7 +242,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nouvelleEntreprise => 'New enterprise';
 
   @override
-  String get enterpriseSettings => 'Enterprise settings';
+  String get entrepriseSettings => 'Enterprise settings';
 
   @override
   String get personalSettings => 'Personal settings';
@@ -340,7 +341,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tousAppareils => 'All devices';
 
   @override
-  String get confirmerDeconnexion => 'Are you sure you want to log out of all devices?';
+  String get confirmerDeconnexion =>
+      'Are you sure you want to log out of all devices?';
 
   @override
   String get donneesPersonnelles => 'Personal data';
@@ -362,5 +364,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viderCache => 'Clear cache';
 
   @override
-  String get preferencesRemisesAZero => 'Your personal preferences will be reset to zero.';
+  String get preferencesRemisesAZero =>
+      'Your personal preferences will be reset to zero.';
 }

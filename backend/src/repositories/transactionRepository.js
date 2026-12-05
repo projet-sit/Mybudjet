@@ -122,7 +122,7 @@ async function withdrawAllSavings({ walletId, date, time }) {
  * 4. met à jour le solde,
  * le tout dans une seule transaction SQL (commit/rollback ensemble).
  */
-async function createTransaction({ walletId, type, amount, category, categoryId, description, date, time, paymentMethod }) {
+async function createTransaction({ walletId, type, amount, category, categoryId, description, date, time, paymentMethod, clientId }) {
   return withTransaction(async (client) => {
     const locked = await client.query(
       'SELECT id, user_id, initial_amount, balance, savings_amount, start_date FROM wallets WHERE id = $1 FOR UPDATE',
@@ -136,6 +136,16 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
     const initialAmount = Number(locked.rows[0].initial_amount || 0);
     const savingsAmount = Number(locked.rows[0].savings_amount || 0);
     const period = await periodRepository.ensureActiveWithClient(client, locked.rows[0]);
+
+    if (clientId) {
+      const existing = await client.query(
+        'SELECT * FROM transactions WHERE wallet_id = $1 AND client_id = $2',
+        [walletId, clientId],
+      );
+      if (existing.rows[0]) {
+        return { transaction: toTransaction(existing.rows[0]), newBalance: currentBalance };
+      }
+    }
 
     // Règle « Budget du mois » : une dépense ne doit jamais dépasser le reste
     // du budget (devise de référence XOF, entiers).
@@ -170,10 +180,10 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
     }
 
     const { rows } = await client.query(
-      `INSERT INTO transactions (wallet_id, period_id, type, amount, category, category_id, description, date, time, payment_method)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO transactions (wallet_id, period_id, type, amount, category, category_id, description, date, time, payment_method, client_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
-      [walletId, period.id, type, amount, category, categoryId ?? null, description, date, time, paymentMethod]
+      [walletId, period.id, type, amount, category, categoryId ?? null, description, date, time, paymentMethod, clientId ?? null]
     );
     const transaction = toTransaction(rows[0]);
 

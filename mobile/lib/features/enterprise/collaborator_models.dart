@@ -10,14 +10,16 @@ class CollaboratorRole {
   final String name;
   final List<String> permissions;
 
-  factory CollaboratorRole.fromJson(Map<String, dynamic> json) => CollaboratorRole(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    permissions: (json['permissions'] as List<dynamic>?)
-        ?.map((e) => e as String)
-        .toList() ??
-        [],
-  );
+  factory CollaboratorRole.fromJson(Map<String, dynamic> json) =>
+      CollaboratorRole(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        permissions:
+            (json['permissions'] as List<dynamic>?)
+                ?.map((e) => e as String)
+                .toList() ??
+            [],
+      );
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -32,51 +34,66 @@ class EnterpriseCollaborator {
     required this.id,
     required this.name,
     required this.email,
-    required this.permission,
+    required this.permissions,
     required this.status,
     required this.invitedAt,
+    this.expiresAt,
+    this.profileName,
+    this.inviterName,
   });
 
   final String id;
   final String name;
   final String email;
-  final CollaboratorPermission permission;
+  final List<CollaboratorPermission> permissions;
   final CollaboratorStatus status;
   final DateTime invitedAt;
+  final DateTime? expiresAt;
+  final String? profileName;
+  final String? inviterName;
 
-  factory EnterpriseCollaborator.fromJson(Map<String, dynamic> json) => EnterpriseCollaborator(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    email: json['email'] as String,
-    permission: CollaboratorPermission.values
-        .firstWhere(
-          (p) => p.toString().split('.').last == json['permission'],
-          orElse: () => CollaboratorPermission.viewFinances,
-        ),
-    status: CollaboratorStatus.values
-        .firstWhere(
-          (s) => s.toString().split('.').last == json['status'],
+  factory EnterpriseCollaborator.fromJson(Map<String, dynamic> json) =>
+      EnterpriseCollaborator(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        email: json['email'] as String,
+        profileName: json['profileName'] as String?,
+        inviterName: json['inviterName'] as String?,
+        permissions:
+            ((json['permissions'] as List<dynamic>?) ??
+                    (json['permission'] == null
+                        ? const []
+                        : [json['permission']]))
+                .map(
+                  (value) => CollaboratorPermission.values.firstWhere(
+                    (p) => p.wireValue == value,
+                    orElse: () => CollaboratorPermission.viewFinances,
+                  ),
+                )
+                .toSet()
+                .toList(),
+        status: CollaboratorStatus.values.firstWhere(
+          (s) => s.name == json['status'],
           orElse: () => CollaboratorStatus.pending,
         ),
-    invitedAt: DateTime.parse(json['invitedAt'] as String),
-  );
+        invitedAt: DateTime.parse(json['invitedAt'] as String),
+        expiresAt: json['expiresAt'] == null
+            ? null
+            : DateTime.tryParse(json['expiresAt'] as String),
+      );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'email': email,
-    'permission': permission.toString().split('.').last,
+    'permissions': permissions.map((p) => p.wireValue).toList(),
     'status': status.toString().split('.').last,
     'invitedAt': invitedAt.toIso8601String(),
   };
 }
 
 /// Statut d'un collaborateur.
-enum CollaboratorStatus {
-  pending,
-  accepted,
-  declined,
-}
+enum CollaboratorStatus { pending, accepted, declined, revoked, expired }
 
 /// Niveau de permission pour les collaborateurs.
 enum CollaboratorPermission {
@@ -89,8 +106,7 @@ enum CollaboratorPermission {
   viewReports,
   manageUsers;
 
-  @override
-  String toString() => _englishMap[this] ?? 'View finances';
+  String get wireValue => name;
 
   static final Map<CollaboratorPermission, String> _englishMap = {
     CollaboratorPermission.viewFinances: 'View finances',

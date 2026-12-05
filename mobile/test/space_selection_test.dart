@@ -165,14 +165,12 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(
-        find.text('Comment souhaitez-vous utiliser MyBudjet ?'),
+        find.text('Comment veux-tu utiliser MyBudget ?'),
         findsOneWidget,
       );
-      expect(find.text('Mes finances personnelles'), findsOneWidget);
-      expect(find.text('Mon entreprise'), findsOneWidget);
-      expect(find.text('14 jours d’essai gratuit'), findsOneWidget);
-      expect(find.text('Choisir l’espace personnel'), findsOneWidget);
-      expect(find.text('Démarrer gratuitement'), findsOneWidget);
+      expect(find.text('Espace personnel'), findsOneWidget);
+      expect(find.text('Espace entreprise'), findsOneWidget);
+      expect(find.text('Continuer'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -192,7 +190,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Mes finances personnelles'), findsOneWidget);
+      expect(find.text('Espace personnel'), findsOneWidget);
     });
   });
 
@@ -211,12 +209,15 @@ void main() {
 
       // Sans choix : la page de sélection s'affiche (même depuis /home).
       expect(
-        find.text('Comment souhaitez-vous utiliser MyBudjet ?'),
+        find.text('Comment veux-tu utiliser MyBudget ?'),
         findsOneWidget,
       );
 
-      await tester.ensureVisible(find.text('Choisir l’espace personnel'));
-      await tester.tap(find.text('Choisir l’espace personnel'));
+      await tester.ensureVisible(find.text('Espace personnel'));
+      await tester.tap(find.text('Espace personnel'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Continuer'));
+      await tester.tap(find.text('Continuer'));
       await tester.pump(const Duration(seconds: 1));
 
       expect(container.read(activeSpaceProvider), 'personal');
@@ -240,8 +241,11 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 1));
 
-      await tester.ensureVisible(find.text('Démarrer gratuitement'));
-      await tester.tap(find.text('Démarrer gratuitement'));
+      await tester.ensureVisible(find.text('Espace entreprise'));
+      await tester.tap(find.text('Espace entreprise'));
+      await tester.pump();
+      await tester.ensureVisible(find.text('Continuer'));
+      await tester.tap(find.text('Continuer'));
       await tester.pump(const Duration(seconds: 1));
 
       expect(container.read(activeSpaceProvider), 'enterprise');
@@ -274,7 +278,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(
-        find.text('Comment souhaitez-vous utiliser MyBudjet ?'),
+        find.text('Comment veux-tu utiliser MyBudget ?'),
         findsNothing,
       );
     });

@@ -239,6 +239,16 @@ class AuthRepository {
     return session;
   }
 
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _dio.patch(
+      '/auth/me/password',
+      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
+    );
+    await clearSession();
+  }
   Future<void> deleteAccount() async {
     await _dio.delete('/auth/me');
     await clearSession();

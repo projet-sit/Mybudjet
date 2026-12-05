@@ -34,21 +34,34 @@ async function list(uid) {
             p.admin_status AS profile_status,
             p.trial_started_at,
             p.trial_ends_at,
-            p.subscription_status
+            p.subscription_status,
+            c.profile_id AS collaborator_profile_id,
+            cp.name AS collaborator_profile_name,
+            cp.admin_status AS collaborator_profile_status,
+            cp.trial_started_at AS collaborator_trial_started_at,
+            cp.trial_ends_at AS collaborator_trial_ends_at,
+            cp.subscription_status AS collaborator_subscription_status
      FROM users u
      LEFT JOIN enterprise_profiles p ON p.user_id = u.id
+     LEFT JOIN enterprise_collaborators c ON c.user_id = u.id AND c.status = 'accepted'
+     LEFT JOIN enterprise_profiles cp ON cp.id = c.profile_id
      WHERE u.id = $1
+     ORDER BY (p.user_id = u.id) DESC, c.invited_at ASC
      LIMIT 1`,
     [uid]
   );
   const row = rows[0];
   if (!row) throw ApiError.notFound('Utilisateur introuvable');
 
-  const hasEnterprise = Boolean(row.profile_id);
-  const trial = trialDto(row);
+  const isOwner = Boolean(row.profile_id);
+  const hasEnterprise = isOwner || Boolean(row.collaborator_profile_id);
+  const trial = trialDto(isOwner ? row : {
+    trial_started_at: row.collaborator_trial_started_at,
+    trial_ends_at: row.collaborator_trial_ends_at,
+  });
   let enterpriseState = 'none'; // none | trial | subscribed | expired
   if (hasEnterprise) {
-    if (row.subscription_status === 'active') enterpriseState = 'subscribed';
+    if ((isOwner ? row.subscription_status : row.collaborator_subscription_status) === 'active') enterpriseState = 'subscribed';
     else if (trial && trial.active) enterpriseState = 'trial';
     else enterpriseState = 'expired';
   }
@@ -61,7 +74,7 @@ async function list(uid) {
         type: 'enterprise',
         enabled: hasEnterprise,
         configured: hasEnterprise,
-        profileName: row.profile_name || null,
+        profileName: (isOwner ? row.profile_name : row.collaborator_profile_name) || null,
         state: enterpriseState,
         trial,
       },

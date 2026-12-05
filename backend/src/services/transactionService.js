@@ -11,9 +11,14 @@ async function create(uid, walletId, body) {
     categoryId: data.categoryId,
     category: data.category,
   });
+  const clientId = body.clientId == null ? null : String(body.clientId).trim();
+  if (clientId && (clientId.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(clientId))) {
+    throw ApiError.validation('Identifiant client invalide', { field: 'clientId' });
+  }
   return transactionRepository.createTransaction({
     walletId: wallet.id,
     ...data,
+    clientId,
     category: cat.name,
     categoryId: cat.id,
   });

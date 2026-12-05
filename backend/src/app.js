@@ -1,4 +1,5 @@
 const express = require('express');
+const path = require('node:path');
 const helmet = require('helmet');
 const compression = require('compression');
 const cors = require('cors');
@@ -17,6 +18,7 @@ const transferRoutes = require('./routes/transfers');
 const recurringRoutes = require('./routes/recurring');
 const enterpriseDocumentRoutes = require('./routes/enterpriseDocuments');
 const enterpriseFinanceRoutes = require('./routes/enterpriseFinance');
+const enterpriseCollaboratorRoutes = require('./routes/enterpriseCollaborators');
 const subscriptionRoutes = require('./routes/subscription');
 const saspayRoutes = require('./routes/saspay');
 const spaceRoutes = require('./routes/spaces');
@@ -102,12 +104,27 @@ app.use('/api/v1/wallets', transferRoutes);
 app.use('/api/v1/wallets', recurringRoutes);
 app.use('/api/v1/enterprise', enterpriseDocumentRoutes);
 app.use('/api/v1/enterprise', enterpriseFinanceRoutes);
+app.use('/api/v1/enterprise', enterpriseCollaboratorRoutes);
 app.use('/api/v1/spaces', spaceRoutes);
 app.use('/api/v1/subscription', subscriptionRoutes);
 app.use('/api/v1/saspay', saspayRoutes);
 app.use('/admin/api/v1/auth', adminAuthRoutes);
 app.use('/admin/api/v1', adminPlatformRoutes);
 app.use('/admin/api/v1', subscriptionAdmin);
+
+// The admin console is served by the API origin so its strict SameSite cookies
+// and CSRF double-submit flow work without cross-site cookies.
+const adminWebBuild = path.join(__dirname, 'admin-ui');
+app.use('/admin', (req, res, next) => {
+  if (req.path.startsWith('/api/') || !['GET', 'HEAD'].includes(req.method)) return next();
+  express.static(adminWebBuild, { index: 'index.html' })(req, res, (error) => {
+    if (error) return next(error);
+    if (path.extname(req.path)) return next();
+    return res.sendFile(path.join(adminWebBuild, 'index.html'), (sendError) => {
+      if (sendError && !res.headersSent) next(sendError);
+    });
+  });
+});
 
 app.use(notFoundHandler);
 app.use(errorHandler);

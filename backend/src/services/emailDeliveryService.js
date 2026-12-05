@@ -91,10 +91,45 @@ async function sendRegistrationCode({ email, name, code, expiresMinutes }, depen
   return { delivered: 'email' };
 }
 
+async function sendEnterpriseInvitation({ email, name, companyName, inviterName, expiresDays }, dependencies = {}) {
+  const configuration = dependencies.env || env;
+  const ResendClient = dependencies.Resend || Resend;
+  const createTransport = dependencies.createTransport || nodemailer.createTransport;
+  const request = dependencies.fetch || globalThis.fetch;
+  if (!isConfigured(configuration)) {
+    throw new ApiError(503, 'INVITATION_DELIVERY_UNAVAILABLE', "L'envoi des invitations par e-mail n'est pas configuré.");
+  }
+  const safeName = escapeHtml(name || email.split('@')[0]);
+  const safeCompany = escapeHtml(companyName || 'une entreprise MyBudget');
+  const safeInviter = escapeHtml(inviterName || 'Un administrateur');
+  const subject = `Invitation à rejoindre ${companyName || 'un espace entreprise'} — MyBudget`;
+  const text = `Bonjour ${name || email},\n\n${inviterName || 'Un administrateur'} vous invite à rejoindre ${companyName || 'un espace entreprise'} sur MyBudget. Connectez-vous à l'application avec cette adresse e-mail pour consulter et accepter l'invitation. Elle expire dans ${expiresDays} jours.\n\nL'équipe MyBudget`;
+  const html = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:24px"><h2>Invitation MyBudget</h2><p>Bonjour ${safeName},</p><p>${safeInviter} vous invite à rejoindre <strong>${safeCompany}</strong>.</p><p>Connectez-vous à l'application MyBudget avec cette adresse e-mail pour accepter ou refuser l'invitation. Elle expire dans ${expiresDays} jours.</p><p>L'équipe MyBudget</p></div>`;
+  if (configuration.resend.apiKey && configuration.resend.from) {
+    const { error } = await new ResendClient(configuration.resend.apiKey).emails.send({ from: configuration.resend.from, to: [email], subject, text, html });
+    if (error) throw new ApiError(502, 'INVITATION_DELIVERY_FAILED', "L'envoi de l'invitation a échoué.");
+    return { delivered: 'resend' };
+  }
+  if (configuration.brevo.apiKey && configuration.brevo.fromEmail) {
+    let response;
+    try {
+      response = await request('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST', headers: { accept: 'application/json', 'api-key': configuration.brevo.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ sender: { name: configuration.brevo.fromName || 'MyBudget', email: configuration.brevo.fromEmail }, to: [{ email }], subject, textContent: text, htmlContent: html }),
+      });
+    } catch (_) { throw new ApiError(502, 'INVITATION_DELIVERY_FAILED', "L'envoi de l'invitation a échoué."); }
+    if (!response.ok) throw new ApiError(502, 'INVITATION_DELIVERY_FAILED', "L'envoi de l'invitation a échoué.");
+    return { delivered: 'brevo' };
+  }
+  const transport = createTransport({ host: configuration.smtp.host, port: configuration.smtp.port, secure: configuration.smtp.secure, auth: configuration.smtp.user ? { user: configuration.smtp.user, pass: configuration.smtp.password || '' } : undefined });
+  await transport.sendMail({ from: configuration.smtp.from, to: email, subject, text, html });
+  return { delivered: 'email' };
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[char]);
 }
 
-module.exports = { isConfigured, sendRegistrationCode };
+module.exports = { isConfigured, sendRegistrationCode, sendEnterpriseInvitation };

@@ -2,316 +2,265 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../l10n/app_localizations.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/space_provider.dart';
 
-/// Page de paramètres généraux du compte.
-/// Commune aux espaces personnel et entreprise.
+/// Réglages communs au compte, quel que soit l'espace actif.
 class AccountSettingsScreen extends ConsumerWidget {
   const AccountSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final color = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
+    final session = ref.watch(authControllerProvider).value;
+    final activeSpace = ref.watch(activeSpaceProvider);
+    final user = session?.user;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Paramètres du compte'),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // --- INFORMATIONS DE CONNEXION ---
-            _buildAuthSection(context, color, l10n),
-
-            const SizedBox(height: 24),
-
-            // --- INFORMATIONS DU COMPTE ---
-            _buildAccountInfoSection(context, color, l10n),
-
-            const SizedBox(height: 24),
-
-            // --- SÉCURITÉ ---
-            _buildSecuritySection(context, color, l10n),
-
-            const SizedBox(height: 24),
-
-            // --- SESSIONS ET APPAREILS ---
-            _buildSessionsSection(context, color, l10n),
-
-            const SizedBox(height: 24),
-
-            // --- ACTIONS ---
-            _buildActionsSection(context, color, l10n),
-          ],
-        ),
+      appBar: AppBar(title: const Text('Compte et sécurité')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.account_circle_outlined),
+              title: Text(
+                user?.displayName.trim().isNotEmpty == true
+                    ? user!.displayName
+                    : 'Mon compte',
+              ),
+              subtitle: Text(user?.identifier ?? 'Adresse de connexion'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.swap_horiz),
+                  title: const Text('Changer d’espace'),
+                  subtitle: Text(
+                    activeSpace == 'enterprise'
+                        ? 'Espace entreprise actif'
+                        : 'Espace personnel actif',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _switchSpace(context, ref),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Modifier le mot de passe'),
+                  subtitle: const Text(
+                    'Le changement fermera les autres sessions.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _changePassword(context, ref),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.mail_outline),
+                  title: const Text('Invitations entreprise'),
+                  subtitle: const Text('Consulter les invitations reçues'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/enterprise/invitations'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Confidentialité'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/privacy-policy'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () => _logout(context, ref),
+            icon: const Icon(Icons.logout),
+            label: const Text('Se déconnecter'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: color.error,
+              side: BorderSide(color: color.error),
+            ),
+            onPressed: () => _deleteAccount(context, ref),
+            icon: const Icon(Icons.delete_forever_outlined),
+            label: const Text('Supprimer mon compte'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'La suppression efface définitivement le compte et les données associées.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: color.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }
 
-  /// Section Informations de connexion
-  Widget _buildAuthSection(BuildContext context, ColorScheme color, AppLocalizations l10n) {
-    return Card(
-      color: color.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.informationsConnexion,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: color.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            ListTile(
-              leading: Icon(Icons.lock_outlined, color: color.outline),
-              title: Text(
-                'Modifier le mot de passe',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-              onTap: () {},
-            ),
-
-            const Divider(height: 24, color: Color(0xFFE0EFF8)),
-
-            ListTile(
-              leading: Icon(Icons.verified_outlined, color: color.outline),
-              title: Text(
-                'Vérification de l\'email',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              trailing: Icon(Icons.check_circle, color: Colors.green, size: 20),
-            ),
-          ],
-        ),
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Se déconnecter ?'),
+        content: const Text('Tes données restent enregistrées sur ton compte.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Déconnexion'),
+          ),
+        ],
       ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(authControllerProvider.notifier).logout();
+    } catch (_) {
+      // La session locale est supprimée même si l'API est indisponible.
+    }
+    if (context.mounted) context.go('/login');
+  }
+
+  Future<void> _switchSpace(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(activeSpaceProvider);
+    final next = current == 'enterprise' ? 'personal' : 'enterprise';
+    await ref.read(activeSpaceProvider.notifier).set(next);
+    try {
+      await ref.read(spacesProvider.notifier).select(next);
+    } catch (_) {
+      // Le choix local reste utilisable hors ligne.
+    }
+    if (!context.mounted) return;
+    if (next == 'personal') {
+      context.go('/home');
+      return;
+    }
+    final spaces = ref.read(spacesProvider).value;
+    context.go(
+      spaces?.isEnterpriseConfigured == true
+          ? '/enterprise/home'
+          : '/enterprise/setup',
     );
   }
 
-  /// Section Informations du compte
-  Widget _buildAccountInfoSection(BuildContext context, ColorScheme color, AppLocalizations l10n) {
-    return Card(
-      color: color.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Future<void> _changePassword(BuildContext context, WidgetRef ref) async {
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final confirmation = TextEditingController();
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Modifier le mot de passe'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              l10n.informationsDuCompte,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: color.onSurfaceVariant,
+            TextField(
+              controller: current,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Mot de passe actuel',
               ),
             ),
-            const SizedBox(height: 8),
-
-            ListTile(
-              leading: Icon(Icons.phone_outlined, color: color.outline),
-              title: Text(
-                'Téléphone',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            TextField(
+              controller: next,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Nouveau mot de passe',
               ),
-              subtitle: Text(
-                'Numéro de téléphone facultatif',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
             ),
-
-            const SizedBox(height: 12),
-
-            ListTile(
-              leading: Icon(Icons.swap_horiz_outlined, color: color.outline),
-              title: Text(
-                'Passer d\'un espace à l\'autre',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            TextField(
+              controller: confirmation,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirmer le nouveau mot de passe',
               ),
-              subtitle: Text(
-                'Passer de personnel à entreprise ou inversement',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-              onTap: () {
-                if (!context.mounted) return;
-                context.go('/personal');
-              },
             ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, [
+              current.text,
+              next.text,
+              confirmation.text,
+            ]),
+            child: const Text('Enregistrer'),
+          ),
+        ],
       ),
     );
+    current.dispose();
+    next.dispose();
+    confirmation.dispose();
+    if (values == null || !context.mounted) return;
+    if (values[1].length < 6 || values[1] != values[2]) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Le nouveau mot de passe doit contenir au moins 6 caractères et les confirmations doivent correspondre.',
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      await ref
+          .read(authControllerProvider.notifier)
+          .changePassword(currentPassword: values[0], newPassword: values[1]);
+      if (context.mounted) context.go('/login');
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthController.messageFrom(error))),
+      );
+    }
   }
 
-  /// Section Sécurité
-  Widget _buildSecuritySection(BuildContext context, ColorScheme color, AppLocalizations l10n) {
-    return Card(
-      color: color.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Sécurité',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: color.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Masquer les soldes
-            ListTile(
-              leading: Icon(Icons.remove_red_eye_outlined, color: color.primary),
-              title: Text('Masquer les soldes'),
-              subtitle: Text(
-                'Cacher les soldes des portefeuilles de la vue d\'accueil',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-            ),
-
-            const Divider(height: 24, color: Color(0xFFE0EFF8)),
-
-            // Déverrouillage biométrique
-            ListTile(
-              leading: Icon(Icons.fingerprint_outlined, color: color.primary),
-              title: Text('Déverrouillage biométrique'),
-              subtitle: Text(
-                'Authentification faciale ou empreinte digitale',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-            ),
-
-            const Divider(height: 24, color: Color(0xFFE0EFF8)),
-
-            // Gérer les sessions
-            ListTile(
-              leading: Icon(Icons.remove, color: color.outline),
-              title: Text('Sessions actives'),
-              subtitle: Text(
-                'Voir et fermer les sessions sur d\'autres appareils',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-              onTap: () {},
-            ),
-          ],
+  Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Supprimer définitivement le compte ?'),
+        content: const Text(
+          'Cette action supprimera le compte et ses données. Elle est irréversible.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
       ),
     );
-  }
-
-  /// Section Sessions et appareils
-  Widget _buildSessionsSection(BuildContext context, ColorScheme color, AppLocalizations l10n) {
-    return Card(
-      color: color.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Sessions',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: color.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            const Text(
-              'Aucune session distante active',
-              style: TextStyle(fontSize: 12, color: Color(0xFF5B7C94)),
-            ),
-
-            const SizedBox(height: 16),
-
-            ListTile(
-              leading: Icon(Icons.logout_outlined, color: color.outline),
-              title: Text(
-                'Déconnexion de tous les appareils',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                'L\'utilisateur sera déconnecté de tous ses appareils',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-              onTap: () {
-                if (!context.mounted) return;
-                context.go('/login');
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Section Actions
-  Widget _buildActionsSection(BuildContext context, ColorScheme color, AppLocalizations l10n) {
-    return Card(
-      color: color.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Actions',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: color.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Exportation des données
-            ListTile(
-              leading: Icon(Icons.download_outlined, color: color.outline),
-              title: Text(
-                'Exportation des données',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                'Télécharger vos données personnelles',
-                style: TextStyle(fontSize: 11, color: color.onSurfaceVariant),
-              ),
-              trailing: const Icon(Icons.chevron_right, color: Color(0xFFE0EFF8)),
-              onTap: () {},
-            ),
-
-            const Divider(height: 24, color: Color(0xFFE0EFF8)),
-
-            // Suppression du compte
-            OutlinedButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.delete_forever_outlined, color: Color(0xFFE0EFF8)),
-              label: const Text('Supprimer mon compte'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-                side: BorderSide(
-                    color: Theme.of(context).colorScheme.error.withValues(alpha: 0.5)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(authControllerProvider.notifier).deleteAccount();
+      if (context.mounted) context.go('/login');
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthController.messageFrom(error))),
+      );
+    }
   }
 }

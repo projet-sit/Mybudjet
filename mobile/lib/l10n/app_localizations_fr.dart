@@ -1,5 +1,5 @@
 // ignore: unused_import
-import 'package:intl/intl' as intl;
+import 'package:intl/intl.dart' as intl;
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -127,7 +127,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get preferencesFinancieres => 'Preferences financieres';
 
   @override
-  String get preferencesFinancieresEntreprise => 'Preferences financieres entreprise';
+  String get preferencesFinancieresEntreprise =>
+      'Preferences financieres entreprise';
 
   @override
   String get profilEntreprise => 'Profil entreprise';
@@ -241,7 +242,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get nouvelleEntreprise => 'Nouvelle entreprise';
 
   @override
-  String get enterpriseSettings => 'Parametres entreprise';
+  String get entrepriseSettings => 'Parametres entreprise';
 
   @override
   String get personalSettings => 'Parametres personnels';
@@ -253,7 +254,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get parametresGeneraux => 'Parametres generaux';
 
   @override
-  String get passerEspace => 'Passer d''un espace a l''autre';
+  String get passerEspace => 'Passer d\'un espace a l\'autre';
 
   @override
   String get changerMotDePasse => 'Changer le mot de passe';
@@ -363,5 +364,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get viderCache => 'Vider le cache';
 
   @override
-  String get preferencesRemisesAZero => 'Tes préférences personnelles seront remises à zéro.';
+  String get preferencesRemisesAZero =>
+      'Tes préférences personnelles seront remises à zéro.';
 }

@@ -1,5 +1,5 @@
 const express = require('express');
-const { adminReady, authenticateAdmin, requireAdminRole } = require('./middleware');
+const { adminReady, csrfDoubleSubmit, authenticateAdmin, requireAdminRole } = require('./middleware');
 
 const router = express.Router();
 
@@ -25,7 +25,7 @@ router.get('/plans', requireAdminRole('finance'), async (req, res) => {
  * POST /admin/api/v1/plans
  * Crée un nouveau plan d'abonnement.
  */
-router.post('/plans', requireAdminRole('finance'), async (req, res) => {
+router.post('/plans', csrfDoubleSubmit, requireAdminRole('finance'), async (req, res) => {
   try {
     const { name, description, price_xof, billing_period, features } = req.body;
     const { createSubscriptionPlan } = require('../services/subscriptionService');
@@ -46,7 +46,7 @@ router.post('/plans', requireAdminRole('finance'), async (req, res) => {
  * PUT /admin/api/v1/subscription/plans/:id
  * Met à jour un plan d'abonnement existant.
  */
-router.put('/plans/:id', requireAdminRole('finance'), async (req, res) => {
+router.put('/plans/:id', csrfDoubleSubmit, requireAdminRole('finance'), async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description, price_xof, billing_period, features, is_active } = req.body;
@@ -69,7 +69,7 @@ router.put('/plans/:id', requireAdminRole('finance'), async (req, res) => {
  * DELETE /admin/api/v1/subscription/plans/:id
  * Supprime (désactive) un plan d'abonnement.
  */
-router.delete('/plans/:id', requireAdminRole('finance'), async (req, res) => {
+router.delete('/plans/:id', csrfDoubleSubmit, requireAdminRole('finance'), async (req, res) => {
   try {
     const { id } = req.params;
     const { deleteSubscriptionPlan } = require('../services/subscriptionService');

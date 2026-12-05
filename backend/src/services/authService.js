@@ -7,6 +7,15 @@ const userRepository = require('../repositories/userRepository');
 const tokenRepository = require('../repositories/tokenRepository');
 const { query, withTransaction } = require('../config/db');
 const emailDeliveryService = require('./emailDeliveryService');
+const { readAdminConfig } = require('../admin/config');
+const { sendTelegram } = require('../admin/alerts');
+
+function notifyAdminNewUser(user) {
+  try {
+    const contact = user.email || user.phone || '—';
+    void sendTelegram(readAdminConfig(), `Nouvelle inscription MyBudget : ${user.displayName || user.display_name || 'Utilisateur'} (${contact}).`).catch(() => {});
+  } catch (_) { /* best-effort notification */ }
+}
 
 const BCRYPT_ROUNDS = 10;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -82,6 +91,7 @@ async function register({ displayName, email, phone, password }) {
   const passwordHash = await bcrypt.hash(pass, BCRYPT_ROUNDS);
   const user = await userRepository.create({ displayName: name, email: mail, phone: tel || null, passwordHash });
   const tokens = await issueTokens(user.id, { recordLogin: false });
+  notifyAdminNewUser(user);
   return { user, tokens };
 }
 
@@ -356,6 +366,7 @@ async function verifyRegistrationCode({ challengeId, code }) {
     throw ApiError.conflict('OTP_INVALID', 'Code incorrect. Vérifie le code reçu et réessaie.');
   }
   const tokens = await issueTokens(result.user.id, { recordLogin: false });
+  notifyAdminNewUser(result.user);
   return { user: result.user, tokens };
 }
 

@@ -189,6 +189,9 @@ export const adminApi = {
   plans() {
     return request<{ success: boolean; data: SubscriptionPlanRow[] }>('/plans').then((res) => res.data ?? []);
   },
+  createPlan(input: { name: string; description: string; price_xof: number; billing_period: 'monthly' | 'yearly' }) {
+    return request<{ success: boolean; data: SubscriptionPlanRow }>('/plans', { method: 'POST', body: JSON.stringify(input) }).then((res) => res.data);
+  },
   techStatus() {
     return request<TechStatus>('/tech/status');
   },

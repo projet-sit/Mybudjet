@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Building2, LogOut, ShieldAlert, Users } from 'lucide-react';
 import { adminApi } from '../api';
@@ -133,19 +133,50 @@ function ActionDialog({ name, code, setCode, busy, failed, onClose, onSubmit }: 
 export function PlansModule() {
   const { locale } = useI18n();
   const t = (key: Parameters<typeof msg>[1]) => msg(locale, key);
+  const queryClient = useQueryClient();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [priceXof, setPriceXof] = useState('');
+  const [billingPeriod, setBillingPeriod] = useState<'monthly' | 'yearly'>('monthly');
+  const [formError, setFormError] = useState(false);
   const query = useQuery({ queryKey: ['admin-plans'], queryFn: () => adminApi.plans(), retry: false, staleTime: 60_000 });
+  const createMutation = useMutation({
+    mutationFn: () => adminApi.createPlan({ name: name.trim(), description: description.trim(), price_xof: Number(priceXof), billing_period: billingPeriod }),
+    onSuccess: async () => {
+      setName(''); setDescription(''); setPriceXof(''); setCreating(false); setFormError(false);
+      await queryClient.invalidateQueries({ queryKey: ['admin-plans'] });
+    },
+    onError: () => setFormError(true),
+  });
   if (query.isPending) return <section className="module-state" role="status"><span className="module-spinner" />{t('loading')}</section>;
   if (query.isError) return <section className="module-state module-error" role="alert"><strong>{t('errorTitle')}</strong><p>{t('errorBody')}</p><button className="module-secondary-button" onClick={() => void query.refetch()}>{t('retry')}</button></section>;
   const plans = query.data ?? [];
   return <section className="platform-module">
-    <header className="module-heading"><div><p className="eyebrow">{t('companiesSubtitle')}</p><h2>{locale === 'fr' ? 'Plans et abonnements' : 'Subscription plans'}</h2></div></header>
-    <div className="summary-grid">
+    <header className="module-heading">
+      <div><p className="eyebrow">{t('companiesSubtitle')}</p><h2>{locale === 'fr' ? 'Plans et abonnements' : 'Subscription plans'}</h2></div>
+      <button className="module-secondary-button" type="button" onClick={() => { setCreating((v) => !v); setFormError(false); }}>
+        {creating ? t('cancel') : (locale === 'fr' ? 'Nouveau plan' : 'New plan')}
+      </button>
+    </header>
+    {creating && <form className="toolbar" onSubmit={(e) => { e.preventDefault(); setFormError(false); createMutation.mutate(); }}>
+      <input type="text" required maxLength={80} placeholder={locale === 'fr' ? 'Nom du plan (ex. Pro)' : 'Plan name'} value={name} onChange={(e) => setName(e.target.value)} />
+      <input type="text" maxLength={200} placeholder={locale === 'fr' ? 'Description' : 'Description'} value={description} onChange={(e) => setDescription(e.target.value)} />
+      <input type="number" required min={0} step={1} placeholder={locale === 'fr' ? 'Prix (XOF)' : 'Price (XOF)'} value={priceXof} onChange={(e) => setPriceXof(e.target.value)} />
+      <select value={billingPeriod} onChange={(e) => setBillingPeriod(e.target.value as 'monthly' | 'yearly')}>
+        <option value="monthly">{locale === 'fr' ? 'Mensuel' : 'Monthly'}</option>
+        <option value="yearly">{locale === 'fr' ? 'Annuel' : 'Yearly'}</option>
+      </select>
+      <button className="module-primary-button" type="submit" disabled={createMutation.isPending}>{t('confirm')}</button>
+      {formError && <small className="field-error">{t('errorTitle')}</small>}
+    </form>}
+    {plans.length === 0 ? <div className="module-state"><strong>{locale === 'fr' ? 'Aucun plan configuré' : 'No plans configured'}</strong><p>{locale === 'fr' ? 'Créez un plan réel ci-dessus pour le proposer dans l’application.' : 'Create a real plan above to make it available in the app.'}</p></div> : <div className="summary-grid">
       {plans.map((plan) => <article className="summary-card" key={plan.id}>
         <span>{plan.name} ({plan.billingPeriod})</span>
         <strong>{Number(plan.priceXof ?? 0).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-US')} XOF</strong>
         <small>{plan.isActive ? t('active') : t('suspended')}</small>
       </article>)}
-    </div>
+    </div>}
   </section>;
 }
 

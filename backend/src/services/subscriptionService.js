@@ -1,5 +1,7 @@
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
+const { readAdminConfig } = require('../admin/config');
+const { sendTelegram } = require('../admin/alerts');
 
 /**
  * Gestion des plans d'abonnement (SESACO / abonnements payants).
@@ -104,6 +106,63 @@ async function listActivePlans() {
   return rows.map(planDto);
 }
 
+async function createSubscriptionPlan({ name, description = '', price_xof, billing_period = 'monthly', features = [] }) {
+  const cleanName = text(name, 80, 'name', true);
+  const cleanDescription = text(description, 1000, 'description', false);
+  const price = Number(price_xof);
+  if (!Number.isFinite(price) || !Number.isInteger(price) || price < 0) {
+    throw ApiError.validation('price_xof doit être un entier positif ou nul');
+  }
+  if (!['monthly', 'yearly'].includes(billing_period)) {
+    throw ApiError.validation("billing_period doit être 'monthly' ou 'yearly'");
+  }
+  const cleanFeatures = Array.isArray(features) ? features.slice(0, 50).map((f) => String(f)) : [];
+  const { rows } = await db.query(
+    `INSERT INTO subscription_plans (name, description, price_xof, billing_period, features, is_active)
+     VALUES ($1, $2, $3, $4, $5::jsonb, true)
+     RETURNING *`,
+    [cleanName, cleanDescription, price, billing_period, JSON.stringify(cleanFeatures)],
+  );
+  return planDto(rows[0]);
+}
+
+async function updateSubscriptionPlan(id, { name, description, price_xof, billing_period, features, is_active }) {
+  const planId = uuid(id, 'planId');
+  const existing = await getPlan(planId);
+  const cleanName = name !== undefined ? text(name, 80, 'name', true) : existing.name;
+  const cleanDescription = description !== undefined ? text(description, 1000, 'description', false) : existing.description;
+  const price = price_xof !== undefined && !Number.isNaN(Number(price_xof)) ? Number(price_xof) : existing.priceXof;
+  if (!Number.isFinite(price) || !Number.isInteger(price) || price < 0) {
+    throw ApiError.validation('price_xof doit être un entier positif ou nul');
+  }
+  const period = billing_period !== undefined ? billing_period : existing.billingPeriod;
+  if (!['monthly', 'yearly'].includes(period)) {
+    throw ApiError.validation("billing_period doit être 'monthly' ou 'yearly'");
+  }
+  const cleanFeatures = features !== undefined
+    ? (Array.isArray(features) ? features.slice(0, 50).map((f) => String(f)) : [])
+    : existing.features;
+  const active = is_active !== undefined ? Boolean(is_active) : existing.isActive;
+  const { rows } = await db.query(
+    `UPDATE subscription_plans
+       SET name = $2, description = $3, price_xof = $4, billing_period = $5, features = $6::jsonb, is_active = $7, updated_at = now()
+     WHERE id = $1
+     RETURNING *`,
+    [planId, cleanName, cleanDescription, price, period, JSON.stringify(cleanFeatures), active],
+  );
+  return planDto(rows[0]);
+}
+
+async function deleteSubscriptionPlan(id) {
+  const planId = uuid(id, 'planId');
+  const { rowCount } = await db.query(
+    'UPDATE subscription_plans SET is_active = false, updated_at = now() WHERE id = $1',
+    [planId],
+  );
+  if (rowCount === 0) throw ApiError.notFound('Plan introuvable');
+  return true;
+}
+
 // ---------------------------------------------------------------- abonnements
 
 async function createSubscription(userId, planId) {
@@ -143,6 +202,13 @@ async function createSubscription(userId, planId) {
      WHERE user_id = $3`,
     [now, endsAt, userId],
   );
+
+  try {
+    void sendTelegram(
+      readAdminConfig(),
+      `Nouvel abonnement MyBudget : ${profile.name || 'Entreprise'} — plan ${plan.name} (${plan.priceXof} XOF / ${plan.billingPeriod}).`,
+    ).catch(() => {});
+  } catch (_) { /* best-effort notification */ }
 
   return rows[0];
 }
@@ -246,6 +312,9 @@ module.exports = {
   listPlans,
   listActivePlans,
   getPlan,
+  createSubscriptionPlan,
+  updateSubscriptionPlan,
+  deleteSubscriptionPlan,
   createSubscription,
   cancelSubscription,
   requireEnterpriseAccess,

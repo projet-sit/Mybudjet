@@ -39,7 +39,7 @@ async function getPlatformStatus() {
 
     // Check database connection pool status
     const poolInfoResult = await db.query(`
-      SELECT count AS active_connections
+      SELECT COUNT(*)::int AS active_connections
       FROM pg_stat_activity
       WHERE datname = current_database()
     `);

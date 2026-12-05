@@ -118,8 +118,8 @@ async function issueSession(config, req, res, admin, backupCodes) {
     await tx.query('INSERT INTO admin_login_attempts(email,ip_address,user_agent,succeeded) VALUES($1,$2,$3,TRUE)', [admin.email, ip, userAgent]);
     await tx.query(
       `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, after_data, ip_address, user_agent)
-       VALUES ($1,'auth.login.succeeded','admin',$1::varchar,$2::jsonb,$3,$4)`,
-      [admin.id, JSON.stringify({ role: admin.role }), ip, userAgent]
+       VALUES ($1,'auth.login.succeeded','admin',$2,$3::jsonb,$4,$5)`,
+      [admin.id, String(admin.id), JSON.stringify({ role: admin.role }), ip, userAgent]
     );
   });
   setRefreshCookie(res, config, refreshToken);
@@ -202,8 +202,8 @@ router.post('/bootstrap', adminReady, csrfDoubleSubmit, async (req, res) => {
       const admin = created.rows[0];
       await tx.query(
         `INSERT INTO admin_audit_log (admin_id, action, target_type, target_id, after_data, ip_address, user_agent)
-         VALUES ($1,'admin.create.initial','admin',$1::varchar,$2::jsonb,$3,$4)`,
-        [admin.id, JSON.stringify({ email: admin.email, role: 'super_admin', createdBy: 'bootstrap_http' }), ip, userAgent]
+         VALUES ($1,'admin.create.initial','admin',$2,$3::jsonb,$4,$5)`,
+        [admin.id, String(admin.id), JSON.stringify({ email: admin.email, role: 'super_admin', createdBy: 'bootstrap_http' }), ip, userAgent]
       );
       return { conflict: false, admin };
     });
@@ -389,7 +389,7 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
           locked_until=CASE WHEN failed_login_count+1 >= 5 THEN now()+interval '15 minutes' ELSE locked_until END WHERE id=$1 RETURNING failed_login_count`, [admin.id]);
         if (locked.rows[0]?.failed_login_count >= 5) await tx.query('UPDATE admin_sessions SET revoked_at=now() WHERE admin_id=$1 AND revoked_at IS NULL', [admin.id]);
         await tx.query('INSERT INTO admin_login_attempts(email,ip_address,user_agent,succeeded,failure_reason) VALUES($1,$2,$3,FALSE,\'invalid_totp\')', [admin.email, ip, userAgent]);
-        await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.failed','admin',$1::varchar,'{}'::jsonb,$2,$3)", [admin.id, ip, userAgent]);
+        await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.failed','admin',$2,'{}'::jsonb,$3,$4)", [admin.id, String(admin.id), ip, userAgent]);
         return { ok: false, adminId: admin.id, email: admin.email };
       }
       await tx.query('UPDATE admin_auth_challenges SET consumed_at=now() WHERE id=$1', [challenge.id]);
@@ -398,7 +398,7 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
         const backupHashes = backupCodes.map((code) => hmacHex(config.jwtSecret, code));
         const encrypted = admin.pending_totp_secret_encrypted;
         await tx.query('UPDATE admins SET totp_secret_encrypted=$2,pending_totp_secret_encrypted=NULL,totp_enabled=TRUE,backup_codes_hashes=$3::jsonb,last_totp_counter=$4 WHERE id=$1', [admin.id, encrypted, JSON.stringify(backupHashes), acceptedTotpCounter]);
-        await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.enabled','admin',$1::varchar,'{}'::jsonb,$2,$3)", [admin.id, ip, userAgent]);
+        await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.enabled','admin',$2,'{}'::jsonb,$3,$4)", [admin.id, String(admin.id), ip, userAgent]);
         return { ok: true, admin: { ...admin, totp_enabled: true, totp_secret_encrypted: encrypted }, backupCodes };
       }
       if (acceptedTotpCounter !== null) await tx.query('UPDATE admins SET last_totp_counter=$2 WHERE id=$1', [admin.id, acceptedTotpCounter]);
@@ -488,13 +488,13 @@ router.post('/reauth-totp', adminReady, authenticateAdmin, csrfDoubleSubmit, asy
           locked_until=CASE WHEN failed_login_count+1 >= 5 THEN now()+interval '15 minutes' ELSE locked_until END WHERE id=$1 RETURNING failed_login_count`, [req.admin.id]);
         if (locked.rows[0]?.failed_login_count >= 5) await tx.query('UPDATE admin_sessions SET revoked_at=now() WHERE admin_id=$1 AND revoked_at IS NULL', [req.admin.id]);
         await tx.query('INSERT INTO admin_login_attempts(email,ip_address,user_agent,succeeded,failure_reason) VALUES($1,$2,$3,FALSE,\'reauth_totp\')', [req.admin.email, ip, userAgent]);
-        await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.reauth_failed','admin',$1::varchar,'{}'::jsonb,$2,$3)", [req.admin.id, ip, userAgent]);
+        await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.reauth_failed','admin',$2,'{}'::jsonb,$3,$4)", [req.admin.id, String(req.admin.id), ip, userAgent]);
         return null;
       }
       await tx.query('UPDATE admin_sessions SET last_totp_verified_at=now() WHERE id=$1 AND admin_id=$2 AND revoked_at IS NULL', [req.admin.sessionId, req.admin.id]);
       await tx.query('UPDATE admins SET failed_login_count=0,locked_until=NULL,last_totp_counter=$2 WHERE id=$1', [req.admin.id, acceptedCounter]);
       await tx.query('INSERT INTO admin_login_attempts(email,ip_address,user_agent,succeeded) VALUES($1,$2,$3,TRUE)', [admin.email, ip, userAgent]);
-      await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.reauthenticated','admin',$1::varchar,'{}'::jsonb,$2,$3)", [req.admin.id, ip, userAgent]);
+      await tx.query("INSERT INTO admin_audit_log(admin_id,action,target_type,target_id,after_data,ip_address,user_agent) VALUES($1,'auth.totp.reauthenticated','admin',$2,'{}'::jsonb,$3,$4)", [req.admin.id, String(req.admin.id), ip, userAgent]);
       return admin;
     });
     if (!result) {

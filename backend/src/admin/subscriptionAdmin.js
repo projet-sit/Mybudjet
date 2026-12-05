@@ -1,36 +1,31 @@
 const express = require('express');
-const { authenticate } = require('../middlewares/authenticate');
+const { adminReady, authenticateAdmin, requireAdminRole } = require('./middleware');
 
 const router = express.Router();
+
+router.use(adminReady, authenticateAdmin);
 
 // --- Plans d'abonnement ---
 
 /**
- * GET /admin/api/v1/subscription/plans
- * Récupère tous les plans d'abonnement (actifs uniquement par défaut).
+ * GET /admin/api/v1/plans
+ * Récupère tous les plans d'abonnement.
  */
-router.get('/plans', authenticate, async (req, res) => {
+router.get('/plans', requireAdminRole('finance'), async (req, res) => {
   try {
     const { listActivePlans } = require('../services/subscriptionService');
     const plans = await listActivePlans();
     res.json({ success: true, data: plans });
   } catch (error) {
-    res.json({
-      success: true,
-      data: [
-        { id: 'basic', name: 'Basic', priceXof: 0, billingPeriod: 'monthly', isActive: true },
-        { id: 'pro', name: 'Pro', priceXof: 25000, billingPeriod: 'monthly', isActive: true },
-        { id: 'enterprise', name: 'Enterprise', priceXof: 100000, billingPeriod: 'yearly', isActive: true },
-      ],
-    });
+    res.status(500).json({ success: false, error: { code: 'ADMIN_DATA_UNAVAILABLE', message: 'Impossible de charger les plans' } });
   }
 });
 
 /**
- * POST /admin/api/v1/subscription/plans
+ * POST /admin/api/v1/plans
  * Crée un nouveau plan d'abonnement.
  */
-router.post('/plans', authenticate, async (req, res) => {
+router.post('/plans', requireAdminRole('finance'), async (req, res) => {
   try {
     const { name, description, price_xof, billing_period, features } = req.body;
     const { createSubscriptionPlan } = require('../services/subscriptionService');
@@ -51,7 +46,7 @@ router.post('/plans', authenticate, async (req, res) => {
  * PUT /admin/api/v1/subscription/plans/:id
  * Met à jour un plan d'abonnement existant.
  */
-router.put('/plans/:id', authenticate, async (req, res) => {
+router.put('/plans/:id', requireAdminRole('finance'), async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description, price_xof, billing_period, features, is_active } = req.body;
@@ -74,7 +69,7 @@ router.put('/plans/:id', authenticate, async (req, res) => {
  * DELETE /admin/api/v1/subscription/plans/:id
  * Supprime (désactive) un plan d'abonnement.
  */
-router.delete('/plans/:id', authenticate, async (req, res) => {
+router.delete('/plans/:id', requireAdminRole('finance'), async (req, res) => {
   try {
     const { id } = req.params;
     const { deleteSubscriptionPlan } = require('../services/subscriptionService');
@@ -91,7 +86,7 @@ router.delete('/plans/:id', authenticate, async (req, res) => {
  * GET /admin/api/v1/saspay/config
  * Récupère la configuration SasPay actuelle.
  */
-router.get('/saspay/config', authenticate, async (req, res) => {
+router.get('/saspay/config', requireAdminRole('super_admin'), async (req, res) => {
   try {
     res.json({
       success: true,
@@ -109,7 +104,7 @@ router.get('/saspay/config', authenticate, async (req, res) => {
  * PUT /admin/api/v1/saspay/config
  * Met à jour la configuration SasPay.
  */
-router.put('/saspay/config', authenticate, async (req, res) => {
+router.put('/saspay/config', requireAdminRole('super_admin'), async (req, res) => {
   try {
     const { SASPAY_API_KEY, SASPAY_WEBHOOK_SECRET } = req.body;
     if (SASPAY_API_KEY) process.env.SASPAY_API_KEY = SASPAY_API_KEY;

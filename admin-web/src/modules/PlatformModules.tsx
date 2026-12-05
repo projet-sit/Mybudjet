@@ -129,3 +129,40 @@ function ActionDialog({ name, code, setCode, busy, failed, onClose, onSubmit }: 
     </form>
   </section></div>;
 }
+
+export function PlansModule() {
+  const { locale } = useI18n();
+  const t = (key: Parameters<typeof msg>[1]) => msg(locale, key);
+  const query = useQuery({ queryKey: ['admin-plans'], queryFn: () => adminApi.plans(), retry: false, staleTime: 60_000 });
+  if (query.isPending) return <section className="module-state" role="status"><span className="module-spinner" />{t('loading')}</section>;
+  if (query.isError) return <section className="module-state module-error" role="alert"><strong>{t('errorTitle')}</strong><p>{t('errorBody')}</p><button className="module-secondary-button" onClick={() => void query.refetch()}>{t('retry')}</button></section>;
+  const plans = query.data ?? [];
+  return <section className="platform-module">
+    <header className="module-heading"><div><p className="eyebrow">{t('companiesSubtitle')}</p><h2>{locale === 'fr' ? 'Plans et abonnements' : 'Subscription plans'}</h2></div></header>
+    <div className="summary-grid">
+      {plans.map((plan) => <article className="summary-card" key={plan.id}>
+        <span>{plan.name} ({plan.billingPeriod})</span>
+        <strong>{Number(plan.priceXof ?? 0).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-US')} XOF</strong>
+        <small>{plan.isActive ? t('active') : t('suspended')}</small>
+      </article>)}
+    </div>
+  </section>;
+}
+
+export function SystemModule() {
+  const { locale } = useI18n();
+  const t = (key: Parameters<typeof msg>[1]) => msg(locale, key);
+  const query = useQuery({ queryKey: ['admin-tech-status'], queryFn: () => adminApi.techStatus(), retry: false, staleTime: 30_000 });
+  if (query.isPending) return <section className="module-state" role="status"><span className="module-spinner" />{t('loading')}</section>;
+  if (query.isError) return <section className="module-state module-error" role="alert"><strong>{t('errorTitle')}</strong><p>{t('errorBody')}</p><button className="module-secondary-button" onClick={() => void query.refetch()}>{t('retry')}</button></section>;
+  const status = query.data;
+  return <section className="platform-module">
+    <header className="module-heading"><div><p className="eyebrow">{t('dashboardSubtitle')}</p><h2>{locale === 'fr' ? 'Santé du système' : 'System health'}</h2></div></header>
+    <div className="summary-grid">
+      <article className="summary-card"><span>PostgreSQL</span><strong>{status?.database?.status ?? '—'}</strong></article>
+      <article className="summary-card"><span>{locale === 'fr' ? 'Admins actifs' : 'Active admins'}</span><strong>{status?.administration?.activeAdmins ?? 0}</strong></article>
+      <article className="summary-card"><span>{locale === 'fr' ? 'Abonnements actifs' : 'Active subscriptions'}</span><strong>{status?.subscriptions?.activeCount ?? 0}</strong></article>
+      <article className="summary-card"><span>{locale === 'fr' ? 'Entrées audit (24h)' : 'Audit entries (24h)'}</span><strong>{status?.audit?.entries24h ?? 0}</strong></article>
+    </div>
+  </section>;
+}

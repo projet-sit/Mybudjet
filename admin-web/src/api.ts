@@ -22,6 +22,21 @@ export type LoginChallenge = {
   challengeToken: string;
 };
 export type DashboardSummary = Record<string, number | string | null>;
+export type SubscriptionPlanRow = {
+  id: string;
+  name: string;
+  description?: string | null;
+  priceXof: number;
+  billingPeriod: string;
+  isActive: boolean;
+};
+export type TechStatus = {
+  database: { status: string; name?: string; activeConnections?: number };
+  administration: { status: string; activeAdmins?: number; recentActivity?: number };
+  subscriptions: { status: string; activeCount?: number; totalPlans?: number };
+  audit: { entries24h?: number };
+  timestamp: string;
+};
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
@@ -169,6 +184,12 @@ export const adminApi = {
   },
   setCompanyStatus(id: string, status: 'actif' | 'suspendu') {
     return request<{ company: { id: string; status: string } }>(`/companies/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+  },
+  plans() {
+    return request<{ success: boolean; data: SubscriptionPlanRow[] }>('/plans').then((res) => res.data ?? []);
+  },
+  techStatus() {
+    return request<TechStatus>('/tech/status');
   },
 };
 

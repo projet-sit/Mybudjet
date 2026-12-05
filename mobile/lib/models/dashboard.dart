@@ -110,6 +110,16 @@ class StatsData {
   final List<DailyPoint> dailySeries;
   final List<CategoryShare> byCategory;
 
+  /// Variation en % des dépenses par rapport à la période précédente.
+  /// Positive = dépenses augmentées, Négative = dépenses diminuées.
+  double get expenseChange =>
+      previousPeriodExpenses > 0
+          ? ((periodExpenses - previousPeriodExpenses) / previousPeriodExpenses * 100).roundToDouble()
+          : periodExpenses > 0 ? 100.0 : 0.0;
+
+  /// Solde net de la période (revenus - dépenses).
+  int get periodBalance => periodIncomes - periodExpenses;
+
   factory StatsData.fromJson(Map<String, dynamic> json) {
     final totals = json['totals'] as Map<String, dynamic>;
     return StatsData(

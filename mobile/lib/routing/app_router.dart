@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +8,8 @@ import '../features/auth/register_screen.dart';
 import '../features/auth/email_verification_screen.dart';
 import '../features/onboarding/wallet_setup_screen.dart';
 import '../features/savings/savings_screen.dart';
+import '../features/wallets/wallets_screen.dart';
+import '../features/recurring/recurring_screen.dart';
 import '../features/shell/main_shell.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/splash/splash_screen.dart';
@@ -15,19 +17,24 @@ import '../features/help/help_screen.dart';
 import '../features/profile/privacy_policy_screen.dart';
 import '../features/profile/notification_detection_screen.dart';
 import '../features/enterprise/enterprise_documents_screen.dart';
+import '../features/enterprise/enterprise_setup_screen.dart';
+import '../features/enterprise/enterprise_shell_screen.dart';
+import '../features/spaces/space_selection_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
+import '../providers/space_provider.dart';
 import '../services/auth_repository.dart';
 import 'app_redirect.dart';
 
-/// Notifie le routeur des changements d'auth/onboarding sans recréer GoRouter
-/// (un seul routeur, une seule pile de navigation — jamais de redirection
-/// perdue à la fin d'une inscription).
+/// Notifie le routeur des changements d'auth/onboarding/espace sans recrÃ©er
+/// GoRouter (un seul routeur, une seule pile de navigation â€” jamais de
+/// redirection perdue Ã  la fin d'une inscription).
 class _RouterTransitionNotifier extends ChangeNotifier {
   _RouterTransitionNotifier(Ref ref) {
     ref.listen(authControllerProvider, (_, _) => notifyListeners());
     ref.listen(onboardingSeenProvider, (_, _) => notifyListeners());
+    ref.listen(activeSpaceProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -40,13 +47,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     debugLogDiagnostics: false,
     refreshListenable: transition,
     redirect: (context, state) {
-      // Lu à CHAQUE redirection : la valeur peut changer en cours de session
-      // (l'utilisateur vient de terminer l'onboarding ou de créer son compte).
+      // Lu Ã  CHAQUE redirection : la valeur peut changer en cours de session
+      // (l'utilisateur vient de terminer l'onboarding ou de crÃ©er son compte).
       final auth = ref.read(authControllerProvider);
       return appRedirect(
         onboardingSeen: ref.read(onboardingSeenProvider),
         authLoading: auth.isLoading,
         loggedIn: auth.value != null,
+        spaceChosen: ref.read(activeSpaceProvider) != null,
         location: state.matchedLocation,
       );
     },
@@ -90,6 +98,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/savings',
         builder: (context, state) => const SavingsScreen(),
       ),
+      GoRoute(
+        path: '/wallets',
+        builder: (context, state) => const WalletsScreen(),
+      ),
+      GoRoute(
+        path: '/recurring',
+        builder: (context, state) => const RecurringScreen(),
+      ),
       GoRoute(path: '/stats', builder: (context, state) => const StatsScreen()),
       GoRoute(path: '/help', builder: (context, state) => const HelpScreen()),
       GoRoute(
@@ -101,8 +117,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const NotificationDetectionScreen(),
       ),
       GoRoute(
+        path: '/space-selection',
+        builder: (context, state) => const SpaceSelectionScreen(),
+      ),
+      GoRoute(
         path: '/enterprise',
         builder: (context, state) => const EnterpriseDocumentsScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise/setup',
+        builder: (context, state) => const EnterpriseSetupScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise/home',
+        builder: (context, state) => const EnterpriseShellScreen(),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(

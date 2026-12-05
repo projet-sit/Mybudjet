@@ -60,6 +60,23 @@ const env = {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10),
     max: parseInt(process.env.RATE_LIMIT_MAX || '120', 10),
   },
+  saspay: {
+    // 'live' en production, 'sandbox' sinon. Une clé sk_live_* impose le live.
+    environment: process.env.SASPAY_ENV || (process.env.NODE_ENV === 'production' ? 'live' : 'sandbox'),
+    baseUrl:
+      process.env.SASPAY_BASE_URL ||
+      (process.env.SASPAY_ENV === 'sandbox' || process.env.NODE_ENV !== 'production'
+        ? 'https://sandbox-api.saspay.me/api/v1'
+        : 'https://api.saspay.me/api/v1'),
+    apiKey: process.env.SASPAY_API_KEY || null,
+    webhookSecret: process.env.SASPAY_WEBHOOK_SECRET || null,
+    currency: process.env.SASPAY_CURRENCY || 'XOF',
+    // URL de retour après un paiement réussi (page web ou deep link mobile).
+    returnUrl: process.env.SASPAY_RETURN_URL || null,
+    // URL publique du backend, utilisée pour construire les retours par défaut.
+    publicBaseUrl: process.env.PUBLIC_BASE_URL || process.env.APP_PUBLIC_URL || null,
+    timeoutMs: boundedInteger(process.env.SASPAY_TIMEOUT_MS, 15000, 1000, 60000),
+  },
 };
 
 if (!env.jwt.secret) {

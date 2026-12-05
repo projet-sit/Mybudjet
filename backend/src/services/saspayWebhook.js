@@ -1,54 +1,59 @@
 const crypto = require('crypto');
+const env = require('../config/env');
 
 /**
- * Vérifie la signature HMAC-SHA256 des webhooks SasPay.
- * La signature est envoyée dans l'en-tête `Sas-Signature` sous la forme :
- *   "timestamp.payload"
- * Où `payload` est le body de la requête en brut (raw body).
- * La comparaison se fait de manière constante en temps pour éviter les attaques de timing.
+ * Vérifie la signature HMAC-SHA256 d'un webhook SasPay.
  *
- * @param {string} signature - En-tête Sas-Signature fournis par SasPay
- * @param {string} rawBody - Corps de la requête brut (tel quel reçu, sans parsing JSON)
- * @param {number} receivedTimestamp - Timestamp reçu dans la signature (secondes epoch)
- * @returns {boolean} true si la signature est valide
+ * SasPay envoie trois en-têtes :
+ *   X-Webhook-Signature : HMAC-SHA256 hexadécimal
+ *   X-Webhook-Timestamp : horodatage Unix en secondes
+ *   X-Webhook-Event     : type d'événement (transaction.success…)
+ *
+ * La signature couvre `${timestamp}.${corps brut}`. Deux contrôles sont
+ * indispensables : l'âge (5 minutes) et la signature elle-même, recalculée sur
+ * le corps brut reçu (jamais sur une re-sérialisation).
+ *
+ * Sans secret configuré, la vérification échoue toujours : le webhook ne doit
+ * jamais être accepté « en développement ».
  */
-function verifyWebhookSignature(signature, rawBody, receivedTimestamp) {
-  if (!signature) return false;
+const TOLERANCE_SECONDS = 300;
 
-  const parts = signature.split('.');
-  if (parts.length !== 2) return false;
+function resolveSecret(explicitSecret) {
+  return explicitSecret || env.saspay.webhookSecret || process.env.SASPAY_WEBHOOK_SECRET || '';
+}
 
-  const [timestamp, providedSignature] = parts;
-
-  // Tolérance 300 secondes (5 minutes)
-  const toleranceMs = 300 * 1000;
-  const now = Date.now();
-
-  // Vérifie que le timestamp n'est pas trop ancien ou futur
-  if (Math.abs(now - Number(timestamp) * 1000) > toleranceMs) {
+function verifyWebhookSignature({
+  signature,
+  timestamp,
+  rawBody,
+  secret,
+  now = Date.now(),
+} = {}) {
+  const webhookSecret = resolveSecret(secret);
+  if (!webhookSecret) return false;
+  if (!signature || timestamp === undefined || timestamp === null || rawBody === undefined) {
     return false;
   }
 
-  // Clé secrète depuis les environnements
-  const webhookSecret = process.env.SASPAY_WEBHOOK_SECRET || '';
-  if (!webhookSecret) {
-    console.warn('SASPAY_WEBHOOK_SECRET non configuré, acceptation du webhook en mode développement uniquement');
-    return true; // En développement, on accepte (à restreindre en production)
-  }
+  const receivedAt = Number(timestamp);
+  if (!Number.isFinite(receivedAt)) return false;
+  const nowSeconds = Math.floor(now / 1000);
+  if (Math.abs(nowSeconds - receivedAt) > TOLERANCE_SECONDS) return false;
 
-  // Construit le message de signature : "{timestamp}.{rawBody}"
-  const message = `${timestamp}.${rawBody}`;
+  const body = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody);
+  const expected = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(`${timestamp}.${body}`)
+    .digest();
 
-  // Comparaison constante en temps (constant-time comparison)
-  const computedSignature = crypto.createHmac('sha256', webhookSecret).update(message).digest('hex');
-
-  // compare Exactement les signatures hexadécimales
-  return crypto.timingSafeEqual(
-    Buffer.from(computedSignature, 'hex'),
-    Buffer.from(providedSignature, 'hex')
-  );
+  const providedHex = String(signature).trim();
+  if (!/^[a-f0-9]+$/i.test(providedHex) || providedHex.length % 2 !== 0) return false;
+  const provided = Buffer.from(providedHex, 'hex');
+  if (provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(expected, provided);
 }
 
 module.exports = {
+  TOLERANCE_SECONDS,
   verifyWebhookSignature,
 };

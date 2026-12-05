@@ -22,6 +22,7 @@ import '../features/account/account_settings_screen.dart';
 import '../features/enterprise/enterprise_documents_screen.dart';
 import '../features/enterprise/enterprise_setup_screen.dart';
 import '../features/enterprise/enterprise_shell_screen.dart';
+import '../features/enterprise/enterprise_subscription_screen.dart';
 import '../features/enterprise/enterprise_collaborators_screen.dart';
 import '../features/enterprise/enterprise_invitations_screen.dart';
 import '../features/spaces/space_selection_screen.dart';
@@ -55,11 +56,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Lu Ã  CHAQUE redirection : la valeur peut changer en cours de session
       // (l'utilisateur vient de terminer l'onboarding ou de crÃ©er son compte).
       final auth = ref.read(authControllerProvider);
+      final activeSpace = ref.read(activeSpaceProvider);
       return appRedirect(
         onboardingSeen: ref.read(onboardingSeenProvider),
         authLoading: auth.isLoading,
         loggedIn: auth.value != null,
-        spaceChosen: ref.read(activeSpaceProvider) != null,
+        spaceChosen: activeSpace != null,
+        activeSpace: activeSpace,
         location: state.matchedLocation,
       );
     },
@@ -156,6 +159,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/enterprise/home',
         builder: (context, state) => const EnterpriseShellScreen(),
+      ),
+      GoRoute(
+        path: '/enterprise/subscription',
+        builder: (context, state) => const EnterpriseSubscriptionScreen(),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(

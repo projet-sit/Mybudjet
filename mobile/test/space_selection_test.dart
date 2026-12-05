@@ -299,5 +299,128 @@ void main() {
         );
       }
     });
+
+    test('espace entreprise actif : /home, /splash et /login mènent à l’espace entreprise', () {
+      for (final location in ['/home', '/splash', '/login']) {
+        expect(
+          appRedirect(
+            onboardingSeen: true,
+            authLoading: false,
+            loggedIn: true,
+            spaceChosen: true,
+            activeSpace: 'enterprise',
+            location: location,
+          ),
+          '/enterprise/home',
+          reason: '$location doit être redirigé vers l’espace entreprise',
+        );
+      }
+    });
+
+    test('espace entreprise actif : reste dans l’espace entreprise (pas de redirection en boucle)', () {
+      for (final location in [
+        '/enterprise/home',
+        '/enterprise/subscription',
+        '/enterprise/settings',
+      ]) {
+        expect(
+          appRedirect(
+            onboardingSeen: true,
+            authLoading: false,
+            loggedIn: true,
+            spaceChosen: true,
+            activeSpace: 'enterprise',
+            location: location,
+          ),
+          isNull,
+        );
+      }
+    });
+
+    test('espace personnel actif : /home ne redirige pas vers l’entreprise', () {
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: false,
+          loggedIn: true,
+          spaceChosen: true,
+          activeSpace: 'personal',
+          location: '/home',
+        ),
+        isNull,
+      );
+    });
+
+    test('choix déjà fait : la sélection d’espace ne réapparaît jamais', () {
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: false,
+          loggedIn: true,
+          spaceChosen: true,
+          activeSpace: 'enterprise',
+          location: '/space-selection',
+        ),
+        '/enterprise/home',
+      );
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: false,
+          loggedIn: true,
+          spaceChosen: true,
+          activeSpace: 'personal',
+          location: '/space-selection',
+        ),
+        '/home',
+      );
+    });
+
+    test('aucun choix d’espace : la sélection s’impose avant tout accès', () {
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: false,
+          loggedIn: true,
+          spaceChosen: false,
+          location: '/home',
+        ),
+        '/space-selection',
+      );
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: false,
+          loggedIn: true,
+          spaceChosen: false,
+          location: '/space-selection',
+        ),
+        isNull,
+      );
+    });
+
+    test('déconnecté : la sélection d’espace protégée renvoie à la connexion', () {
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: false,
+          loggedIn: false,
+          location: '/space-selection',
+        ),
+        '/login',
+      );
+    });
+
+    test('restauration de session : la sélection d’espace attend sans clignotement', () {
+      expect(
+        appRedirect(
+          onboardingSeen: true,
+          authLoading: true,
+          loggedIn: false,
+          location: '/space-selection',
+        ),
+        isNull,
+      );
+    });
   });
 }

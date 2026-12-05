@@ -1,7 +1,5 @@
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
-const { readAdminConfig } = require('../admin/config');
-const { sendTelegram } = require('../admin/alerts');
 
 /**
  * Gestion des plans d'abonnement (SESACO / abonnements payants).
@@ -106,6 +104,18 @@ async function listActivePlans() {
   return rows.map(planDto);
 }
 
+/**
+ * Liste complète des plans pour l'administration : inclut les plans désactivés
+ * afin qu'ils restent visibles et puissent être réactivés. Les tarifs sont des
+ * entiers XOF, jamais des flottants.
+ */
+async function listAllPlans() {
+  const { rows } = await db.query(
+    'SELECT * FROM subscription_plans ORDER BY price_xof ASC, created_at ASC',
+  );
+  return rows.map(planDto);
+}
+
 async function createSubscriptionPlan({ name, description = '', price_xof, billing_period = 'monthly', features = [] }) {
   const cleanName = text(name, 80, 'name', true);
   const cleanDescription = text(description, 1000, 'description', false);
@@ -165,142 +175,211 @@ async function deleteSubscriptionPlan(id) {
 
 // ---------------------------------------------------------------- abonnements
 
-async function createSubscription(userId, planId) {
+/**
+ * Démarre le paiement d'un plan. Aucun abonnement n'est activé ici : on crée
+ * une session de checkout SasPay (ou une activation directe si le plan est
+ * gratuit). L'activation réelle se fait dans paymentService après vérification
+ * serveur fiable.
+ */
+async function createSubscription(userId, planId, options = {}) {
+  // Import paresseux pour éviter un cycle subscriptionService <-> paymentService.
+  const paymentService = require('./paymentService');
+  return paymentService.createSubscriptionCheckout(userId, planId, options);
+}
+
+function trialDto(profile) {
+  if (!profile?.trial_ends_at) return null;
+  const ends = new Date(profile.trial_ends_at).getTime();
+  const started = profile.trial_started_at ? new Date(profile.trial_started_at).getTime() : ends;
+  const msLeft = Math.max(0, ends - Date.now());
+  return {
+    startedAt: new Date(started).toISOString(),
+    endsAt: new Date(ends).toISOString(),
+    daysLeft: Math.ceil(msLeft / (24 * 60 * 60 * 1000)),
+    active: ends > Date.now(),
+  };
+}
+
+/**
+ * État complet de l'abonnement d'un utilisateur (essai, abonnement payant,
+ * échéance, plan courant). Les données ne sont jamais supprimées : un essai
+ * expiré conserve ses dates et l'historique des paiements.
+ */
+async function getStatus(userId) {
   const profile = await requireProfileWithStatus(userId);
-  // Si le profil est déjà en essai actif ou abonnement actif, on refuse.
-  if (profile.subscription_status === 'active') {
-    throw ApiError.conflict('SUBSCRIPTION_ALREADY_ACTIVE',
-      'Vous avez déjà un abonnement actif');
-  }
-  if (profile.subscription_status === 'trial' && profile.trial_ends_at) {
-    if (new Date(profile.trial_ends_at) > new Date()) {
-      throw ApiError.conflict('TRIAL_STILL_ACTIVE',
-        'Votre essai gratuit est toujours actif');
-    }
-    // Essai expiré → on le remplace par l'abonnement choisi.
-  }
+  const trial = trialDto(profile);
 
-  const plan = await getPlan(planId);
-  const now = new Date();
-  const endsAt = new Date(now);
-  endsAt.setMonth(endsAt.getMonth() + (plan.billing_period === 'yearly' ? 12 : 1));
-
-  const { rows } = await db.query(
-    `INSERT INTO enterprise_subscriptions
-      (profile_id, plan_id, status, started_at, ends_at)
-     VALUES ($1, $2, 'active', $3, $4)
-     RETURNING *`,
-    [profile.id, plan.id, now, endsAt],
+  const { rows: subscriptionRows } = await db.query(
+    `SELECT * FROM enterprise_subscriptions
+      WHERE profile_id = $1
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [profile.id],
   );
+  const subscription = subscriptionRows[0] || null;
 
-  // Mise à jour du statut du profil.
-  await db.query(
-    `UPDATE enterprise_profiles
-       SET subscription_status = 'active',
-         subscription_started_at = $1,
-         subscription_ends_at = $2
-     WHERE user_id = $3`,
-    [now, endsAt, userId],
-  );
+  let plan = null;
+  if (subscription) {
+    const { rows: planRows } = await db.query(
+      'SELECT * FROM subscription_plans WHERE id = $1',
+      [subscription.plan_id],
+    );
+    if (planRows[0]) plan = planDto(planRows[0]);
+  }
 
-  try {
-    void sendTelegram(
-      readAdminConfig(),
-      `Nouvel abonnement MyBudget : ${profile.name || 'Entreprise'} — plan ${plan.name} (${plan.priceXof} XOF / ${plan.billingPeriod}).`,
-    ).catch(() => {});
-  } catch (_) { /* best-effort notification */ }
+  const now = Date.now();
+  const endsAtMs = profile.subscription_ends_at
+    ? new Date(profile.subscription_ends_at).getTime()
+    : null;
+  const trialActive = Boolean(trial?.active);
+  const paidActive = profile.subscription_status === 'active'
+    && (endsAtMs === null || endsAtMs > now);
+  const canceledButRunning = profile.subscription_status === 'canceled'
+    && endsAtMs !== null && endsAtMs > now;
 
-  return rows[0];
+  let state = 'none';
+  if (paidActive || canceledButRunning) state = 'subscribed';
+  else if (profile.subscription_status === 'trial' && trialActive) state = 'trial';
+  else if (trial || subscription) state = 'expired';
+  if (profile.subscription_status === 'active' && endsAtMs !== null && endsAtMs <= now) {
+    state = 'expired';
+  }
+
+  return {
+    state,
+    subscriptionStatus: profile.subscription_status || 'none',
+    allowed: state === 'trial' || state === 'subscribed',
+    trial,
+    subscription: subscription
+      ? {
+          id: subscription.id,
+          status: subscription.status,
+          startedAt: subscription.started_at,
+          endsAt: subscription.ends_at,
+          cancelledAt: subscription.cancelled_at || null,
+          paymentReference: subscription.payment_reference || null,
+        }
+      : null,
+    plan,
+  };
 }
 
 async function cancelSubscription(userId) {
   const profile = await requireProfileWithStatus(userId);
-  const sub = await requireSubscription(profile.id);
+  const { rows } = await db.query(
+    `SELECT * FROM enterprise_subscriptions
+      WHERE profile_id = $1
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [profile.id],
+  );
+  const sub = rows[0] || null;
 
-  if (sub.status === 'canceled') {
-    throw ApiError.conflict('ALREADY_CANCELED', 'L\'abonnement est déjà annulé');
+  if (sub && sub.status === 'canceled') {
+    throw ApiError.conflict('ALREADY_CANCELED', "L'abonnement est déjà annulé");
+  }
+  if (!sub && profile.subscription_status !== 'trial') {
+    throw ApiError.notFound('Aucun abonnement trouvé');
   }
 
   const now = new Date();
-  await db.query(
-    `UPDATE enterprise_subscriptions
-       SET status = 'canceled', cancelled_at = $1
-     WHERE id = $2`,
-    [now, sub.id],
-  );
+  if (sub) {
+    await db.query(
+      `UPDATE enterprise_subscriptions
+         SET status = 'canceled', cancelled_at = $1, updated_at = now()
+       WHERE id = $2`,
+      [now, sub.id],
+    );
+  }
 
-  // Si c'était un abonnement payant (pas essai), on repasse en 'none'.
-  // Si c'était un essai, on repasse simplement en 'none'.
-  const newStatus = sub.status === 'trial' ? 'none' : 'none';
+  // L'accès reste ouvert jusqu'à la fin de la période déjà payée (ou de
+  // l'essai). Aucune donnée n'est supprimée, l'historique est conservé.
   await db.query(
     `UPDATE enterprise_profiles
-       SET subscription_status = $1,
-         subscription_started_at = NULL,
-         subscription_ends_at = NULL
-     WHERE user_id = $2`,
-    [newStatus, userId],
+        SET subscription_status = 'canceled',
+            subscription_ends_at = COALESCE(subscription_ends_at, trial_ends_at),
+            updated_at = now()
+      WHERE user_id = $1`,
+    [userId],
   );
 
-  return { canceled: true };
+  return { canceled: true, accessUntil: sub?.ends_at || profile.trial_ends_at || null };
 }
 
 // ---------------------------------------------------------------- gating
 
 /**
+ * Évalue l'accès pro à partir d'un profil (pur, sans I/O) — utilisé par le
+ * middleware des routes enterprise et par requireEnterpriseAccess.
+ */
+function evaluateAccess(profile, now = Date.now()) {
+  if (!profile) return { allowed: false, state: 'none' };
+  const endsAtMs = profile.subscription_ends_at
+    ? new Date(profile.subscription_ends_at).getTime()
+    : null;
+  const trialEndsMs = profile.trial_ends_at
+    ? new Date(profile.trial_ends_at).getTime()
+    : null;
+
+  if (profile.subscription_status === 'active') {
+    if (endsAtMs !== null && endsAtMs <= now) return { allowed: false, state: 'expired' };
+    return { allowed: true, state: 'subscribed' };
+  }
+  if (profile.subscription_status === 'canceled' && endsAtMs !== null && endsAtMs > now) {
+    return { allowed: true, state: 'subscribed' };
+  }
+  if (profile.subscription_status === 'trial' && trialEndsMs !== null && trialEndsMs > now) {
+    return { allowed: true, state: 'trial' };
+  }
+  if (profile.subscription_status === 'trial') return { allowed: false, state: 'expired' };
+  return { allowed: false, state: profile.subscription_status || 'none' };
+}
+
+/**
  * Middleware de gating : vérifie que l'utilisateur a un accès pro valide.
- * - Si pas de profil → 409 ENTERPRISE_PROFILE_REQUIRED (déjà existant).
- * - Si en essai actif (trial) → 200, accès autorisé (essai de 14 j).
- * - Si essai expiré → 403 ENTERPRISE_SUBSCRIPTION_REQUIRED.
- * - Si abonnement actif → 200, accès autorisé.
- * - Si aucun des ci-dessus → 403.
+ * - Pas de profil → 409 ENTERPRISE_PROFILE_REQUIRED (comportement existant).
+ * - Essai actif → 200.
+ * - Abonnement payant actif (ou annulé mais encore dans la période payée) → 200.
+ * - Essai/abonnement expiré → 403 ENTERPRISE_SUBSCRIPTION_REQUIRED.
+ *
+ * Le gating ne supprime jamais aucune donnée : il bloque seulement les
+ * opérations métier. Le profil et l'historique restent consultables via les
+ * routes de statut/paramètres.
  */
 async function requireEnterpriseAccess(req, res, next) {
   try {
     const uid = req.uid; // mis par le middleware authenticate
     if (!uid) return next();
 
-    const profile = await requireProfileWithStatus(uid);
-
-    // Cas 1 : aucun état d'essai/abonnement → bloqué
-    if (!profile.subscription_status) {
-      return res.status(403).json({
-        success: false,
-        error: { code: 'ENTERPRISE_SUBSCRIPTION_REQUIRED',
-          message: 'Abonnement requis. Configure un essai ou un plan.' },
-      });
+    const profile = req.enterpriseProfileId
+      ? (await db.query('SELECT * FROM enterprise_profiles WHERE id = $1', [req.enterpriseProfileId])).rows[0]
+      : await requireProfileWithStatus(uid);
+    if (!profile) {
+      throw ApiError.conflict(
+        'ENTERPRISE_PROFILE_REQUIRED',
+        "Complète d'abord le profil de ton entreprise",
+      );
     }
 
-    // Cas 2 : essai actif
-    if (profile.subscription_status === 'trial') {
-      if (profile.trial_ends_at && new Date(profile.trial_ends_at) <= new Date()) {
-        // Essai expiré → repasser en none et bloquer
-        await db.query(
-          `UPDATE enterprise_profiles SET subscription_status = 'none'
-           WHERE user_id = $1`,
-          [uid],
-        );
-        return res.status(403).json({
-          success: false,
-          error: { code: 'ENTERPRISE_SUBSCRIPTION_REQUIRED',
-            message: 'Essai expiré. Souscrivez un plan.' },
-        });
-      }
-      // Essai toujours valide → autoriser
-      return next();
+    const access = evaluateAccess(profile);
+    if (access.allowed) return next();
+
+    if (access.state === 'expired' && profile.subscription_status !== 'expired') {
+      await db.query(
+        "UPDATE enterprise_profiles SET subscription_status = 'expired', updated_at = now() WHERE id = $1",
+        [profile.id],
+      );
     }
 
-    // Cas 3 : abonnement actif
-    if (profile.subscription_status === 'active') {
-      return next();
-    }
-
-    // Cas 4 : tout autre état (canceled, expired) → bloqué
     return res.status(403).json({
       success: false,
-      error: { code: 'ENTERPRISE_SUBSCRIPTION_REQUIRED',
-        message: 'Abonnement requis. Configure un essai ou un plan.' },
+      error: {
+        code: 'ENTERPRISE_SUBSCRIPTION_REQUIRED',
+        message: profile.subscription_status === 'trial'
+          ? 'Essai expiré. Choisis une offre pour continuer.'
+          : 'Abonnement requis ou expiré. Choisis une offre pour accéder à ton espace entreprise.',
+      },
     });
-
   } catch (error) {
     next(error);
   }
@@ -311,12 +390,16 @@ async function requireEnterpriseAccess(req, res, next) {
 module.exports = {
   listPlans,
   listActivePlans,
+  listAllPlans,
   getPlan,
   createSubscriptionPlan,
   updateSubscriptionPlan,
   deleteSubscriptionPlan,
   createSubscription,
   cancelSubscription,
+  getStatus,
+  evaluateAccess,
+  requireProfileWithStatus,
   requireEnterpriseAccess,
   // Exported for focused unit coverage of the validation rules.
   subStatus,

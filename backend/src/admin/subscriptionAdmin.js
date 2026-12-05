@@ -13,8 +13,8 @@ router.use(adminReady, authenticateAdmin);
  */
 router.get('/plans', requireAdminRole('finance'), async (req, res) => {
   try {
-    const { listActivePlans } = require('../services/subscriptionService');
-    const plans = await listActivePlans();
+    const { listAllPlans } = require('../services/subscriptionService');
+    const plans = await listAllPlans();
     res.json({ success: true, data: plans });
   } catch (error) {
     res.status(500).json({ success: false, error: { code: 'ADMIN_DATA_UNAVAILABLE', message: 'Impossible de charger les plans' } });

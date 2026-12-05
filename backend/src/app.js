@@ -47,7 +47,17 @@ app.use(
     },
   })
 );
-app.use(express.json({ limit: '256kb' }));
+app.use(express.json({
+  limit: '256kb',
+  // Conserve les octets exacts du webhook SasPay : la signature HMAC est
+  // calculée sur le corps brut, jamais sur une re-sérialisation JSON.
+  verify: (req, _res, buf) => {
+    const pathname = String(req.originalUrl || '').split('?')[0];
+    if (pathname === '/api/v1/saspay/webhook') {
+      req.rawBody = Buffer.from(buf);
+    }
+  },
+}));
 app.use(express.urlencoded({ extended: false }));
 
 const corsOrigin = env.corsOrigin === '*' ? true : env.corsOrigin.split(',');

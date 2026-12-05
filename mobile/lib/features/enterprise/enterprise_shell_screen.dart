@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -31,6 +32,11 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
   List<EnterpriseDocument> _documents = [];
   bool _loading = true;
 
+  /// Vrai quand le serveur refuse l'accès faute d'abonnement valide (essai
+  /// terminé). Les données restent conservées : on propose simplement les
+  /// offres, sans jamais supprimer ni masquer définitivement l'historique.
+  bool _subscriptionRequired = false;
+
   bool get _english => Localizations.localeOf(context).languageCode == 'en';
   String tr(String fr, String en) => _english ? en : fr;
 
@@ -41,20 +47,50 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
   }
 
   Future<void> _load() async {
+    EnterpriseProfile? profile;
     try {
-      final profile = await EnterpriseRepository.instance.getProfile();
-      final documents = profile == null
-          ? <EnterpriseDocument>[]
-          : await EnterpriseRepository.instance.listDocuments();
-      if (!mounted) return;
-      setState(() {
-        _profile = profile;
-        _documents = documents;
-        _loading = false;
-      });
+      profile = await EnterpriseRepository.instance.getProfile();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+      return;
     }
+
+    var documents = <EnterpriseDocument>[];
+    var subscriptionRequired = false;
+    if (profile != null) {
+      try {
+        documents = await EnterpriseRepository.instance.listDocuments();
+      } catch (error) {
+        // 403 ENTERPRISE_SUBSCRIPTION_REQUIRED : l'essai est terminé. On
+        // affiche les offres au lieu d'une erreur muette ; les données sont
+        // intactes et redeviennent accessibles dès l'activation d'une offre.
+        subscriptionRequired = _isSubscriptionRequired(error);
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _profile = profile;
+      _documents = documents;
+      _subscriptionRequired = subscriptionRequired;
+      _loading = false;
+    });
+  }
+
+  bool _isSubscriptionRequired(Object error) {
+    if (error is! DioException) return false;
+    if (error.response?.statusCode != 403) return false;
+    final data = error.response?.data;
+    if (data is! Map) return false;
+    final payload = data['error'];
+    return payload is Map &&
+        payload['code'] == 'ENTERPRISE_SUBSCRIPTION_REQUIRED';
+  }
+
+  Future<void> _openSubscription() async {
+    await context.push('/enterprise/subscription');
+    if (!mounted) return;
+    await _load();
   }
 
   Future<void> _editProfile() async {
@@ -259,6 +295,66 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
               ),
             ),
           const SizedBox(height: 16),
+          // Abonnement requis : l'essai est terminé, l'accès métier est bloqué
+          // côté serveur mais toutes les données restent conservées.
+          if (_subscriptionRequired) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.warning.withValues(alpha: 0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.lock_clock_outlined,
+                        color: AppColors.warning,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            'Abonnement requis pour continuer',
+                            'Subscription required to continue',
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    tr(
+                      'Ton essai est terminé. Tes documents, clients et finances sont conservés : active une offre pour retrouver l’accès complet.',
+                      'Your trial is over. Your documents, clients and finances are kept: activate a plan to restore full access.',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _openSubscription,
+                      icon: const Icon(Icons.workspace_premium_outlined, size: 18),
+                      label: Text(tr('Voir les offres', 'See plans')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           // Chiffres clés.
           Row(
             children: [
@@ -374,6 +470,15 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
               'Logo, template, currency, details',
             ),
             onTap: _editProfile,
+          ),
+          _actionTile(
+            icon: Icons.workspace_premium_outlined,
+            title: tr('Abonnement et paiements', 'Subscription and payments'),
+            subtitle: tr(
+              'Essai, offres, historique des paiements',
+              'Trial, plans, payment history',
+            ),
+            onTap: _openSubscription,
           ),
           _actionTile(
             icon: Icons.swap_horiz_rounded,
@@ -579,6 +684,15 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
             'Business accounts and transactions',
           ),
           onTap: () => setState(() => _tab = 1),
+        ),
+        _actionTile(
+          icon: Icons.workspace_premium_outlined,
+          title: tr('Abonnement et paiements', 'Subscription and payments'),
+          subtitle: tr(
+            'Essai, offres, historique et factures',
+            'Trial, plans, history and invoices',
+          ),
+          onTap: _openSubscription,
         ),
         _actionTile(
           icon: Icons.swap_horiz_rounded,

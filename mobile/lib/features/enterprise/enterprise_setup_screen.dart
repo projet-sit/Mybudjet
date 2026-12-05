@@ -123,6 +123,9 @@ class _EnterpriseSetupScreenState extends ConsumerState<EnterpriseSetupScreen> {
       );
       // Essai activé : on revalide l'état des espaces (état trial) puis on
       // entre dans l'espace entreprise.
+      await ref
+          .read(activeSpaceProvider.notifier)
+          .set(ActiveSpaceNotifier.enterprise);
       await ref.read(spacesProvider.notifier).refresh();
       if (!mounted) return;
       context.go('/enterprise/home');

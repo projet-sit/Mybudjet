@@ -29,6 +29,14 @@ class ActiveSpaceNotifier extends Notifier<String?> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(key, space);
   }
+
+  /// Efface le choix local (déconnexion / changement de compte) pour qu'un
+  /// autre utilisateur ne récupère jamais l'espace du précédent.
+  Future<void> clear() async {
+    state = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(key);
+  }
 }
 
 /// Espace actif (null = sélection pas encore faite).
@@ -43,7 +51,23 @@ final activeSpaceProvider =
 /// directement l'état (et ne lèvent pas d'erreur bloquante hors-ligne).
 class SpacesNotifier extends AsyncNotifier<SpacesState> {
   @override
-  Future<SpacesState> build() => SpaceRepository.instance.fetch();
+  Future<SpacesState> build() async {
+    final result = await SpaceRepository.instance.fetch();
+    await _reconcileActiveSpace(result);
+    return result;
+  }
+
+  /// Aligne le choix local sur le dernier espace enregistré côté serveur
+  /// (nouvel appareil, autre session). Ne touche à rien hors ligne.
+  Future<void> _reconcileActiveSpace(SpacesState result) async {
+    final last = result.lastSpace;
+    if (last != ActiveSpaceNotifier.personal &&
+        last != ActiveSpaceNotifier.enterprise) {
+      return;
+    }
+    if (ref.read(activeSpaceProvider) == last) return;
+    await ref.read(activeSpaceProvider.notifier).set(last!);
+  }
 
   /// Dernier état chargé, ou null si aucun succès (hors ligne au premier
   /// chargement, par exemple).
@@ -61,6 +85,7 @@ class SpacesNotifier extends AsyncNotifier<SpacesState> {
     try {
       final result = await SpaceRepository.instance.fetch();
       state = AsyncData(result);
+      await _reconcileActiveSpace(result);
       return result;
     } catch (_) {
       return current;

@@ -6,6 +6,10 @@
 .summary-card { min-height: 115px; display: flex; flex-direction: column; justify-content: space-between; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .summary-card span { color: var(--muted); font-size: 12px; }
 .summary-card strong { color: var(--text); font-size: 28px; letter-spacing: -.04em; }
+.summary-card small { color: var(--muted); font-size: 11px; }
+.payments-stats { margin-bottom: 16px; }
+.module-inline-select { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.module-inline-select select { height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); background: var(--bg); font-size: 11px; }
 .module-privacy { margin: 15px 2px 0; color: var(--muted); font-size: 11px; }
 .module-table-card { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 .table-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 14px; border-bottom: 1px solid var(--line); }

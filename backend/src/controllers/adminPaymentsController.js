@@ -1,95 +1,142 @@
 const db = require('../config/db');
-const ApiError = require('../utils/ApiError');
 
 /**
- * Payments supervision for admin panel.
- * Displays MyBudjet subscription payments and enterprise SasPay transactions
- * strictly separated - never mix enterprise transactions as MyBudjet revenue.
+ * Supervision des paiements de la plateforme (console admin).
+ *
+ * Deux sources strictement séparées :
+ * - `mybudjet` : paiements d'abonnement MyBudget (table subscription_payments) ;
+ * - `enterprise` : opérations du carnet d'entreprise (enterprise_transactions).
+ *
+ * Les revenus d'abonnement ne mélangent jamais les opérations métier des
+ * entreprises. Les montants restent des entiers XOF.
  */
+
+function periodStart(period) {
+  const now = new Date();
+  const start = new Date(now.getTime());
+  switch (period) {
+    case 'today':
+      start.setHours(0, 0, 0, 0);
+      return start;
+    case 'this_week': {
+      const day = (start.getDay() + 6) % 7; // lundi = 0
+      start.setHours(0, 0, 0, 0);
+      start.setDate(start.getDate() - day);
+      return start;
+    }
+    case 'this_month':
+      start.setHours(0, 0, 0, 0);
+      start.setDate(1);
+      return start;
+    case 'this_year':
+      start.setHours(0, 0, 0, 0);
+      start.setMonth(0, 1);
+      return start;
+    default:
+      return null;
+  }
+}
+
+const UNIFIED_CTE = `
+  WITH unified AS (
+    SELECT sp.id::text AS id,
+           'mybudjet' AS source,
+           'subscription' AS kind,
+           sp.amount_xof AS amount_xof,
+           sp.currency AS currency,
+           COALESCE(sp.transaction_reference, sp.provider_reference) AS reference,
+           CASE WHEN sp.status = 'paid' THEN 'success' ELSE sp.status END AS status,
+           COALESCE(sp.paid_at, sp.created_at) AS occurred_on,
+           sp.created_at AS created_at,
+           u.email AS user_email,
+           sp.profile_id::text AS profile_id
+      FROM subscription_payments sp
+      JOIN users u ON u.id = sp.user_id
+    UNION ALL
+    SELECT et.id::text AS id,
+           'enterprise' AS source,
+           et.type AS kind,
+           et.amount_xof AS amount_xof,
+           'XOF' AS currency,
+           et.label AS reference,
+           'success' AS status,
+           et.occurred_on::timestamptz AS occurred_on,
+           et.created_at AS created_at,
+           u.email AS user_email,
+           et.profile_id::text AS profile_id
+      FROM enterprise_transactions et
+      JOIN enterprise_profiles ep ON ep.id = et.profile_id
+      JOIN users u ON u.id = ep.user_id
+  )
+`;
+
+function buildFilters(filters) {
+  const where = [];
+  const values = [];
+
+  const start = periodStart(filters.period);
+  if (start) {
+    values.push(start);
+    where.push(`occurred_on >= $${values.length}`);
+  }
+
+  switch (filters.type) {
+    case 'mybudjet':
+      where.push("source = 'mybudjet'");
+      break;
+    case 'enterprise':
+      where.push("source = 'enterprise'");
+      break;
+    case 'successful':
+      where.push("status = 'success'");
+      break;
+    case 'failed':
+      where.push("status IN ('failed', 'cancelled', 'expired')");
+      break;
+    case 'pending':
+      where.push("status = 'pending'");
+      break;
+    default:
+      break;
+  }
+
+  if (filters.search) {
+    values.push(`%${filters.search}%`);
+    where.push(`(COALESCE(reference, '') ILIKE $${values.length} OR COALESCE(user_email, '') ILIKE $${values.length})`);
+  }
+
+  return { where, values };
+}
+
 async function getPaymentsSupervision(filters = {}) {
-  try {
-    const {
-      period = 'all', // all, today, this_week, this_month, this_year
-      type = 'all', // all, mybudjet, enterprise, successful, failed, pending
-      search = '',
-      page = 1,
-      pageSize = 50,
-    } = filters;
+  const page = Math.max(Number(filters.page) || 1, 1);
+  const pageSize = Math.min(Math.max(Number(filters.pageSize) || 50, 1), 100);
+  const offset = (page - 1) * pageSize;
+  const { where, values } = buildFilters(filters);
+  const whereString = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-    const offset = (page - 1) * pageSize;
-    const whereClause = [];
-    const whereValues = [];
-    let countCondition = '';
-    let dataCondition = '';
+  const count = await db.query(
+    `${UNIFIED_CTE} SELECT COUNT(*)::int AS total FROM unified ${whereString}`,
+    values,
+  );
+  const total = Number(count.rows[0]?.total || 0);
 
-    // Time period filtering
-    const now = new Date();
-    switch (period) {
-      case 'today':
-        whereClause.push('occurred_on >= $' + (whereValues.length + 1));
-        whereValues.push(now.startOf('day'));
-        break;
-      case 'this_week':
-        whereClause.push('occurred_on >= $' + (whereValues.length + 1));
-        whereValues.push(now.startOf('week'));
-        break;
-      case 'this_month':
-        whereClause.push('occurred_on >= $' + (whereValues.length + 1));
-        whereValues.push(now.startOf('month'));
-        break;
-      case 'this_year':
-        whereClause.push('occurred_on >= $' + (whereValues.length + 1));
-        whereValues.push(now.startOf('year'));
-        break;
-    }
-
-    // Type filtering - separate MyBudjet from enterprise
-    if (type === 'mybudjet') {
-      whereClause.push('category = \'subscription_revenue\'');
-    } else if (type === 'enterprise') {
-      whereClause.push('type = \'enterprise_transactions\'');
-    } else if (type === 'successful') {
-      whereClause.push('status = \'success\'');
-    } else if (type === 'failed') {
-      whereClause.push('status = \'failed\'');
-    } else if (type === 'pending') {
-      whereClause.push('status = \'pending\'');
-    }
-
-    // Search filtering
-    if (search) {
-      whereClause.push('(reference ILIKE $' + (whereValues.length + 1) + ' OR user_email ILIKE $' + (whereValues.length + 2) + ')');
-      whereValues.push(`%${search}%`);
-      whereValues.push(`%${search}%`);
-    }
-
-    // Build final WHERE clause
-    const whereString = whereClause.length > 0 ? 'WHERE ' + whereClause.join(' AND ') : '';
-
-    // Count query
-    const [countResult] = await db.query(
-      `SELECT COUNT(*) AS total ${whereString}`,
-      whereValues
-    );
-    const total = Number(countResult.rows[0]?.total || 0);
-
-    // Data query
-    const [dataResult] = await db.query(
-      `SELECT id, type, category, amount_xof, currency, reference, status, 
-              occurred_on, created_at, user_email, profile_id,
-              CASE WHEN type = 'enterprise_transactions' THEN 'enterprise' ELSE 'mybudjet' END as source
-       FROM payments
+  const data = await db.query(
+    `${UNIFIED_CTE}
+     SELECT id, source, kind, amount_xof, currency, reference, status,
+            occurred_on, created_at, user_email, profile_id
+       FROM unified
        ${whereString}
-       ORDER BY occurred_on DESC
-       LIMIT $${whereValues.length + 1} OFFSET $${whereValues.length + 2}`,
-      [...whereValues, pageSize, offset]
-    );
+      ORDER BY occurred_on DESC NULLS LAST
+      LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+    [...values, pageSize, offset],
+  );
 
-    const transactions = dataResult.rows.map(row => ({
+  return {
+    transactions: data.rows.map((row) => ({
       id: row.id,
       source: row.source,
-      type: row.type,
-      category: row.category,
+      type: row.kind,
       amount: Number(row.amount_xof),
       currency: row.currency || 'XOF',
       reference: row.reference || '-',
@@ -97,110 +144,77 @@ async function getPaymentsSupervision(filters = {}) {
       date: row.occurred_on || row.created_at,
       userEmail: row.user_email || '-',
       profileId: row.profile_id || '-',
-    }));
-
-    return {
-      transactions,
-      total,
-      page,
-      pageSize,
-      totalPages: Math.ceil(total / pageSize),
-    };
-  } catch (error) {
-    console.error('Error getting payments supervision:', error);
-    throw error;
-  }
+    })),
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
 }
 
-/**
- * Get payment statistics summary
- */
 async function getPaymentStatistics(filters = {}) {
-  try {
-    const { period = 'all' } = filters;
-    const now = new Date();
-    const whereValues = [];
+  const start = periodStart(filters.period);
+  const params = start ? [start] : [];
+  const dateClause = start ? 'AND created_at >= $1' : '';
+  const dateClauseOccurred = start ? 'AND occurred_on >= $1' : '';
 
-    let dateCondition = '';
-    switch (period) {
-      case 'today':
-        dateCondition = 'occurred_on >= $' + (whereValues.length + 1);
-        whereValues.push(now.startOf('day'));
-        break;
-      case 'this_week':
-        dateCondition = 'occurred_on >= $' + (whereValues.length + 1);
-        whereValues.push(now.startOf('week'));
-        break;
-      case 'this_month':
-        dateCondition = 'occurred_on >= $' + (whereValues.length + 1);
-        whereValues.push(now.startOf('month'));
-        break;
-      case 'this_year':
-        dateCondition = 'occurred_on >= $' + (whereValues.length + 1);
-        whereValues.push(now.startOf('year'));
-        break;
-    }
+  const mybudjet = await db.query(
+    `SELECT COUNT(*)::int AS transaction_count,
+            COALESCE(SUM(amount_xof), 0) AS total_amount
+       FROM subscription_payments
+      WHERE status = 'paid' ${dateClause}`,
+    params,
+  );
 
-    const whereString = dateCondition ? 'WHERE ' + dateCondition : '';
+  const enterprise = await db.query(
+    `SELECT COUNT(*)::int AS transaction_count,
+            COALESCE(SUM(amount_xof), 0) AS total_amount
+       FROM enterprise_transactions
+      WHERE type = 'income' ${dateClauseOccurred}`,
+    params,
+  );
 
-    // MyBudjet subscription revenue stats
-    const [mybudjetStats] = await db.query(
-      `SELECT 
-         COUNT(*) AS transaction_count,
-         COALESCE(SUM(amount_xof), 0) AS total_amount
-       FROM payments
-       WHERE category = 'subscription_revenue' ${whereString}`,
-      whereValues
-    );
+  const breakdown = await db.query(
+    `${UNIFIED_CTE}
+     SELECT status, COUNT(*)::int AS count, COALESCE(SUM(amount_xof), 0) AS total_amount
+       FROM unified
+      ${start ? 'WHERE occurred_on >= $1' : ''}
+      GROUP BY status`,
+    params,
+  );
 
-    // Enterprise transaction stats
-    const [enterpriseStats] = await db.query(
-      `SELECT 
-         COUNT(*) AS transaction_count,
-         COALESCE(SUM(amount_xof), 0) AS total_amount
-       FROM payments
-       WHERE type = 'enterprise_transactions' ${whereString}`,
-      whereValues
-    );
+  const daily = await db.query(
+    `${UNIFIED_CTE}
+     SELECT occurred_on::date AS date, COUNT(*)::int AS count,
+            COALESCE(SUM(amount_xof), 0) AS total_amount
+       FROM unified
+      WHERE occurred_on >= NOW() - INTERVAL '30 days'
+        AND status = 'success'
+      GROUP BY occurred_on::date
+      ORDER BY occurred_on::date`,
+    [],
+  );
 
-    // Success/failure breakdown
-    const [successBreakdown] = await db.query(
-      `SELECT status, COUNT(*) AS count, COALESCE(SUM(amount_xof), 0) AS total_amount
-       FROM payments
-       ${whereString}
-       GROUP BY status`,
-      whereValues
-    );
-
-    // Daily evolution (last 30 days by default)
-    const [dailyEvolution] = await db.query(
-      `SELECT 
-         occurred_on::date AS date,
-         COUNT(*) AS count,
-         COALESCE(SUM(amount_xof), 0) AS total_amount
-       FROM payments
-       WHERE occurred_on >= NOW() - INTERVAL '30 days'
-       GROUP BY occurred_on::date
-       ORDER BY occurred_on::date`,
-      []
-    );
-
-    return {
-      mybudjet: {
-        transactionCount: Number(mybudjetStats.rows[0]?.transaction_count || 0),
-        totalAmount: Number(mybudjetStats.rows[0]?.total_amount || 0),
-      },
-      enterprise: {
-        transactionCount: Number(enterpriseStats.rows[0]?.transaction_count || 0),
-        totalAmount: Number(enterpriseStats.rows[0]?.total_amount || 0),
-      },
-      successBreakdown: successBreakdown.rows || [],
-      dailyEvolution: dailyEvolution.rows || [],
-    };
-  } catch (error) {
-    console.error('Error getting payment statistics:', error);
-    throw error;
-  }
+  return {
+    mybudjet: {
+      transactionCount: Number(mybudjet.rows[0]?.transaction_count || 0),
+      totalAmount: Number(mybudjet.rows[0]?.total_amount || 0),
+    },
+    enterprise: {
+      transactionCount: Number(enterprise.rows[0]?.transaction_count || 0),
+      totalAmount: Number(enterprise.rows[0]?.total_amount || 0),
+    },
+    successBreakdown: breakdown.rows.map((row) => ({
+      status: row.status,
+      count: Number(row.count),
+      totalAmount: Number(row.total_amount),
+    })),
+    dailyEvolution: daily.rows.map((row) => ({
+      date: row.date,
+      count: Number(row.count),
+      totalAmount: Number(row.total_amount),
+    })),
+  };
 }
 
-module.exports = { getPaymentsSupervision, getPaymentStatistics };
+module.exports = { getPaymentsSupervision, getPaymentStatistics, periodStart };

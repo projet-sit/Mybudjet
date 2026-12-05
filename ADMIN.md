@@ -69,7 +69,9 @@ de secrets de l'hébergeur, et ne jamais les committer.
 | `TELEGRAM_ADMIN_CHAT_ID` | Destination des alertes |
 | `DATABASE_URL` | PostgreSQL déjà utilisé par le backend |
 | `REDIS_URL` | Réservé aux files de tâches des étapes ultérieures |
-| `FEDAPAY_SECRET_KEY`, `KKIAPAY_PRIVATE_KEY` | Réservés aux actions de paiement des étapes ultérieures |
+| `SASPAY_API_KEY` | Clé secrète SasPay (`sk_live_...` en production). Un placeholder désactive le paiement avec l'erreur explicite `SASPAY_NOT_CONFIGURED` |
+| `SASPAY_WEBHOOK_SECRET` | Secret de signature des webhooks SasPay, obligatoire pour accepter un événement |
+| `SASPAY_ENV`, `SASPAY_BASE_URL`, `SASPAY_CURRENCY` | Environnement (`live` ou `sandbox`), URL de l'API et devise (`XOF`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Envoi de courriels |
 
 L'origine du site admin doit correspondre exactement au champ `ADMIN_ALLOWED_ORIGIN`.
@@ -138,9 +140,14 @@ décision explicite de rétention. Le runner ne l'exécute jamais automatiquemen
 - Les listes excluent les mots de passe, transactions, factures, comptes,
   coordonnées de clients et montants privés. Les rôles sont vérifiés par le
   serveur et dans l'interface.
+- Offres et tarifs : liste et création des plans d'abonnement (`/admin/api/v1/plans`).
+- Paiements : supervision unifiée des abonnements MyBudget et des opérations
+  d'entreprise, avec filtres par période/type, recherche, export CSV et
+  statistiques séparées par source (`/admin/api/v1/payments`). Réservé au rôle
+  `super_admin` par le serveur.
 
-Les plans, paiements, webhooks, tickets, notifications, paramètres avancés et
-rapports restent à implémenter; leurs entrées de menu sont des placeholders.
+Les webhooks, tickets, notifications, paramètres avancés et rapports restent à
+implémenter; leurs entrées de menu sont des placeholders.
 
 ## État de livraison
 

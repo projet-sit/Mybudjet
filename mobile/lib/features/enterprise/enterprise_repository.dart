@@ -1,4 +1,4 @@
-import '../../../services/api_client.dart';
+import '../../services/api_client.dart';
 import 'enterprise_models.dart';
 
 class EnterpriseRepository {

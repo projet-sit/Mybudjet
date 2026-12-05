@@ -10,6 +10,7 @@ import '../services/outbox.dart';
 import 'category_provider.dart';
 import 'epoch_reset_provider.dart';
 import 'profile_photo_provider.dart';
+import 'space_provider.dart';
 import 'transaction_provider.dart';
 import 'sync_provider.dart';
 import 'wallet_provider.dart';
@@ -202,6 +203,10 @@ class AuthController extends AsyncNotifier<AuthSession?> {
   Future<void> logout() async {
     await AuthRepository.instance.logout();
     ref.invalidate(walletControllerProvider);
+    // L'espace choisi ne doit jamais être hérité par un autre compte sur le
+    // même appareil : on efface le choix local et l'état serveur mis en cache.
+    await ref.read(activeSpaceProvider.notifier).clear();
+    ref.invalidate(spacesProvider);
     state = const AsyncData(null);
   }
 
@@ -219,6 +224,8 @@ class AuthController extends AsyncNotifier<AuthSession?> {
   Future<void> deleteAccount() async {
     await AuthRepository.instance.deleteAccount();
     ref.invalidate(walletControllerProvider);
+    await ref.read(activeSpaceProvider.notifier).clear();
+    ref.invalidate(spacesProvider);
     state = const AsyncData(null);
   }
 

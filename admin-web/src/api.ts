@@ -30,6 +30,26 @@ export type SubscriptionPlanRow = {
   billingPeriod: string;
   isActive: boolean;
 };
+export type PaymentSource = 'mybudjet' | 'enterprise';
+export type PaymentRow = {
+  id: string;
+  source: PaymentSource;
+  type: string;
+  amount: number;
+  currency: string;
+  reference: string;
+  status: string;
+  date: string | null;
+  userEmail: string;
+  profileId: string;
+};
+export type PaymentFilters = { period: string; type: string };
+export type PaymentStatistics = {
+  mybudjet: { transactionCount: number; totalAmount: number };
+  enterprise: { transactionCount: number; totalAmount: number };
+  successBreakdown: { status: string; count: number; totalAmount: number }[];
+  dailyEvolution: { date: string; count: number; totalAmount: number }[];
+};
 export type TechStatus = {
   database: { status: string; name?: string; activeConnections?: number };
   administration: { status: string; activeAdmins?: number; recentActivity?: number };
@@ -191,6 +211,32 @@ export const adminApi = {
   },
   createPlan(input: { name: string; description: string; price_xof: number; billing_period: 'monthly' | 'yearly' }) {
     return request<{ success: boolean; data: SubscriptionPlanRow }>('/plans', { method: 'POST', body: JSON.stringify(input) }).then((res) => res.data);
+  },
+  updatePlan(id: string, input: Partial<{ name: string; description: string; price_xof: number; billing_period: 'monthly' | 'yearly'; features: string[]; is_active: boolean }>) {
+    return request<{ success: boolean; data: SubscriptionPlanRow }>(`/plans/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) }).then((res) => res.data);
+  },
+  deletePlan(id: string) {
+    return request<{ success: boolean; data: { deleted: boolean } }>(`/plans/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((res) => res.data);
+  },
+  payments(query: { page: number; pageSize: number; search: string; filters: PaymentFilters; signal?: AbortSignal }): Promise<PageResult<PaymentRow>> {
+    const params = new URLSearchParams({
+      page: String(query.page),
+      pageSize: String(query.pageSize),
+      search: query.search,
+      period: query.filters.period,
+      type: query.filters.type,
+    });
+    return request<{ transactions: PaymentRow[]; total: number; page: number; pageSize: number }>(`/payments?${params.toString()}`, { signal: query.signal })
+      .then((res) => ({
+        rows: res.transactions ?? [],
+        total: res.total ?? 0,
+        page: res.page ?? query.page,
+        pageSize: res.pageSize ?? query.pageSize,
+      }));
+  },
+  paymentStatistics(period: string) {
+    const params = new URLSearchParams({ period });
+    return request<PaymentStatistics>(`/payments/statistics?${params.toString()}`);
   },
   techStatus() {
     return request<TechStatus>('/tech/status');

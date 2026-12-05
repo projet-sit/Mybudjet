@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Activity, ArrowRight, Building2, ChartNoAxesCombined, CreditCard, Fingerprint, LayoutDashboard, LogOut, Moon, Sun, Users } from 'lucide-react';
+import { Activity, ArrowRight, Building2, ChartNoAxesCombined, CreditCard, Fingerprint, LayoutDashboard, LogOut, Moon, Receipt, Sun, Users } from 'lucide-react';
 import { type AdminAccount } from './api';
 import { useAuth } from './auth';
 import { useI18n } from './i18n';
-import { CompaniesModule, DashboardModule, PlansModule, SystemModule, UsersModule } from './modules/PlatformModules';
+import { CompaniesModule, DashboardModule, PaymentsModule, PlansModule, SystemModule, UsersModule } from './modules/PlatformModules';
 
 const loginSchema = z.object({
   email: z.email(),
@@ -21,7 +21,7 @@ const roleKey: Record<AdminAccount['role'], 'roleSuperAdmin' | 'roleFinance' | '
 const menu = [
   { key: 'dashboard', icon: LayoutDashboard }, { key: 'users', icon: Users },
   { key: 'companies', icon: Building2 }, { key: 'plans', icon: CreditCard },
-  { key: 'system', icon: Activity },
+  { key: 'payments', icon: Receipt }, { key: 'system', icon: Activity },
 ] as const;
 const menuByRole: Record<AdminAccount['role'], readonly string[]> = {
   super_admin: menu.map((item) => item.key),
@@ -144,7 +144,7 @@ function AdminShell({ admin, theme, changeTheme }: { admin: AdminAccount; theme:
     <main className="workspace">
       <header className="topbar"><div className="crumb"><span>{t('brand')}</span><b>/</b><strong>{t(titleKey)}</strong></div><div className="top-actions"><LanguageTheme theme={theme} changeTheme={changeTheme} /><span className="avatar top-avatar">{admin.email.slice(0, 1).toUpperCase()}</span></div></header>
       <div className="content-area">
-        {activeKey === 'dashboard' ? <DashboardModule /> : activeKey === 'users' ? <UsersModule role={admin.role} /> : activeKey === 'companies' ? <CompaniesModule role={admin.role} /> : activeKey === 'plans' ? <PlansModule /> : <SystemModule />}
+        {activeKey === 'dashboard' ? <DashboardModule /> : activeKey === 'users' ? <UsersModule role={admin.role} /> : activeKey === 'companies' ? <CompaniesModule role={admin.role} /> : activeKey === 'plans' ? <PlansModule /> : activeKey === 'payments' ? <PaymentsModule /> : <SystemModule />}
       </div>
       <footer className="workspace-footer"><span>{t('signedInAs')} {admin.email}</span><span>{t('brand')}</span></footer>
     </main>

@@ -13,6 +13,7 @@ import 'providers/auth_provider.dart';
 import 'providers/currency_provider.dart';
 import 'providers/epoch_reset_provider.dart';
 import 'providers/onboarding_provider.dart';
+import 'providers/space_provider.dart';
 import 'providers/sync_provider.dart';
 import 'providers/transaction_provider.dart';
 import 'providers/wallet_provider.dart';
@@ -49,6 +50,9 @@ Future<void> _bootstrap() async {
   ]);
   final prefs = results[3] as SharedPreferences;
   final onboardingSeen = prefs.getBool(OnboardingSeenNotifier.key) ?? false;
+  // Espace déjà choisi, lu AVANT runApp : la sélection ne réapparaît jamais et
+  // l'utilisateur entre directement dans son espace (personnel / entreprise).
+  final activeSpace = prefs.getString(ActiveSpaceNotifier.key);
   // Réveil discret du backend (plan gratuit : il dort après inactivité).
   ApiClient.instance.wake();
   // Taux USD du jour en arrière-plan (affichage/conversion uniquement).
@@ -61,6 +65,10 @@ Future<void> _bootstrap() async {
         // L'onboarding est lu ici : jamais d'affichage au-delà de la 1re ouverture.
         onboardingSeenProvider.overrideWith(
           () => OnboardingSeenNotifier(onboardingSeen),
+        ),
+        // Espace actif restauré : aucun clignotement, aucune re-demande.
+        activeSpaceProvider.overrideWith(
+          () => ActiveSpaceNotifier(activeSpace),
         ),
       ],
       child: const MyApp(),

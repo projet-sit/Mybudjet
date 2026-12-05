@@ -1,10 +1,12 @@
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
+const { evaluateAccess } = require('../services/subscriptionService');
 
 async function resolveEnterpriseAccess(req, next, allowSetupOwner) {
   try {
     const { rows } = await db.query(
       `SELECT p.id AS profile_id, p.user_id AS owner_id,
+              p.subscription_status, p.subscription_ends_at, p.trial_ends_at,
               COALESCE(c.permissions, ARRAY[]::text[]) AS permissions
          FROM enterprise_profiles p
          LEFT JOIN enterprise_collaborators c
@@ -29,6 +31,31 @@ async function resolveEnterpriseAccess(req, next, allowSetupOwner) {
     req.enterpriseProfileId = rows[0].profile_id;
     req.enterpriseIsOwner = rows[0].owner_id === req.uid;
     req.enterprisePermissions = rows[0].permissions;
+
+    // Le profil et les paramètres restent accessibles (allowSetupOwner), mais
+    // les opérations métier exigent un essai ou un abonnement valide. Les
+    // données ne sont jamais supprimées, l'accès est seulement bloqué.
+    if (!allowSetupOwner) {
+      const access = evaluateAccess(rows[0]);
+      if (!access.allowed) {
+        if (access.state === 'expired' && rows[0].subscription_status !== 'expired') {
+          try {
+            await db.query(
+              "UPDATE enterprise_profiles SET subscription_status = 'expired', updated_at = now() WHERE id = $1",
+              [rows[0].profile_id],
+            );
+          } catch (_) {
+            // Best-effort : le blocage reste effectif même si l'update échoue.
+          }
+        }
+        return next(new ApiError(
+          403,
+          'ENTERPRISE_SUBSCRIPTION_REQUIRED',
+          'Abonnement requis ou expiré. Choisis une offre pour accéder à ton espace entreprise.',
+        ));
+      }
+    }
+
     return next();
   } catch (error) {
     return next(error);

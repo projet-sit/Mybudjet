@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Building2, LogOut, ShieldAlert, Users } from 'lucide-react';
-import { adminApi } from '../api';
+import { Building2, LogOut, Receipt, ShieldAlert, Users } from 'lucide-react';
+import { adminApi, type PaymentFilters, type PaymentRow, type SubscriptionPlanRow } from '../api';
 import { useI18n } from '../i18n';
 import { msg } from './messages';
 import { ServerTable } from './ServerTable';
@@ -130,6 +130,63 @@ function ActionDialog({ name, code, setCode, busy, failed, onClose, onSubmit }: 
   </section></div>;
 }
 
+export function PaymentsModule() {
+  const { locale } = useI18n();
+  const t = (key: Parameters<typeof msg>[1]) => msg(locale, key);
+  const dateLocale = locale === 'fr' ? 'fr-FR' : 'en-US';
+  const [statsPeriod, setStatsPeriod] = useState<'all' | 'today' | 'this_week' | 'this_month' | 'this_year'>('this_month');
+  const stats = useQuery({ queryKey: ['admin-payment-stats', statsPeriod], queryFn: () => adminApi.paymentStatistics(statsPeriod), retry: false, staleTime: 60_000 });
+  const sourceLabel: Record<string, string> = { mybudjet: t('mybudjetSource'), enterprise: t('enterpriseSource') };
+  const statusLabel: Record<string, string> = { success: t('successful'), failed: t('failed'), cancelled: t('failed'), expired: t('failed'), pending: t('pending') };
+  const amountText = (value: number, currency: string) => `${Number(value ?? 0).toLocaleString(dateLocale)} ${currency || 'XOF'}`;
+  const columns = useMemo<ColumnDef<PaymentRow, unknown>[]>(() => [
+    { accessorKey: 'date', header: t('date'), cell: ({ getValue }) => { const value = getValue<string | null>(); return value ? new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : t('noDate'); } },
+    { accessorKey: 'source', header: t('source'), cell: ({ getValue }) => sourceLabel[String(getValue())] ?? String(getValue()) },
+    { accessorKey: 'type', header: t('type'), cell: ({ getValue }) => String(getValue() || '—') },
+    { accessorKey: 'reference', header: t('reference'), enableSorting: false, cell: ({ getValue }) => String(getValue() || '—') },
+    { accessorKey: 'status', header: t('status'), cell: ({ getValue }) => <span className={`status-pill ${['failed', 'cancelled', 'expired'].includes(String(getValue())) ? 'status-danger' : ''}`}>{statusLabel[String(getValue())] ?? String(getValue() || '—')}</span> },
+    { accessorKey: 'amount', header: t('amount'), cell: ({ row }) => amountText(row.original.amount, row.original.currency) },
+    { accessorKey: 'userEmail', header: t('contact'), enableSorting: false },
+  ], [locale]);
+  const cards = [
+    { key: 'mybudjetSource' as Parameters<typeof msg>[1], data: stats.data?.mybudjet },
+    { key: 'enterpriseSource' as Parameters<typeof msg>[1], data: stats.data?.enterprise },
+  ];
+  return <section className="platform-module">
+    <header className="module-heading"><div><p className="eyebrow">{t('paymentsSubtitle')}</p><h2><Receipt size={20} />{t('paymentsTitle')}</h2></div>
+      <label className="module-inline-select">{t('period')}
+        <select value={statsPeriod} onChange={(event) => setStatsPeriod(event.target.value as typeof statsPeriod)}>
+          <option value="all">{t('periodAll')}</option><option value="today">{t('periodToday')}</option><option value="this_week">{t('periodThisWeek')}</option><option value="this_month">{t('periodThisMonth')}</option><option value="this_year">{t('periodThisYear')}</option>
+        </select>
+      </label>
+    </header>
+    {stats.isError
+      ? <section className="module-state module-error" role="alert"><div><strong>{t('errorTitle')}</strong><p>{t('errorBody')}</p></div><button className="module-secondary-button" onClick={() => void stats.refetch()}>{t('retry')}</button></section>
+      : <div className="summary-grid payments-stats">{cards.map(({ key, data }) => <article className="summary-card" key={key}>
+          <span>{t(key)}</span>
+          <strong>{Number(data?.totalAmount ?? 0).toLocaleString(dateLocale)} XOF</strong>
+          <small>{Number(data?.transactionCount ?? 0).toLocaleString(dateLocale)} {t('transactionsCount').toLowerCase()}</small>
+        </article>)}</div>}
+    <ServerTable<PaymentRow, PaymentFilters> role="super_admin" allowedRoles={['super_admin']} queryKey="admin-payments" columns={columns}
+      filters={{ period: 'this_month', type: 'all' }} searchPlaceholder={t('reference')} getRowId={(row) => `${row.source}-${row.id}`}
+      loadPage={(query) => adminApi.payments({ page: query.page, pageSize: query.pageSize, search: query.search, filters: query.filters, signal: query.signal })}
+      exportCsv={async (query) => {
+        const result = await adminApi.payments({ page: 1, pageSize: 100, search: query.search, filters: query.filters });
+        const header = [t('date'), t('source'), t('type'), t('reference'), t('status'), t('amount'), t('contact')];
+        const cell = (value: unknown) => { const text = String(value ?? ''); return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
+        return [header, ...result.rows.map((row) => [row.date ?? '', row.source, row.type, row.reference, row.status, row.amount, row.userEmail])].map((line) => line.map(cell).join(',')).join('\n');
+      }}
+      renderFilters={(filterLocale, onChange, current) => <>
+        <label>{msg(filterLocale, 'period')}<select value={current.period} onChange={(event) => onChange({ ...current, period: event.target.value })}>
+          <option value="all">{msg(filterLocale, 'periodAll')}</option><option value="today">{msg(filterLocale, 'periodToday')}</option><option value="this_week">{msg(filterLocale, 'periodThisWeek')}</option><option value="this_month">{msg(filterLocale, 'periodThisMonth')}</option><option value="this_year">{msg(filterLocale, 'periodThisYear')}</option>
+        </select></label>
+        <label>{msg(filterLocale, 'type')}<select value={current.type} onChange={(event) => onChange({ ...current, type: event.target.value })}>
+          <option value="all">{msg(filterLocale, 'allTypes')}</option><option value="mybudjet">{msg(filterLocale, 'mybudjetSource')}</option><option value="enterprise">{msg(filterLocale, 'enterpriseSource')}</option><option value="successful">{msg(filterLocale, 'successful')}</option><option value="failed">{msg(filterLocale, 'failed')}</option><option value="pending">{msg(filterLocale, 'pending')}</option>
+        </select></label>
+      </>} />
+  </section>;
+}
+
 export function PlansModule() {
   const { locale } = useI18n();
   const t = (key: Parameters<typeof msg>[1]) => msg(locale, key);
@@ -145,6 +202,14 @@ export function PlansModule() {
     mutationFn: () => adminApi.createPlan({ name: name.trim(), description: description.trim(), price_xof: Number(priceXof), billing_period: billingPeriod }),
     onSuccess: async () => {
       setName(''); setDescription(''); setPriceXof(''); setCreating(false); setFormError(false);
+      await queryClient.invalidateQueries({ queryKey: ['admin-plans'] });
+    },
+    onError: () => setFormError(true),
+  });
+  const toggleMutation = useMutation({
+    mutationFn: (plan: SubscriptionPlanRow) => adminApi.updatePlan(plan.id, { is_active: !plan.isActive }),
+    onSuccess: async () => {
+      setFormError(false);
       await queryClient.invalidateQueries({ queryKey: ['admin-plans'] });
     },
     onError: () => setFormError(true),
@@ -175,6 +240,7 @@ export function PlansModule() {
         <span>{plan.name} ({plan.billingPeriod})</span>
         <strong>{Number(plan.priceXof ?? 0).toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-US')} XOF</strong>
         <small>{plan.isActive ? t('active') : t('suspended')}</small>
+        <button type="button" className="module-secondary-button compact" disabled={toggleMutation.isPending} onClick={() => toggleMutation.mutate(plan)}>{plan.isActive ? t('suspend') : t('reactivate')}</button>
       </article>)}
     </div>}
   </section>;

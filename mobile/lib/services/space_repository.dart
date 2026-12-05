@@ -1,4 +1,4 @@
-import '../../../services/api_client.dart';
+import 'api_client.dart';
 
 /// Espaces de l'utilisateur côté serveur : dernier espace utilisé,
 /// état de l'espace entreprise (configuration, essai 14 jours).

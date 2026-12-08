@@ -10,15 +10,15 @@ import 'onboarding_art.dart' show panelGradient;
 
 const _onboardingIllustrations = [
   _OnboardingIllustrationData(
-    asset: 'assets/images/onboarding/onboarding_offline.png',
+    asset: 'assets/images/onboarding/onboarding_offline_user.jpg',
     description: 'Illustration disponible même sans internet',
   ),
   _OnboardingIllustrationData(
-    asset: 'assets/images/onboarding/onboarding_budget.png',
+    asset: 'assets/images/onboarding/onboarding_budget_user.jpg',
     description: 'Illustration budget et contrôle',
   ),
   _OnboardingIllustrationData(
-    asset: 'assets/images/onboarding/onboarding_expenses.png',
+    asset: 'assets/images/onboarding/onboarding_expenses_user.jpg',
     description: 'Illustration note de dépenses',
   ),
 ];
@@ -145,7 +145,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   ) {
     double g(double value) => value * vScale;
 
-    final panelH = (height * 0.30).clamp(150.0, 372.0);
+    final panelH = (height * 0.32).clamp(150.0, 340.0);
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -443,10 +443,7 @@ class _OnboardingIllustration extends StatelessWidget {
         label: data.description,
         child: Padding(
           padding: const EdgeInsets.all(20),
-          child: Image.asset(
-            data.asset,
-            fit: BoxFit.contain,
-          ),
+          child: Image.asset(data.asset, fit: BoxFit.contain),
         ),
       ),
     );

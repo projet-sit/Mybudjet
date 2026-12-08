@@ -264,27 +264,50 @@ void main() {
   }
 
   group('OnboardingScreen', () {
-    testWidgets('les trois illustrations restent rendues en thème clair et sombre', (
-      tester,
-    ) async {
-      for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await pumpOnboarding(tester, themeMode: mode);
-
+    testWidgets('chaque diapositive affiche la photo prévue', (tester) async {
+      const expectedAssets = [
+        'assets/images/onboarding/onboarding_offline_user.jpg',
+        'assets/images/onboarding/onboarding_budget_user.jpg',
+        'assets/images/onboarding/onboarding_expenses_user.jpg',
+      ];
+      await pumpOnboarding(tester);
+      for (var page = 0; page < expectedAssets.length; page++) {
         expect(
-          find.bySemanticsLabel(
-            'Illustration disponible même sans internet',
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Image &&
+                widget.image is AssetImage &&
+                (widget.image as AssetImage).assetName == expectedAssets[page],
           ),
           findsOneWidget,
+          reason: 'La diapositive $page doit charger ${expectedAssets[page]}',
         );
-        for (var page = 1; page < 3; page++) {
+        if (page < expectedAssets.length - 1) {
           await tester.tap(find.text('Suivant'));
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
         }
-        expect(tester.takeException(), isNull);
       }
     });
+    testWidgets(
+      'les trois illustrations restent rendues en thème clair et sombre',
+      (tester) async {
+        for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await pumpOnboarding(tester, themeMode: mode);
+
+          expect(
+            find.bySemanticsLabel('Illustration disponible même sans internet'),
+            findsOneWidget,
+          );
+          for (var page = 1; page < 3; page++) {
+            await tester.tap(find.text('Suivant'));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
 
     testWidgets('Passer → Inscription, marque l’onboarding vu', (tester) async {
       final container = await pumpOnboarding(tester);
@@ -313,7 +336,10 @@ void main() {
 
         await tester.tap(find.text('Suivant'));
         await tester.pumpAndSettle();
-        expect(find.text('Notez vos dépenses en quelques secondes'), findsOneWidget);
+        expect(
+          find.text('Notez vos dépenses en quelques secondes'),
+          findsOneWidget,
+        );
         expect(find.text('Commencer'), findsOneWidget);
         expect(find.text("J'ai déjà un compte"), findsOneWidget);
         expect(find.text('Passer'), findsNothing);
@@ -453,10 +479,7 @@ void main() {
 
       await pumpApp(tester, container);
 
-      expect(
-        find.text('Disponible même sans internet'),
-        findsOneWidget,
-      );
+      expect(find.text('Disponible même sans internet'), findsOneWidget);
     });
 
     testWidgets('session connectée et onboarding vu → directement l’accueil', (
@@ -514,10 +537,7 @@ void main() {
         await pumpApp(tester, container);
 
         // On est sur l'onboarding (première ouverture).
-        expect(
-          find.text('Disponible même sans internet'),
-          findsOneWidget,
-        );
+        expect(find.text('Disponible même sans internet'), findsOneWidget);
 
         // « Passer » → Inscription, marque vu, et ne renvoie pas à l'onboarding.
         await tester.tap(find.text('Passer'));
@@ -592,7 +612,10 @@ void main() {
         await tester.ensureVisible(find.text('Créer mon compte'));
         await tester.tap(find.text('Créer mon compte'));
         await tester.pump();
-        expect(find.text('Les mots de passe ne correspondent pas'), findsOneWidget);
+        expect(
+          find.text('Les mots de passe ne correspondent pas'),
+          findsOneWidget,
+        );
         await tester.enterText(
           find.byKey(const ValueKey('auth_confirmation_field')),
           'StrongPass123',
@@ -614,7 +637,10 @@ void main() {
         await tester.enterText(otpField, '123456');
         await tester.pump();
         expect(tester.widget<TextField>(otpField).controller!.text, '123456');
-        final verifyButton = find.widgetWithText(FilledButton, 'Vérifier mon adresse e-mail');
+        final verifyButton = find.widgetWithText(
+          FilledButton,
+          'Vérifier mon adresse e-mail',
+        );
         expect(verifyButton, findsOneWidget);
         expect(tester.widget<FilledButton>(verifyButton).onPressed, isNotNull);
         await tester.tap(verifyButton);

@@ -362,7 +362,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
-                      color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                      color: Theme.of(
+                        sheetContext,
+                      ).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -429,7 +431,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            'Gérez vos paramètres personnels',
+            'Gérez votre compte et vos préférences',
             style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
@@ -450,54 +452,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 title: 'Mes informations',
                 subtitle: 'Nom, email, photo de profil',
                 onTap: _showPersonalInfo,
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionBar(context, 'Sécurité'),
-          _card(
-            context,
-            children: [
-              _navTile(
-                context,
-                icon: Icons.security_rounded,
-                title: 'Sécurité du compte',
-                subtitle: 'Mot de passe, vérification en 2 étapes',
-                onTap: () => context.push('/account/settings'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionBar(context, 'Notifications'),
-          _card(
-            context,
-            children: [
-              _navTile(
-                context,
-                icon: Icons.notifications_rounded,
-                title: 'Mes notifications',
-                subtitle: 'Gérez vos alertes et préférences',
-                onTap: () => context.push('/notification-detection'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionBar(context, 'Apparence'),
-          _card(
-            context,
-            children: [
-              _navTile(
-                context,
-                icon: Icons.palette_rounded,
-                title: 'Apparence',
-                subtitle: 'Mode sombre, langue, devise',
-                onTap: () => _showAppearanceSheet(
-                  context,
-                  themeMode: themeMode,
-                  locale: locale,
-                  currency: currency,
-                  l10n: l10n,
-                ),
               ),
             ],
           ),
@@ -526,6 +480,42 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 title: 'Historique et données',
                 subtitle: 'Consultez votre historique et exportez vos rapports',
                 onTap: () => _goTab(1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _sectionBar(context, 'Paramètres'),
+          _card(
+            context,
+            children: [
+              _navTile(
+                context,
+                icon: Icons.security_rounded,
+                title: 'Sécurité du compte',
+                subtitle: 'Mot de passe, vérification en 2 étapes',
+                onTap: () => context.push('/account/settings'),
+              ),
+              const Divider(height: 1, indent: 60),
+              _navTile(
+                context,
+                icon: Icons.notifications_rounded,
+                title: 'Mes notifications',
+                subtitle: 'Gérez vos alertes et préférences',
+                onTap: () => context.push('/notification-detection'),
+              ),
+              const Divider(height: 1, indent: 60),
+              _navTile(
+                context,
+                icon: Icons.palette_rounded,
+                title: 'Apparence',
+                subtitle: 'Mode sombre, langue, devise',
+                onTap: () => _showAppearanceSheet(
+                  context,
+                  themeMode: themeMode,
+                  locale: locale,
+                  currency: currency,
+                  l10n: l10n,
+                ),
               ),
             ],
           ),
@@ -574,8 +564,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Text(
                   'Apparence',
                   style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 ListTile(
@@ -617,7 +607,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       value: locale.languageCode,
                       items: [
                         DropdownMenuItem(value: 'fr', child: Text(l10n.french)),
-                        DropdownMenuItem(value: 'en', child: Text(l10n.english)),
+                        DropdownMenuItem(
+                          value: 'en',
+                          child: Text(l10n.english),
+                        ),
                       ],
                       onChanged: (value) {
                         if (value != null) {
@@ -740,29 +733,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'Compte Personnel',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],
               ),
@@ -782,7 +753,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Se déconnecter ?'),
-        content: const Text('Tes données resteront enregistrées sur le serveur.'),
+        content: const Text(
+          'Tes données resteront enregistrées sur le serveur.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -894,12 +867,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: scheme.onSurface,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
             ),
           ),
         ],

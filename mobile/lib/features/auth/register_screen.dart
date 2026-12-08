@@ -78,7 +78,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
     if (!_accepted) {
-      setState(() => _error = 'Accepte les conditions et la politique de confidentialité pour continuer.');
+      setState(
+        () => _error =
+            'Accepte les conditions et la politique de confidentialité pour continuer.',
+      );
       return;
     }
     setState(() {
@@ -86,7 +89,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       _error = null;
     });
     try {
-      final challenge = await ref.read(authControllerProvider.notifier).requestRegistrationCode(
+      final challenge = await ref
+          .read(authControllerProvider.notifier)
+          .requestRegistrationCode(
             displayName: _name.text.trim(),
             email: _email.text.trim(),
             password: _password.text,
@@ -96,7 +101,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     } catch (error) {
       if (mounted) {
         final message = AuthController.messageFrom(error);
-        setState(() => _error = message.isEmpty ? 'Impossible d’envoyer le code. Vérifie ta connexion et réessaie.' : message);
+        setState(
+          () => _error = message.isEmpty
+              ? 'Impossible d’envoyer le code. Vérifie ta connexion et réessaie.'
+              : message,
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -106,10 +115,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = [scheme.error, Colors.deepOrange, Colors.amber, Colors.lightGreen, Colors.green];
+    final colors = [
+      scheme.error,
+      Colors.deepOrange,
+      Colors.amber,
+      Colors.lightGreen,
+      Colors.green,
+    ];
     final labels = ['', 'Faible', 'À renforcer', 'Correct', 'Bon', 'Fort'];
     return Scaffold(
-      appBar: AppBar(leading: IconButton(onPressed: _busy ? null : () => context.go('/login'), icon: const Icon(Icons.arrow_back)), title: const Text('Créer un compte')),
+      appBar: AppBar(
+        leading: IconButton(
+          onPressed: _busy ? null : () => context.go('/login'),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        title: const Text('Créer un compte'),
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -125,11 +146,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     children: [
                       const Center(child: AppLogo(size: 64)),
                       const SizedBox(height: 18),
-                      Text('Bienvenue sur MyBudget', textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                      Text(
+                        'Bienvenue sur MyBudget',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(height: 6),
-                      Text('Quelques informations pour commencer.', textAlign: TextAlign.center,
-                          style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text(
+                        'Quelques informations pour commencer.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
                       const SizedBox(height: 24),
                       TextFormField(
                         key: const ValueKey('auth_name_field'),
@@ -137,7 +165,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         textCapitalization: TextCapitalization.words,
                         autofillHints: const [AutofillHints.name],
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(labelText: 'Nom complet', prefixIcon: Icon(Icons.badge_outlined)),
+                        decoration: const InputDecoration(
+                          labelText: 'Nom complet',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                        ),
                         validator: (value) {
                           final name = (value ?? '').trim();
                           if (name.length < 2) return 'Saisis ton nom complet';
@@ -153,7 +184,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         autofillHints: const [AutofillHints.email],
                         textInputAction: TextInputAction.next,
                         autocorrect: false,
-                        decoration: const InputDecoration(labelText: 'Adresse e-mail', prefixIcon: Icon(Icons.email_outlined)),
+                        decoration: const InputDecoration(
+                          labelText: 'Adresse e-mail',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
                         validator: _validateEmail,
                       ),
                       const SizedBox(height: 14),
@@ -165,18 +199,46 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         autocorrect: false,
                         autofillHints: const [AutofillHints.newPassword],
                         textInputAction: TextInputAction.next,
-                        onChanged: (value) => setState(() => _strength = _passwordStrength(value)),
+                        onChanged: (value) => setState(
+                          () => _strength = _passwordStrength(value),
+                        ),
                         decoration: InputDecoration(
-                          labelText: 'Mot de passe', prefixIcon: const Icon(Icons.lock_outline),
-                          suffixIcon: IconButton(onPressed: () => setState(() => _showPassword = !_showPassword), icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined)),
+                          labelText: 'Mot de passe',
+                          helperText:
+                              '10 caractères minimum, une majuscule, une minuscule et un chiffre.',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          suffixIcon: IconButton(
+                            tooltip: _showPassword
+                                ? 'Masquer le mot de passe'
+                                : 'Afficher le mot de passe',
+                            onPressed: () =>
+                                setState(() => _showPassword = !_showPassword),
+                            icon: Icon(
+                              _showPassword
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                          ),
                         ),
                         validator: _validatePassword,
                       ),
                       if (_password.text.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        LinearProgressIndicator(value: _strength / 5, color: colors[_strength], minHeight: 5, borderRadius: BorderRadius.circular(99)),
+                        LinearProgressIndicator(
+                          value: _strength / 5,
+                          color: colors[_strength],
+                          minHeight: 5,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
                         const SizedBox(height: 4),
-                        Text('Robustesse : ${labels[_strength]}', style: TextStyle(color: colors[_strength], fontSize: 12, fontWeight: FontWeight.w600)),
+                        Text(
+                          'Robustesse : ${labels[_strength]}',
+                          style: TextStyle(
+                            color: colors[_strength],
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ],
                       const SizedBox(height: 14),
                       TextFormField(
@@ -188,31 +250,65 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         textInputAction: TextInputAction.done,
                         onFieldSubmitted: (_) => _busy ? null : _submit(),
                         decoration: InputDecoration(
-                          labelText: 'Confirmer le mot de passe', prefixIcon: const Icon(Icons.lock_reset_outlined),
-                          suffixIcon: IconButton(onPressed: () => setState(() => _showConfirmation = !_showConfirmation), icon: Icon(_showConfirmation ? Icons.visibility_off_outlined : Icons.visibility_outlined)),
+                          labelText: 'Confirmer le mot de passe',
+                          prefixIcon: const Icon(Icons.lock_reset_outlined),
+                          suffixIcon: IconButton(
+                            tooltip: _showConfirmation
+                                ? 'Masquer la confirmation du mot de passe'
+                                : 'Afficher la confirmation du mot de passe',
+                            onPressed: () => setState(
+                              () => _showConfirmation = !_showConfirmation,
+                            ),
+                            icon: Icon(
+                              _showConfirmation
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                          ),
                         ),
-                        validator: (value) => value != _password.text ? 'Les mots de passe ne correspondent pas' : null,
+                        validator: (value) => value != _password.text
+                            ? 'Les mots de passe ne correspondent pas'
+                            : null,
                       ),
                       const SizedBox(height: 8),
                       CheckboxListTile(
                         key: const ValueKey('auth_terms_checkbox'),
                         value: _accepted,
-                        onChanged: _busy ? null : (value) => setState(() { _accepted = value ?? false; _error = null; }),
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() {
+                                _accepted = value ?? false;
+                                _error = null;
+                              }),
                         controlAffinity: ListTileControlAffinity.leading,
                         contentPadding: EdgeInsets.zero,
-                        title: const Text("J'accepte les conditions d'utilisation et la politique de confidentialité", style: TextStyle(fontSize: 13)),
+                        title: const Text(
+                          "J'accepte les conditions d'utilisation et la politique de confidentialité",
+                          style: TextStyle(fontSize: 13),
+                        ),
                       ),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton.icon(
-                          onPressed: _busy ? null : () => context.push('/privacy-policy'),
-                          icon: const Icon(Icons.privacy_tip_outlined, size: 18),
-                          label: const Text('Lire la politique de confidentialité'),
+                          onPressed: _busy
+                              ? null
+                              : () => context.push('/privacy-policy'),
+                          icon: const Icon(
+                            Icons.privacy_tip_outlined,
+                            size: 18,
+                          ),
+                          label: const Text(
+                            'Lire la politique de confidentialité',
+                          ),
                         ),
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 4),
-                        Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: scheme.error)),
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: scheme.error),
+                        ),
                       ],
                       const SizedBox(height: 12),
                       SizedBox(
@@ -220,12 +316,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         child: FilledButton(
                           onPressed: _busy ? null : _submit,
                           child: _busy
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
                               : const Text('Créer mon compte'),
                         ),
                       ),
                       const SizedBox(height: 12),
-                      TextButton(onPressed: _busy ? null : () => context.go('/login'), child: const Text('Déjà un compte ? Se connecter')),
+                      TextButton(
+                        onPressed: _busy ? null : () => context.go('/login'),
+                        child: const Text('Déjà un compte ? Se connecter'),
+                      ),
                     ],
                   ),
                 ),

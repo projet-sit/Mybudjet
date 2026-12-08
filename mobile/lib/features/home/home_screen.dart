@@ -17,6 +17,8 @@ import '../../providers/wallet_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/cache_service.dart';
 import '../../services/transaction_pdf_export_service.dart';
+import '../../widgets/period_selector_bar.dart';
+import '../../providers/period_summary_provider.dart';
 import '../../widgets/transaction_tile.dart';
 import '../reset/reset_flow.dart';
 import '../transactions/transaction_detail_sheet.dart';
@@ -241,6 +243,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
           if (wallet != null) ...[
             const SizedBox(height: 14),
+            PeriodSelectorBar(
+              onPeriodChanged: () => ref.invalidate(periodSummaryProvider),
+            ),
+            const SizedBox(height: 12),
             if (dashboardState.value != null)
               _BudgetCard(dashboard: dashboardState.value!, wallet: wallet),
             const SizedBox(height: 18),

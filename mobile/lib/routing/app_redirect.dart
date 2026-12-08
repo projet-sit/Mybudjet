@@ -18,8 +18,6 @@ String? appRedirect({
   String? activeSpace,
   required String location,
 }) {
-  final effectiveSpaceChosen = spaceChosen ?? false;
-  final isEnterprise = activeSpace == 'enterprise';
   final isOnboarding = location == '/onboarding';
   final isAuthScreen = location == '/login' ||
       location == '/register' ||
@@ -27,13 +25,9 @@ String? appRedirect({
       location == '/privacy-policy' ||
       location == '/forgot-password';
   final isSplash = location == '/splash';
-  final isSpaceSelection = location == '/space-selection';
 
-  // Destination d'un utilisateur connecté, selon son espace actif.
-  String home() {
-    if (!effectiveSpaceChosen) return '/space-selection';
-    return isEnterprise ? '/enterprise/home' : '/home';
-  }
+  // Destination d'un utilisateur connecté : espace personnel uniquement.
+  String home() => '/home';
 
   // Onboarding pas encore vu : tout mène à l'onboarding.
   if (!onboardingSeen) {
@@ -48,23 +42,16 @@ String? appRedirect({
     if (authLoading) return null;
     return loggedIn ? home() : '/login';
   }
-  // Restauration en cours : /splash, sauf écrans d'auth et sélection d'espace.
+  // Restauration en cours : /splash, sauf écrans d'auth.
   if (authLoading) {
-    return (isAuthScreen || isSpaceSelection) ? null : '/splash';
+    return isAuthScreen ? null : '/splash';
   }
-  // Non connecté : tout le reste est protégé (la sélection d'espace aussi).
+  // Non connecté : tout le reste est protégé.
   if (!loggedIn) {
     return isAuthScreen ? null : '/login';
   }
   // Connecté : les écrans d'authentification sont interdits.
   if (isAuthScreen) return home();
-  // Connecté sans choix d'espace : la sélection s'impose.
-  if (!effectiveSpaceChosen && !isSpaceSelection) return '/space-selection';
-  // Choix déjà fait : la page de sélection n'a plus lieu d'être.
-  if (effectiveSpaceChosen && isSpaceSelection) return home();
-  // Espace entreprise actif : l'accueil personnel redirige vers l'espace
-  // entreprise (aucun mélange, aucune perte de l'espace choisi au redémarrage).
-  if (isEnterprise && location == '/home') return '/enterprise/home';
 
   return null;
 }

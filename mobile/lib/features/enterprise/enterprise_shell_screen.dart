@@ -30,6 +30,8 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
   int _tab = 0;
   EnterpriseProfile? _profile;
   List<EnterpriseDocument> _documents = [];
+  List<EnterpriseAccount> _accounts = [];
+  FinanceSummary? _finance;
   bool _loading = true;
 
   /// Vrai quand le serveur refuse l'accès faute d'abonnement valide (essai
@@ -48,6 +50,7 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
 
   Future<void> _load() async {
     EnterpriseProfile? profile;
+    List<EnterpriseAccount> accounts = const [];
     try {
       profile = await EnterpriseRepository.instance.getProfile();
     } catch (_) {
@@ -66,12 +69,25 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
         // intactes et redeviennent accessibles dès l'activation d'une offre.
         subscriptionRequired = _isSubscriptionRequired(error);
       }
+      try {
+        accounts = await EnterpriseRepository.instance.listAccounts();
+      } catch (_) {
+        // La trésorerie est consultable en lecture seule une fois l'essai
+        // terminé ; un échec ici ne doit pas masquer le tableau de bord.
+      }
+      try {
+        _finance = await EnterpriseRepository.instance.summary();
+      } catch (_) {
+        // Le résumé financier est consultable une fois l'essai terminé ;
+        // l'absence de résumé ne doit pas masquer le tableau de bord.
+      }
     }
 
     if (!mounted) return;
     setState(() {
       _profile = profile;
       _documents = documents;
+      _accounts = accounts;
       _subscriptionRequired = subscriptionRequired;
       _loading = false;
     });
@@ -171,7 +187,6 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
     }
 
     final invoices = _documents.where((d) => d.documentType == 'invoice');
-    final quotes = _documents.where((d) => d.documentType == 'quote');
     var collected = 0;
     var due = 0;
     var overdue = 0;
@@ -182,6 +197,18 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
       }
       if (doc.status == 'overdue') overdue++;
     }
+
+    // Métriques Pro : CA, dépenses, bénéfice, trésorerie, créances, dettes.
+    // Tous les montants restent des entiers XOF (jamais de flottants).
+    final caXof = collected;
+    final expenseXof = _finance?.expenseXof ?? 0;
+    final profitXof = caXof - expenseXof;
+    final treasuryXof = _finance?.balanceXof ??
+        _accounts.fold<int>(0, (sum, account) => sum + account.balance);
+    final payablesXof = _accounts
+        .where((account) => account.balance < 0)
+        .fold<int>(0, (sum, account) => sum - account.balance);
+
     final trial = profile.trial;
     final trialActive = trial?['active'] == true;
     final daysLeft = (trial?['daysLeft'] as num?)?.toInt() ?? 0;
@@ -355,13 +382,13 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
             ),
             const SizedBox(height: 16),
           ],
-          // Chiffres clés.
+          // Métriques Pro : CA, dépenses, bénéfice, trésorerie, créances, dettes.
           Row(
             children: [
               Expanded(
                 child: _metricCard(
-                  tr('Encaissé', 'Collected'),
-                  formatMoney(collected),
+                  tr('Chiffre d’affaires', 'Revenue'),
+                  formatMoney(caXof),
                   Icons.trending_up_rounded,
                   AppColors.incomeGreen,
                 ),
@@ -369,10 +396,19 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: _metricCard(
-                  tr('À encaisser', 'Outstanding'),
-                  formatMoney(due),
-                  Icons.pending_actions_outlined,
-                  AppColors.deepGreenDark,
+                  tr('Dépenses', 'Expenses'),
+                  formatMoney(expenseXof),
+                  Icons.trending_down_rounded,
+                  AppColors.expenseRed,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _metricCard(
+                  tr('Bénéfice', 'Profit'),
+                  formatMoney(profitXof),
+                  Icons.account_balance_wallet_outlined,
+                  scheme.primary,
                 ),
               ),
             ],
@@ -382,19 +418,28 @@ class _EnterpriseShellScreenState extends ConsumerState<EnterpriseShellScreen> {
             children: [
               Expanded(
                 child: _metricCard(
-                  tr('Factures', 'Invoices'),
-                  '${invoices.length}',
-                  Icons.receipt_long_outlined,
-                  scheme.primary,
+                  tr('Trésorerie', 'Treasury'),
+                  formatMoney(treasuryXof),
+                  Icons.account_balance_wallet_outlined,
+                  AppColors.deepGreenDark,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _metricCard(
-                  tr('Devis', 'Quotes'),
-                  '${quotes.length}',
-                  Icons.request_quote_outlined,
-                  AppColors.textMuted,
+                  tr('Créances', 'Receivables'),
+                  formatMoney(due),
+                  Icons.pending_actions_outlined,
+                  AppColors.deepGreenDark,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _metricCard(
+                  tr('Dettes', 'Payables'),
+                  formatMoney(payablesXof),
+                  Icons.receipt_long_outlined,
+                  AppColors.warning,
                 ),
               ),
             ],

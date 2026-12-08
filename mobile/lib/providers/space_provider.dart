@@ -20,7 +20,11 @@ class ActiveSpaceNotifier extends Notifier<String?> {
   static const enterprise = 'enterprise';
 
   @override
-  String? build() => _initial;
+  String? build() {
+    // Espace entreprise masqué côté mobile : un ancien choix « enterprise »
+    // (restauré au démarrage) bascule automatiquement sur le personnel.
+    return _initial == enterprise ? personal : _initial;
+  }
 
   /// Enregistre l'espace choisi (local, immédiat — la synchro serveur est
   /// gérée par `spacesProvider.select`).
@@ -59,13 +63,23 @@ class SpacesNotifier extends AsyncNotifier<SpacesState> {
 
   /// Aligne le choix local sur le dernier espace enregistré côté serveur
   /// (nouvel appareil, autre session). Ne touche à rien hors ligne.
+  ///
+  /// L'espace entreprise est masqué : un dernier espace « enterprise »
+  /// (ancien compte, ancienne version) bascule toujours sur le personnel.
   Future<void> _reconcileActiveSpace(SpacesState result) async {
     final last = result.lastSpace;
-    if (last != ActiveSpaceNotifier.personal &&
-        last != ActiveSpaceNotifier.enterprise) {
+    final active = ref.read(activeSpaceProvider);
+    if (last == ActiveSpaceNotifier.enterprise ||
+        active == ActiveSpaceNotifier.enterprise) {
+      if (active != ActiveSpaceNotifier.personal) {
+        await ref
+            .read(activeSpaceProvider.notifier)
+            .set(ActiveSpaceNotifier.personal);
+      }
       return;
     }
-    if (ref.read(activeSpaceProvider) == last) return;
+    if (last != ActiveSpaceNotifier.personal) return;
+    if (active == last) return;
     await ref.read(activeSpaceProvider.notifier).set(last!);
   }
 

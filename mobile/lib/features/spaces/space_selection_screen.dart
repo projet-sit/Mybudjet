@@ -20,7 +20,8 @@ class _SpaceSelectionScreenState extends ConsumerState<SpaceSelectionScreen> {
   @override
   void initState() {
     super.initState();
-    _selected = ref.read(activeSpaceProvider);
+    // Espace entreprise masqué : le personnel est l'unique choix proposé.
+    _selected = ref.read(activeSpaceProvider) ?? ActiveSpaceNotifier.personal;
   }
 
   @override
@@ -42,15 +43,6 @@ class _SpaceSelectionScreenState extends ConsumerState<SpaceSelectionScreen> {
             description:
                 'Gérer tes revenus, dépenses, budgets et objectifs d’épargne.',
             icon: Icons.account_balance_wallet_outlined,
-            scheme: scheme,
-          ),
-          const SizedBox(height: 12),
-          _spaceCard(
-            value: 'enterprise',
-            title: 'Espace entreprise',
-            description:
-                'Gérer la trésorerie, les devis et les factures de ton activité.',
-            icon: Icons.business_outlined,
             scheme: scheme,
           ),
           const SizedBox(height: 24),

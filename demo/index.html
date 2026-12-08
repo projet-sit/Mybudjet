@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyBudget — Démo interactive</title>
+  <meta name="description" content="Maquette cliquable de MyBudget : espace personnel, espace entreprise, abonnement et paiement SasPay." />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="interactive.css" />
+</head>
+<body>
+  <div class="stage" id="stage">
+    <!-- Panneau d'information -->
+    <aside class="panel">
+      <div class="brand">
+        <div class="brand-logo">M</div>
+        <div class="brand-text">
+          <strong>MyBudget</strong>
+          <span>Démo cliquable · v2</span>
+        </div>
+      </div>
+
+      <div class="info">
+        <div class="eyebrow" id="eyebrow">ÉCRAN 01 · DÉCOUVERTE</div>
+        <h1 id="title">Bienvenue</h1>
+        <p class="desc" id="desc"></p>
+        <div class="guide-label">À tester sur cet écran</div>
+        <ul class="points" id="points"></ul>
+      </div>
+
+      <nav class="chapters" id="chapters" aria-label="Chapitres"></nav>
+
+      <div class="panel-foot">
+        <div class="scenario-actions">
+          <button type="button" id="expire">Simuler la fin de l'essai</button>
+          <button type="button" id="reset">Réinitialiser la démo</button>
+        </div>
+        <div class="hint">
+          <kbd>←</kbd><kbd>→</kbd> visite guidée · le téléphone est entièrement cliquable
+        </div>
+      </div>
+    </aside>
+
+    <!-- Scène : téléphone -->
+    <main class="scene">
+      <button class="nav-arrow prev" id="prev" aria-label="Écran précédent">‹</button>
+
+      <div class="phone" id="phone">
+        <div class="phone-screen" id="screen" aria-live="polite"></div>
+        <div id="sheet"></div>
+        <div id="toast" role="status"></div>
+        <div class="island"></div>
+        <div class="home-indicator"></div>
+      </div>
+
+      <button class="nav-arrow next" id="next" aria-label="Écran suivant">›</button>
+    </main>
+
+    <!-- Contrôles -->
+    <footer class="controls">
+      <div class="dots" id="dots"></div>
+      <div class="counter" id="counter">01 / 14</div>
+      <button class="play" id="play" aria-label="Lecture automatique" title="Lecture automatique">▶</button>
+    </footer>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="views-common.js"></script>
+  <script src="views-enterprise.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

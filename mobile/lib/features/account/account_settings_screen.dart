@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/auth_provider.dart';
-import '../../providers/space_provider.dart';
 
 /// Réglages communs au compte, quel que soit l'espace actif.
 class AccountSettingsScreen extends ConsumerWidget {
@@ -13,7 +12,6 @@ class AccountSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final color = Theme.of(context).colorScheme;
     final session = ref.watch(authControllerProvider).value;
-    final activeSpace = ref.watch(activeSpaceProvider);
     final user = session?.user;
 
     return Scaffold(
@@ -37,18 +35,6 @@ class AccountSettingsScreen extends ConsumerWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.swap_horiz),
-                  title: const Text('Changer d’espace'),
-                  subtitle: Text(
-                    activeSpace == 'enterprise'
-                        ? 'Espace entreprise actif'
-                        : 'Espace personnel actif',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _switchSpace(context, ref),
-                ),
-                const Divider(height: 1),
-                ListTile(
                   leading: const Icon(Icons.lock_outline),
                   title: const Text('Modifier le mot de passe'),
                   subtitle: const Text(
@@ -56,14 +42,6 @@ class AccountSettingsScreen extends ConsumerWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _changePassword(context, ref),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.mail_outline),
-                  title: const Text('Invitations entreprise'),
-                  subtitle: const Text('Consulter les invitations reçues'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/enterprise/invitations'),
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -128,28 +106,6 @@ class AccountSettingsScreen extends ConsumerWidget {
       // La session locale est supprimée même si l'API est indisponible.
     }
     if (context.mounted) context.go('/login');
-  }
-
-  Future<void> _switchSpace(BuildContext context, WidgetRef ref) async {
-    final current = ref.read(activeSpaceProvider);
-    final next = current == 'enterprise' ? 'personal' : 'enterprise';
-    await ref.read(activeSpaceProvider.notifier).set(next);
-    try {
-      await ref.read(spacesProvider.notifier).select(next);
-    } catch (_) {
-      // Le choix local reste utilisable hors ligne.
-    }
-    if (!context.mounted) return;
-    if (next == 'personal') {
-      context.go('/home');
-      return;
-    }
-    final spaces = ref.read(spacesProvider).value;
-    context.go(
-      spaces?.isEnterpriseConfigured == true
-          ? '/enterprise/home'
-          : '/enterprise/setup',
-    );
   }
 
   Future<void> _changePassword(BuildContext context, WidgetRef ref) async {

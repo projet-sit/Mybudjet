@@ -77,7 +77,7 @@ class TransactionDetailSheet extends ConsumerWidget {
     final sign = isSavings ? '' : (isExpense ? '−' : '+');
     final accent = isExpense
         ? scheme.error
-        : (isSavings ? savingsNeutral : AppColors.incomeGreen);
+        : (isSavings ? scheme.onSurfaceVariant : AppColors.incomeGreen);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),

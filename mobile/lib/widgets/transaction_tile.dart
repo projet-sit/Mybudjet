@@ -115,13 +115,13 @@ class TransactionTile extends StatelessWidget {
     final accent = isExpense
         ? scheme.error
         : isSavings
-        ? savingsNeutral
+        ? scheme.onSurfaceVariant
         : AppColors.incomeGreen;
     final sign = isSavings ? '' : (isExpense ? '−' : '+');
     final iconBg = isSavings
-        ? savingsNeutral.withValues(alpha: 0.12)
+        ? scheme.onSurfaceVariant.withValues(alpha: 0.12)
         : scheme.primary.withValues(alpha: 0.12);
-    final iconColor = isSavings ? savingsNeutral : scheme.primary;
+    final iconColor = isSavings ? scheme.onSurfaceVariant : scheme.primary;
     final query = highlight?.trim() ?? '';
 
     return InkWell(

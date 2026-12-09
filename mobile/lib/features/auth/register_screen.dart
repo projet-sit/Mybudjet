@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/utils/password_policy.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../providers/auth_provider.dart';
 
@@ -63,14 +64,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   String? _validatePassword(String? value) {
-    final password = value ?? '';
-    if (password.length < 10 ||
-        !RegExp(r'[a-z]').hasMatch(password) ||
-        !RegExp(r'[A-Z]').hasMatch(password) ||
-        !RegExp(r'\d').hasMatch(password)) {
-      return '10 caractères minimum, avec une majuscule, une minuscule et un chiffre';
-    }
-    return null;
+    return passwordValidationError(value ?? '');
   }
 
   Future<void> _submit() async {
@@ -205,7 +199,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         decoration: InputDecoration(
                           labelText: 'Mot de passe',
                           helperText:
-                              '10 caractères minimum, une majuscule, une minuscule et un chiffre.',
+                              '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).',
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
                             tooltip: _showPassword

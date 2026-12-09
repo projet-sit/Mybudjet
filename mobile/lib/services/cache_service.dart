@@ -204,7 +204,6 @@ class CacheService {
       'theme_dark',
       'theme_mode',
       'language',
-      'budget_alerts',
       'onboarding_seen',
       'mybudget.session',
     };

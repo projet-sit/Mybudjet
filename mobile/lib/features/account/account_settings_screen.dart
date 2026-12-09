@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/utils/password_policy.dart';
 import '../../providers/auth_provider.dart';
 
 /// Réglages communs au compte, quel que soit l'espace actif.
@@ -162,14 +163,14 @@ class AccountSettingsScreen extends ConsumerWidget {
     next.dispose();
     confirmation.dispose();
     if (values == null || !context.mounted) return;
-    if (values[1].length < 6 || values[1] != values[2]) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Le nouveau mot de passe doit contenir au moins 6 caractères et les confirmations doivent correspondre.',
-          ),
-        ),
-      );
+    final passwordError = passwordValidationError(values[1]);
+    if (values[1] != values[2] || passwordError != null) {
+      final message = values[1] != values[2]
+          ? 'Les mots de passe ne correspondent pas.'
+          : passwordError!;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
       return;
     }
     try {

@@ -56,9 +56,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _ => state.code,
       };
 
-  Future<void> _toggleBudgetAlerts(bool value) =>
-      ref.read(alertsEnabledProvider.notifier).setEnabled(value);
-
   Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
     try {
       // Android : la caméra est une permission dangereuse → demande à chaud.
@@ -339,7 +336,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         lookupAppLocalizations(
           Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
         );
-    final alerts = ref.watch(alertsEnabledProvider).value ?? true;
     final photoPath = ref.watch(profilePhotoProvider).value;
     final name = (user?.displayName.trim().isNotEmpty ?? false)
         ? user!.displayName.trim()
@@ -427,14 +423,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 onTap: () => context.push('/account/settings'),
               ),
               const Divider(height: 1, indent: 60),
-              SwitchListTile.adaptive(
-                secondary: const Icon(Icons.notifications_rounded),
-                title: const Text('Alertes de budget'),
-                subtitle: const Text(
-                  'Afficher le badge et les alertes dans l’app',
-                ),
-                value: alerts,
-                onChanged: _toggleBudgetAlerts,
+              _navTile(
+                context,
+                icon: Icons.notifications_rounded,
+                title: 'Notifications',
+                subtitle: 'Consultez vos alertes financières',
+                onTap: () => context.push('/notifications'),
               ),
               const Divider(height: 1, indent: 60),
               _navTile(

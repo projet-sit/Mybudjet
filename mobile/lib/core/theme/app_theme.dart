@@ -17,14 +17,18 @@ abstract final class AppColors {
   static const textMuted = Color(0xFF5B7C94);
   static const line = Color(0xFFE0EFF8);
   static const warning = Color(0xFFF59E0B);
+  static const darkWarningText = Color(0xFFFFD166);
 
-  static const darkBg = Color(0xFF000000);
-  static const darkCard = Color(0xFF0A0A0A);
-  static const darkSurfaceRaised = Color(0xFF121212);
-  static const darkInk = Color(0xFFF5F5F5);
-  static const darkMuted = Color(0xFFB0B0B0);
-  static const darkLine = Color(0xFF2A2A2A);
-  static const darkSoft = Color(0xFF171717);
+  static Color warningText(Brightness brightness) =>
+      brightness == Brightness.dark ? darkWarningText : const Color(0xFFB45309);
+
+  static const darkBg = Color(0xFF101820);
+  static const darkCard = Color(0xFF17232E);
+  static const darkSurfaceRaised = Color(0xFF202D38);
+  static const darkInk = Color(0xFFEDF4F8);
+  static const darkMuted = Color(0xFFB6C4CE);
+  static const darkLine = Color(0xFF344452);
+  static const darkSoft = Color(0xFF1C2934);
 }
 
 abstract final class AppTheme {

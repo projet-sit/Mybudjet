@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../providers/notification_provider.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -206,7 +207,7 @@ class NotificationsScreen extends ConsumerWidget {
   Color _severityColor(String severity, ColorScheme scheme) =>
       switch (severity) {
         'info' => scheme.primary,
-        'warning' => const Color(0xFFF59E0B),
+        'warning' => AppColors.warningText(scheme.brightness),
         'important' => const Color(0xFFEA580C),
         'reached' || 'exceeded' => scheme.error,
         _ => scheme.primary,

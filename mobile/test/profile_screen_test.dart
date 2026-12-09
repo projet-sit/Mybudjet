@@ -32,11 +32,6 @@ class _TestLocaleController extends LocaleController {
   FutureOr<Locale> build() => const Locale('fr');
 }
 
-class _TestAlertsController extends AlertsController {
-  @override
-  FutureOr<bool> build() => true;
-}
-
 class _TestProfilePhotoController extends ProfilePhotoController {
   @override
   FutureOr<String?> build() => null;
@@ -67,7 +62,6 @@ void main() {
             walletControllerProvider.overrideWith(_TestWalletController.new),
             themeControllerProvider.overrideWith(_TestThemeController.new),
             localeControllerProvider.overrideWith(_TestLocaleController.new),
-            alertsEnabledProvider.overrideWith(_TestAlertsController.new),
             profilePhotoProvider.overrideWith(_TestProfilePhotoController.new),
             currencyControllerProvider.overrideWith(
               _TestCurrencyController.new,
@@ -98,15 +92,16 @@ void main() {
           )
           .dy;
       final settingsY = tester.getTopLeft(find.text('Paramètres')).dy;
-      final alertsY = tester.getTopLeft(find.text('Alertes de budget')).dy;
+      final notificationsY = tester.getTopLeft(find.text('Notifications')).dy;
       final appearanceY = tester.getTopLeft(find.text('Apparence')).dy;
       final logoutY = tester.getTopLeft(find.text('Se déconnecter')).dy;
 
       expect(informationY, lessThan(budgetsY));
       expect(budgetsY, lessThan(historyY));
       expect(historyY, lessThan(settingsY));
-      expect(settingsY, lessThan(alertsY));
-      expect(alertsY, lessThan(appearanceY));
+      expect(find.text('Alertes de budget'), findsNothing);
+      expect(settingsY, lessThan(notificationsY));
+      expect(notificationsY, lessThan(appearanceY));
       expect(appearanceY, lessThan(logoutY));
     },
   );
@@ -126,7 +121,6 @@ void main() {
             walletControllerProvider.overrideWith(_TestWalletController.new),
             themeControllerProvider.overrideWith(_TestThemeController.new),
             localeControllerProvider.overrideWith(_TestLocaleController.new),
-            alertsEnabledProvider.overrideWith(_TestAlertsController.new),
             profilePhotoProvider.overrideWith(_TestProfilePhotoController.new),
             currencyControllerProvider.overrideWith(
               _TestCurrencyController.new,

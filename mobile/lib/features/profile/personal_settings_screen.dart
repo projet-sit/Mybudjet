@@ -19,7 +19,6 @@ class PersonalSettingsScreen extends ConsumerWidget {
     final theme = ref.watch(themeControllerProvider).value ?? ThemeMode.system;
     final locale =
         ref.watch(localeControllerProvider).value ?? const Locale('fr');
-    final alerts = ref.watch(alertsEnabledProvider).value ?? true;
     final categories = ref.watch(categoriesProvider);
 
     return Scaffold(
@@ -93,14 +92,12 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   ),
                 ),
                 const Divider(height: 1),
-                SwitchListTile.adaptive(
-                  secondary: const Icon(Icons.notifications_outlined),
-                  title: const Text('Alertes de budget'),
-                  subtitle: const Text(
-                    'Afficher le badge et les alertes dans l’app.',
-                  ),
-                  value: alerts,
-                  onChanged: (value) => _setAlerts(ref, value),
+                ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: const Text('Notifications'),
+                  subtitle: const Text('Historique des alertes financières'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/notifications'),
                 ),
               ],
             ),
@@ -224,9 +221,6 @@ class PersonalSettingsScreen extends ConsumerWidget {
             ],
           ),
   );
-
-  Future<void> _setAlerts(WidgetRef ref, bool enabled) =>
-      ref.read(alertsEnabledProvider.notifier).setEnabled(enabled);
 
   Future<void> _addCategory(BuildContext context, WidgetRef ref) async {
     final values = await _categoryDialog(context, title: 'Nouvelle catégorie');

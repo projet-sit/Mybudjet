@@ -30,7 +30,7 @@ const register = async (label) => {
   const email = `fin_${label}_${Date.now()}_${Math.floor(Math.random() * 1e6)}@mybudget.app`;
   const res = await api('/auth/register', {
     method: 'POST',
-    body: { displayName: `Test ${label}`, email, password: 'secret123' },
+    body: { displayName: `Test ${label}`, email, password: 'StrongPass123' },
   });
   assert.equal(res.status, 201, 'register doit aboutir');
   return res.json.data.tokens.accessToken;

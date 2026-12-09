@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
+const { validatePassword } = require('../utils/passwordPolicy');
 const userRepository = require('../repositories/userRepository');
 const tokenRepository = require('../repositories/tokenRepository');
 const { query, withTransaction } = require('../config/db');
@@ -71,9 +72,7 @@ async function register({ displayName, email, phone, password }) {
   if (mail && !EMAIL_RE.test(mail)) {
     throw ApiError.validation('Adresse e-mail invalide', { field: 'email' });
   }
-  if (pass.length < 6) {
-    throw ApiError.validation('Le mot de passe doit contenir au moins 6 caractères', { field: 'password' });
-  }
+  validatePassword(pass);
 
   if (tel) {
     const existingPhone = await userRepository.findByPhone(tel);
@@ -109,9 +108,7 @@ function registrationValues({ displayName, email, phone, password, acceptedTerms
   if (!EMAIL_RE.test(mail)) {
     throw ApiError.validation('Une adresse e-mail valide est requise pour vérifier le compte', { field: 'email' });
   }
-  if (pass.length < 10 || !/[a-z]/.test(pass) || !/[A-Z]/.test(pass) || !/\d/.test(pass)) {
-    throw ApiError.validation('Le mot de passe doit contenir 10 caractères au minimum, avec une majuscule, une minuscule et un chiffre', { field: 'password' });
-  }
+  validatePassword(pass);
   if (acceptedTerms !== true) {
     throw ApiError.validation('Tu dois accepter les conditions et la politique de confidentialité', { field: 'acceptedTerms' });
   }
@@ -448,9 +445,7 @@ async function logout({ refreshToken }) {
 async function changePassword({ userId, currentPassword, newPassword }) {
   const current = String(currentPassword || '');
   const next = String(newPassword || '');
-  if (next.length < 6 || next.length > 128) {
-    throw ApiError.validation('Le nouveau mot de passe doit contenir entre 6 et 128 caractères', { field: 'newPassword' });
-  }
+  validatePassword(next, 'newPassword');
   const user = await userRepository.findById(userId);
   if (!user || !(await bcrypt.compare(current, user.password_hash))) {
     throw ApiError.unauthorized('Mot de passe actuel incorrect');
@@ -489,9 +484,7 @@ async function forgotPassword({ email }) {
 
 async function resetPassword({ token, newPassword }) {
   const pass = String(newPassword || '');
-  if (pass.length < 6) {
-    throw ApiError.validation('Le mot de passe doit contenir au moins 6 caractères', { field: 'newPassword' });
-  }
+  validatePassword(pass, 'newPassword');
   if (!token) {
     throw ApiError.validation('Token de réinitialisation manquant', { field: 'token' });
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/password_policy.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../services/auth_repository.dart';
 
@@ -18,6 +19,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   final _tokenController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmationController = TextEditingController();
   bool _loading = false;
   bool _obscure = true;
   int _step = 0; // 0 = demande, 1 = réinitialisation
@@ -28,6 +30,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     _emailController.dispose();
     _tokenController.dispose();
     _passwordController.dispose();
+    _confirmationController.dispose();
     super.dispose();
   }
 
@@ -49,8 +52,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         _step = 1;
         _tokenController.text = token; // Pré-rempli en développement.
       });
-          } catch (e) {
-      setState(() => _error = 'Impossible de demander une réinitialisation. Réessaie.');
+    } catch (e) {
+      setState(
+        () => _error = 'Impossible de demander une réinitialisation. Réessaie.',
+      );
     } finally {
       setState(() => _loading = false);
     }
@@ -61,8 +66,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       setState(() => _error = 'Code de réinitialisation requis');
       return;
     }
-    if (_passwordController.text.length < 6) {
-      setState(() => _error = 'Nouveau mot de passe : au moins 6 caractères');
+    final passwordError = passwordValidationError(_passwordController.text);
+    if (passwordError != null) {
+      setState(() => _error = passwordError);
+      return;
+    }
+    if (_passwordController.text != _confirmationController.text) {
+      setState(() => _error = 'Les mots de passe ne correspondent pas');
       return;
     }
     setState(() {
@@ -96,18 +106,26 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 24),
-              const Icon(Icons.lock_reset_outlined, size: 64, color: AppColors.deepGreen),
+              const Icon(
+                Icons.lock_reset_outlined,
+                size: 64,
+                color: AppColors.deepGreen,
+              ),
               const SizedBox(height: 16),
               Text(
                 _step == 0 ? 'Récupère ton accès' : 'Nouveau mot de passe',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.onSurface,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 _step == 0
                     ? 'Entre ton e-mail pour recevoir un code de réinitialisation.'
-                    : 'Choisis un nouveau mot de passe (6 caractères minimum).',
+                    : 'Choisis un nouveau mot de passe robuste et confirme-le.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
@@ -135,28 +153,58 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   obscureText: _obscure,
                   decoration: InputDecoration(
                     hintText: 'Nouveau mot de passe',
+                    helperText:
+                        '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).',
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                      ),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _confirmationController,
+                  obscureText: _obscure,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _loading ? null : _reset(),
+                  decoration: const InputDecoration(
+                    hintText: 'Confirmer le nouveau mot de passe',
+                    prefixIcon: Icon(Icons.lock_reset_outlined),
                   ),
                 ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 16),
-                Text(_error!, style: const TextStyle(color: AppColors.expenseRed), textAlign: TextAlign.center),
+                Text(
+                  _error!,
+                  style: const TextStyle(color: AppColors.expenseRed),
+                  textAlign: TextAlign.center,
+                ),
               ],
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: _loading ? null : (_step == 0 ? _requestReset : _reset),
+                onPressed: _loading
+                    ? null
+                    : (_step == 0 ? _requestReset : _reset),
                 child: _loading
                     ? const SizedBox(
                         height: 22,
                         width: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: Colors.white,
+                        ),
                       )
-                    : Text(_step == 0 ? 'Envoyer le code' : 'Réinitialiser le mot de passe'),
+                    : Text(
+                        _step == 0
+                            ? 'Envoyer le code'
+                            : 'Réinitialiser le mot de passe',
+                      ),
               ),
             ],
           ),
@@ -165,4 +213,3 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     );
   }
 }
-

@@ -3,6 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mybudget/features/auth/register_screen.dart';
 
 void main() {
+  testWidgets('refuse en ligne les mots de passe dépassant 72 octets', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('auth_password_field')),
+      'Aa1${'x' * 70}',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('72 octets'), findsOneWidget);
+  });
+
   testWidgets(
     'le formulaire reste parcourable sur petit écran et texte agrandi',
     (tester) async {
@@ -22,12 +36,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('ulrich@example.com'), findsOneWidget);
-      expect(
-        find.text(
-          '10 caractères minimum, une majuscule, une minuscule et un chiffre.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining('10 caractères minimum'), findsOneWidget);
+      expect(find.textContaining('72 octets maximum'), findsOneWidget);
       expect(find.byTooltip('Afficher le mot de passe'), findsOneWidget);
       expect(
         find.byTooltip('Afficher la confirmation du mot de passe'),

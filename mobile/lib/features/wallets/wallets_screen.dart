@@ -108,7 +108,9 @@ class WalletsScreen extends ConsumerWidget {
                     'Le solde d’ouverture est le montant déjà présent sur ce compte.',
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                      color: Theme.of(
+                        sheetContext,
+                      ).colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -137,7 +139,10 @@ class WalletsScreen extends ConsumerWidget {
                     const SizedBox(height: 10),
                     Text(
                       error!,
-                      style: TextStyle(color: Theme.of(sheetContext).colorScheme.error, fontSize: 12),
+                      style: TextStyle(
+                        color: Theme.of(sheetContext).colorScheme.error,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                   const SizedBox(height: 18),
@@ -158,11 +163,13 @@ class WalletsScreen extends ConsumerWidget {
                         await ref
                             .read(walletControllerProvider.notifier)
                             .create(
-                          name: name,
-                          initialAmount: amount,
-                          startDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
-                          currency: code,
-                        );
+                              name: name,
+                              initialAmount: amount,
+                              startDate: DateFormat(
+                                'yyyy-MM-dd',
+                              ).format(DateTime.now()),
+                              currency: code,
+                            );
                         ref.invalidate(walletControllerProvider);
                         if (context.mounted) {
                           Navigator.of(sheetContext).pop();
@@ -189,10 +196,7 @@ class WalletsScreen extends ConsumerWidget {
 }
 
 class _WalletCard extends StatelessWidget {
-  const _WalletCard({
-    required this.wallet,
-    required this.hidden,
-  });
+  const _WalletCard({required this.wallet, required this.hidden});
 
   final Wallet wallet;
   final bool hidden;
@@ -207,14 +211,14 @@ class _WalletCard extends StatelessWidget {
           wallet.name,
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
-        subtitle: Text(
-          '••••',
-          style: const TextStyle(fontSize: 12),
-        ),
+        subtitle: Text('••••', style: const TextStyle(fontSize: 12)),
         trailing: wallet.available > 0
             ? Text(
                 'Disponible : ${formatMoneyCurrent(wallet.available)}',
-                style: const TextStyle(fontSize: 11, color: Colors.green),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(context).colorScheme.tertiary,
+                ),
               )
             : null,
         onTap: () {

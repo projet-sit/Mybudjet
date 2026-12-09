@@ -169,7 +169,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final color = b.percent >= 100
         ? scheme.error
         : b.percent >= 75
-        ? AppColors.warning
+        ? AppColors.warningText(Theme.of(context).brightness)
         : scheme.primary;
 
     return Container(

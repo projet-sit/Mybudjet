@@ -101,37 +101,3 @@ class LocaleController extends AsyncNotifier<Locale> {
 
 final localeControllerProvider =
     AsyncNotifierProvider<LocaleController, Locale>(LocaleController.new);
-
-/// Alertes de budget activées/désactivées (Profil).
-class AlertsController extends AsyncNotifier<bool> {
-  static const _key = 'budget_alerts';
-
-  @override
-  FutureOr<bool> build() async {
-    final prefs = await SharedPreferences.getInstance();
-    final userId = ref.watch(authControllerProvider).value?.user.id;
-    final accountKey = userId == null ? null : _preferenceKey(_key, userId);
-    final saved = userId == null
-        ? prefs.getBool(_key)
-        : prefs.getBool(accountKey!);
-    if (saved != null) return saved;
-    if (userId != null && prefs.containsKey(_key)) {
-      final migrated = prefs.getBool(_key) ?? true;
-      await prefs.setBool(accountKey!, migrated);
-      await prefs.remove(_key);
-      return migrated;
-    }
-    return true;
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    final userId = ref.read(authControllerProvider).value?.user.id;
-    await prefs.setBool(_preferenceKey(_key, userId), enabled);
-    state = AsyncData(enabled);
-  }
-}
-
-final alertsEnabledProvider = AsyncNotifierProvider<AlertsController, bool>(
-  AlertsController.new,
-);

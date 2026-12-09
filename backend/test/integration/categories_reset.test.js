@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startApp } = require('./setup.e2e');
 
-const PASSWORD = 'password123';
+const PASSWORD = 'StrongPass123';
 const TODAY = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
 
 async function postJson(baseUrl, path, body, token, headers = {}) {

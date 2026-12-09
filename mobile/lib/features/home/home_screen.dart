@@ -15,7 +15,6 @@ import '../../providers/sync_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/app_prefs_provider.dart';
 import '../../providers/notification_provider.dart';
 import '../../providers/period_filter_provider.dart';
 import '../../services/cache_service.dart';
@@ -78,6 +77,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final warningText = AppColors.warningText(Theme.of(context).brightness);
     ref.listen(notificationControllerProvider, (previous, next) {
       final previousIds =
           previous?.value?.items.map((item) => item.id).toSet() ??
@@ -85,9 +85,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       final newest = next.value?.items
           .where((item) => !previousIds.contains(item.id))
           .firstOrNull;
-      if (previous?.value == null ||
-          newest == null ||
-          !(ref.read(alertsEnabledProvider).value ?? true)) {
+      if (previous?.value == null || newest == null) {
         return;
       }
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -211,7 +209,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ? Icons.wifi_off_rounded
                         : Icons.cloud_sync_outlined,
                     size: 18,
-                    color: const Color(0xFFD97706),
+                    color: warningText,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -219,19 +217,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       offline
                           ? 'Hors ligne — dernières données connues'
                           : '${sync.pendingCount} opération${sync.pendingCount > 1 ? 's' : ''} en attente de synchronisation',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFFB45309),
+                        color: warningText,
                       ),
                     ),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.refresh_rounded,
                       size: 18,
-                      color: Color(0xFFB45309),
+                      color: warningText,
                     ),
                     onPressed: () async {
                       await ref
@@ -443,10 +441,8 @@ class _HeroCard extends ConsumerWidget {
       0,
       wallet.balance,
     );
-    final alertsEnabled = ref.watch(alertsEnabledProvider).value ?? true;
-    final unreadCount = alertsEnabled
-        ? ref.watch(notificationControllerProvider).value?.unreadCount ?? 0
-        : 0;
+    final unreadCount =
+        ref.watch(notificationControllerProvider).value?.unreadCount ?? 0;
 
     return Container(
       key: const ValueKey('hero-card'),

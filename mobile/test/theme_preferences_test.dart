@@ -24,9 +24,19 @@ class _SignedInController extends AuthController {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('dark surfaces use true black and near-black layers', () {
-    expect(AppTheme.dark.scaffoldBackgroundColor, const Color(0xFF000000));
-    expect(AppTheme.dark.colorScheme.surface, const Color(0xFF0A0A0A));
+  test('dark surfaces use layered charcoal colors with readable contrast', () {
+    expect(AppTheme.dark.scaffoldBackgroundColor, const Color(0xFF101820));
+    expect(AppTheme.dark.colorScheme.surface, const Color(0xFF17232E));
+    expect(
+      AppTheme.dark.inputDecorationTheme.fillColor,
+      const Color(0xFF202D38),
+    );
+    expect(AppTheme.dark.colorScheme.onSurface, const Color(0xFFEDF4F8));
+    expect(AppColors.warningText(Brightness.dark), const Color(0xFFFFD166));
+    expect(
+      AppTheme.dark.scaffoldBackgroundColor,
+      isNot(AppTheme.dark.colorScheme.surface),
+    );
   });
 
   test('theme mode and locale preferences persist', () async {
@@ -88,56 +98,45 @@ void main() {
     },
   );
 
-  test(
-    'legacy locale and alert preferences migrate to the first account',
-    () async {
-      SharedPreferences.setMockInitialValues({
-        'app_locale': 'en',
-        'budget_alerts': false,
-      });
-      final firstUser = ProviderContainer(
-        overrides: [
-          authControllerProvider.overrideWith(
-            () => _SignedInController('user-1'),
-          ),
-        ],
-      );
-      addTearDown(firstUser.dispose);
-      await firstUser.read(authControllerProvider.future);
+  test('legacy locale preference migrates to the first account', () async {
+    SharedPreferences.setMockInitialValues({'app_locale': 'en'});
+    final firstUser = ProviderContainer(
+      overrides: [
+        authControllerProvider.overrideWith(
+          () => _SignedInController('user-1'),
+        ),
+      ],
+    );
+    addTearDown(firstUser.dispose);
+    await firstUser.read(authControllerProvider.future);
 
-      expect(
-        (await firstUser.read(localeControllerProvider.future)).languageCode,
-        'en',
-      );
-      expect(await firstUser.read(alertsEnabledProvider.future), isFalse);
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('app_locale_user-1'), 'en');
-      expect(prefs.getBool('budget_alerts_user-1'), isFalse);
-      expect(prefs.containsKey('app_locale'), isFalse);
-      expect(prefs.containsKey('budget_alerts'), isFalse);
+    expect(
+      (await firstUser.read(localeControllerProvider.future)).languageCode,
+      'en',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('app_locale_user-1'), 'en');
+    expect(prefs.containsKey('app_locale'), isFalse);
 
-      final secondUser = ProviderContainer(
-        overrides: [
-          authControllerProvider.overrideWith(
-            () => _SignedInController('user-2'),
-          ),
-        ],
-      );
-      addTearDown(secondUser.dispose);
-      await secondUser.read(authControllerProvider.future);
-      expect(
-        (await secondUser.read(localeControllerProvider.future)).languageCode,
-        'fr',
-      );
-      expect(await secondUser.read(alertsEnabledProvider.future), isTrue);
-    },
-  );
+    final secondUser = ProviderContainer(
+      overrides: [
+        authControllerProvider.overrideWith(
+          () => _SignedInController('user-2'),
+        ),
+      ],
+    );
+    addTearDown(secondUser.dispose);
+    await secondUser.read(authControllerProvider.future);
+    expect(
+      (await secondUser.read(localeControllerProvider.future)).languageCode,
+      'fr',
+    );
+  });
 
   test('clearing financial caches keeps account-scoped preferences', () async {
     SharedPreferences.setMockInitialValues({
       'theme_mode_user-1': 'dark',
       'app_locale_user-1': 'en',
-      'budget_alerts_user-1': false,
       'cache_dashboard_wallet-1': '{}',
     });
 
@@ -146,7 +145,6 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('theme_mode_user-1'), 'dark');
     expect(prefs.getString('app_locale_user-1'), 'en');
-    expect(prefs.getBool('budget_alerts_user-1'), false);
     expect(prefs.containsKey('cache_dashboard_wallet-1'), isFalse);
   });
 }

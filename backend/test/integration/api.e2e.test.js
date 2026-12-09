@@ -35,7 +35,7 @@ const setupWallet = async () => {
   const email = `e2e_${Date.now()}_${Math.floor(Math.random() * 1e6)}@mybudget.app`;
   const register = await api('/auth/register', {
     method: 'POST',
-    body: { displayName: 'E2E Testeur', email, password: 'secret123' },
+    body: { displayName: 'E2E Testeur', email, password: 'StrongPass123' },
   });
   assert.equal(register.status, 201, 'register doit aboutir');
   const token = register.json.data.tokens.accessToken;
@@ -63,6 +63,21 @@ test('santé publique + healthcheck', async () => {
   const res = await api('/health');
   assert.equal(res.status, 200);
   assert.equal(res.json.data.service, 'MYBUDGET API');
+});
+
+test('legacy registration rejects passwords below the shared account policy', async () => {
+  app = await startApp();
+  const response = await api('/auth/register', {
+    method: 'POST',
+    body: {
+      displayName: 'Mot de passe faible',
+      email: `weak_${Date.now()}@mybudget.app`,
+      password: 'secret123',
+    },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(response.json.error.code, 'VALIDATION_ERROR');
+  assert.equal(response.json.error.details.field, 'password');
 });
 
 test('migration admin: accepte les anciens JWT à la version initiale, révoque les sessions et bloque les comptes suspendus', async () => {

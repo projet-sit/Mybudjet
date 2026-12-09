@@ -130,8 +130,8 @@ async function forgotPassword(req, res, next) {
 
 async function resetPassword(req, res, next) {
   try {
-    const { token, newPassword } = parseBody(req.body, ['token', 'newPassword']);
-    await authService.resetPassword({ token, newPassword });
+    const { email, token, newPassword } = parseBody(req.body, ['email', 'token', 'newPassword']);
+    await authService.resetPassword({ email, token, newPassword });
     return success(res, { passwordReset: true });
   } catch (err) {
     return next(err);

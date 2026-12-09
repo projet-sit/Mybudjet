@@ -6,19 +6,26 @@ const { startApp } = require('./setup.e2e');
 
 let app;
 let originalSend;
+let originalResetSend;
 let sent;
 
 async function setup(t) {
   app = await startApp();
   const delivery = require('../../src/services/emailDeliveryService');
   originalSend = delivery.sendRegistrationCode;
+  originalResetSend = delivery.sendPasswordResetCode;
   sent = [];
   delivery.sendRegistrationCode = async (message) => {
     sent.push(message);
     return { delivered: 'test' };
   };
+  delivery.sendPasswordResetCode = async (message) => {
+    sent.push({ ...message, purpose: 'password-reset' });
+    return { delivered: 'test' };
+  };
   t.after(async () => {
     delivery.sendRegistrationCode = originalSend;
+    delivery.sendPasswordResetCode = originalResetSend;
     if (app?.server) await new Promise((resolve) => app.server.close(resolve));
     if (app?.pool) await app.pool.end();
     app = null;
@@ -39,6 +46,61 @@ async function request(path, body, method = 'POST', token) {
 
 afterEach(async () => {
   // Per-test cleanup is registered with t.after so each in-memory DB is isolated.
+});
+
+test('password reset emails a short-lived OTP, limits guesses and changes the password', async (t) => {
+  await setup(t);
+  const email = 'reset.user@example.test';
+  const payload = {
+    displayName: 'Reset User',
+    email,
+    password: 'StrongPass123',
+    acceptedTerms: true,
+  };
+  const registration = await request('/auth/register/request-code', payload);
+  const verified = await request('/auth/register/verify-code', {
+    challengeId: registration.json.data.challengeId,
+    code: sent[0].code,
+  });
+  assert.equal(verified.status, 201);
+
+  const requested = await request('/auth/forgot-password', { email });
+  assert.equal(requested.status, 200);
+  assert.deepEqual(requested.json.data, { delivered: 'accepted' });
+  const resetMail = sent.find((message) => message.purpose === 'password-reset');
+  assert.match(resetMail.code, /^\d{6}$/);
+  const tokenRow = (await app.pool.query(
+    'SELECT token_hash, attempts, expires_at FROM password_reset_tokens WHERE user_id = $1',
+    [verified.json.data.user.id],
+  )).rows[0];
+  assert.equal(tokenRow.token_hash, crypto.createHash('sha256').update(resetMail.code).digest('hex'));
+  assert.equal(tokenRow.attempts, 0);
+  assert.ok(new Date(tokenRow.expires_at).getTime() < Date.now() + 11 * 60_000);
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const wrong = await request('/auth/reset-password', {
+      email,
+      token: '999999',
+      newPassword: 'StrongPass456',
+    });
+    assert.equal(wrong.status, 409);
+  }
+  const locked = await request('/auth/reset-password', {
+    email,
+    token: resetMail.code,
+    newPassword: 'StrongPass456',
+  });
+  assert.equal(locked.status, 409);
+
+  await request('/auth/forgot-password', { email });
+  const replacement = sent.filter((message) => message.purpose === 'password-reset').at(-1);
+  const changed = await request('/auth/reset-password', {
+    email,
+    token: replacement.code,
+    newPassword: 'StrongPass789',
+  });
+  assert.equal(changed.status, 200);
+  assert.equal((await request('/auth/login', { email, password: 'StrongPass789' })).status, 200);
 });
 
 test('email signup remains pending until OTP, then verifies once and permits sessions', async (t) => {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/app_localizations.dart';
 import '../providers/period_filter_provider.dart';
 
 class PeriodSelectorBar extends ConsumerWidget {
@@ -12,6 +13,8 @@ class PeriodSelectorBar extends ConsumerWidget {
     final period = ref.watch(periodFilterProvider);
     final notifier = ref.read(periodFilterProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
+    final locale = Localizations.localeOf(context);
+    final l10n = AppLocalizations.of(context) ?? lookupAppLocalizations(locale);
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
     final canGoForward = period.endDate.isBefore(todayDate);
@@ -30,7 +33,7 @@ class PeriodSelectorBar extends ConsumerWidget {
             children: [
               _modeChip(
                 context,
-                label: 'Semaine',
+                label: l10n.week,
                 selected: period.mode == PeriodMode.weekly,
                 onTap: () {
                   notifier.setMode(PeriodMode.weekly);
@@ -40,36 +43,11 @@ class PeriodSelectorBar extends ConsumerWidget {
               const SizedBox(width: 6),
               _modeChip(
                 context,
-                label: 'Mois',
+                label: l10n.month,
                 selected: period.mode == PeriodMode.monthly,
                 onTap: () {
                   notifier.setMode(PeriodMode.monthly);
                   onPeriodChanged?.call();
-                },
-              ),
-              const SizedBox(width: 6),
-              _modeChip(
-                context,
-                label: 'Personnalisé',
-                selected: period.mode == PeriodMode.custom,
-                onTap: () async {
-                  final picked = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2035),
-                    initialDateRange: DateTimeRange(
-                      start: period.startDate,
-                      end: period.endDate,
-                    ),
-                    locale: const Locale('fr'),
-                  );
-                  if (picked != null) {
-                    notifier.setCustomRange(picked.start, picked.end);
-                    onPeriodChanged?.call();
-                  } else if (period.mode != PeriodMode.custom) {
-                    notifier.setMode(PeriodMode.custom);
-                    onPeriodChanged?.call();
-                  }
                 },
               ),
             ],
@@ -96,7 +74,7 @@ class PeriodSelectorBar extends ConsumerWidget {
                     child: Column(
                       children: [
                         Text(
-                          period.label,
+                          period.labelFor(locale.languageCode),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 14,
@@ -114,8 +92,8 @@ class PeriodSelectorBar extends ConsumerWidget {
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(
                                 period.mode == PeriodMode.monthly
-                                    ? 'Revenir à ce mois'
-                                    : 'Revenir à aujourd’hui',
+                                    ? l10n.returnToMonth
+                                    : l10n.returnToToday,
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -189,7 +167,7 @@ class PeriodSelectorBar extends ConsumerWidget {
       initialDate: period.anchorDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
-      locale: const Locale('fr'),
+      locale: Localizations.localeOf(context),
     );
     if (picked != null) {
       notifier.selectMonth(picked.year, picked.month);

@@ -91,6 +91,55 @@ async function sendRegistrationCode({ email, name, code, expiresMinutes }, depen
   return { delivered: 'email' };
 }
 
+async function sendPasswordResetCode({ email, code, expiresMinutes }, dependencies = {}) {
+  const configuration = dependencies.env || env;
+  const ResendClient = dependencies.Resend || Resend;
+  const createTransport = dependencies.createTransport || nodemailer.createTransport;
+  const request = dependencies.fetch || globalThis.fetch;
+  if (!isConfigured(configuration)) {
+    throw new ApiError(503, 'RESET_DELIVERY_UNAVAILABLE', "L'envoi du code de réinitialisation n'est pas configuré.");
+  }
+
+  const subject = 'Code de réinitialisation du mot de passe — MyBudget';
+  const text = `Voici votre code de réinitialisation MyBudget : ${code}\n\nCe code expire dans ${expiresMinutes} minutes. Ne le partagez avec personne. Si vous n'avez pas demandé cette réinitialisation, ignorez cet e-mail.`;
+  const html = `<div style="font-family:Arial,sans-serif;color:#0f172a;padding:24px"><h2>Réinitialisation du mot de passe</h2><p>Utilisez ce code pour choisir un nouveau mot de passe MyBudget :</p><p style="padding:16px;text-align:center;background:#eff6ff;border-radius:12px;color:#075985;font-size:30px;font-weight:bold;letter-spacing:8px">${escapeHtml(code)}</p><p>Ce code expire dans <strong>${expiresMinutes} minutes</strong>. Ne le partagez avec personne.</p><p>Si vous n'avez pas demandé cette réinitialisation, ignorez cet e-mail.</p><p>L'équipe MyBudget</p></div>`;
+
+  if (configuration.resend.apiKey && configuration.resend.from) {
+    const { error } = await new ResendClient(configuration.resend.apiKey).emails.send({ from: configuration.resend.from, to: [email], subject, text, html });
+    if (error) throw new ApiError(502, 'RESET_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
+    return { delivered: 'resend' };
+  }
+  if (configuration.brevo.apiKey && configuration.brevo.fromEmail) {
+    let response;
+    try {
+      response = await request('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: { accept: 'application/json', 'api-key': configuration.brevo.apiKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sender: { name: configuration.brevo.fromName || 'MyBudget', email: configuration.brevo.fromEmail },
+          to: [{ email }], subject, textContent: text, htmlContent: html,
+        }),
+      });
+    } catch (_) {
+      throw new ApiError(502, 'RESET_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
+    }
+    if (!response.ok) throw new ApiError(502, 'RESET_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
+    return { delivered: 'brevo' };
+  }
+  try {
+    const transport = createTransport({
+      host: configuration.smtp.host,
+      port: configuration.smtp.port,
+      secure: configuration.smtp.secure,
+      auth: configuration.smtp.user ? { user: configuration.smtp.user, pass: configuration.smtp.password || '' } : undefined,
+    });
+    await transport.sendMail({ from: configuration.smtp.from, to: email, subject, text, html });
+  } catch (_) {
+    throw new ApiError(502, 'RESET_DELIVERY_FAILED', "L'envoi du code a échoué. Réessaie plus tard.");
+  }
+  return { delivered: 'email' };
+}
+
 async function sendEnterpriseInvitation({ email, name, companyName, inviterName, expiresDays }, dependencies = {}) {
   const configuration = dependencies.env || env;
   const ResendClient = dependencies.Resend || Resend;
@@ -132,4 +181,4 @@ function escapeHtml(value) {
   })[char]);
 }
 
-module.exports = { isConfigured, sendRegistrationCode, sendEnterpriseInvitation };
+module.exports = { isConfigured, sendRegistrationCode, sendPasswordResetCode, sendEnterpriseInvitation };

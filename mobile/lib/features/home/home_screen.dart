@@ -279,7 +279,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const SizedBox(height: 12),
             _PeriodBudgetSection(
               state: periodSummaryState,
-              periodLabel: selectedPeriod.label,
+              periodLabel: selectedPeriod.labelFor(
+                Localizations.localeOf(context).languageCode,
+              ),
               onRetry: () => ref.invalidate(periodSummaryProvider),
             ),
             const SizedBox(height: 18),

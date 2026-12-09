@@ -366,4 +366,73 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get preferencesRemisesAZero =>
       'Tes préférences personnelles seront remises à zéro.';
+
+  @override
+  String get profileSubtitle => 'Gérez votre compte et vos préférences';
+
+  @override
+  String get personalInfo => 'Informations personnelles';
+
+  @override
+  String get myInformation => 'Mes informations';
+
+  @override
+  String get nameAndEmail => 'Nom et adresse e-mail';
+
+  @override
+  String get myBudgets => 'Mes budgets';
+
+  @override
+  String get manageBudgets => 'Définissez et gérez vos budgets personnels';
+
+  @override
+  String get historyAndData => 'Historique et données';
+
+  @override
+  String get viewHistory =>
+      'Consultez votre historique et exportez vos rapports';
+
+  @override
+  String get settings => 'Paramètres';
+
+  @override
+  String get accountSecurity => 'Sécurité du compte';
+
+  @override
+  String get securitySubtitle => 'Mot de passe et paramètres de sécurité';
+
+  @override
+  String get notificationsSubtitle => 'Consultez vos alertes financières';
+
+  @override
+  String get logout => 'Se déconnecter';
+
+  @override
+  String get week => 'Semaine';
+
+  @override
+  String get month => 'Mois';
+
+  @override
+  String get returnToMonth => 'Revenir à ce mois';
+
+  @override
+  String get returnToToday => 'Revenir à aujourd’hui';
+
+  @override
+  String get weeklyBudget => 'Budget hebdomadaire';
+
+  @override
+  String get monthlyBudget => 'Budget mensuel';
+
+  @override
+  String get budgetPageSubtitle =>
+      'Garde le contrôle de tes dépenses par catégorie.';
+
+  @override
+  String get newBudget => 'Nouveau budget';
+
+  @override
+  String get passwordChangeEndsSessions =>
+      'Le changement fermera les autres sessions.';
 }

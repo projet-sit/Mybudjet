@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mybudget/core/theme/app_theme.dart';
 import 'package:mybudget/core/utils/money.dart';
+import 'package:mybudget/l10n/app_localizations.dart';
 import 'package:mybudget/features/home/home_screen.dart';
 import 'package:mybudget/models/dashboard.dart';
 import 'package:mybudget/models/wallet.dart';
@@ -134,6 +136,14 @@ Widget harness(ProviderContainer container, {ThemeData? theme}) {
   return UncontrolledProviderScope(
     container: container,
     child: MaterialApp(
+      locale: const Locale('fr'),
+      supportedLocales: const [Locale('fr'), Locale('en')],
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: theme ?? AppTheme.light,
       home: const Scaffold(body: HomeScreen()),
     ),

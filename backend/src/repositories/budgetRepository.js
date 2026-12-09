@@ -133,6 +133,16 @@ async function list(uid, walletId, { withProgress = false, periodType, dateFrom,
     ({ startDate: dateFrom, endDate: dateTo } = defaultPeriodRange(selectedType));
   }
 
+  // Materialize recurring budgets for this exact calendar period. Progress is
+  // then recalculated from transactions inside the selected dates only.
+  if (selectedType !== 'custom') {
+    await carryOverRecurring(uid, walletId, {
+      periodType: selectedType,
+      startDate: dateFrom,
+      endDate: dateTo,
+    });
+  }
+
   const conditions = ['wallet_id = $1', "status = 'active'"];
   const params = [walletId];
   let idx = 2;
@@ -307,9 +317,11 @@ async function carryOverRecurring(uid, walletId, { periodType, startDate, endDat
          user_id, wallet_id, category, category_id, limit_amount,
          period, period_type, start_date, end_date, status, is_recurring, carry_over
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', true, $10) RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', true, $10)
+       ON CONFLICT DO NOTHING RETURNING *`,
       [uid, walletId, b.category, b.category_id, b.limit_amount, type, type, startDate, endDate, b.carry_over]
     );
+    if (!rows[0]) continue;
     created.push(toBudget(rows[0]));
   }
   return { created, count: created.length };

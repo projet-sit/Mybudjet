@@ -366,4 +366,71 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get preferencesRemisesAZero =>
       'Your personal preferences will be reset to zero.';
+
+  @override
+  String get profileSubtitle => 'Manage your account and preferences';
+
+  @override
+  String get personalInfo => 'Personal information';
+
+  @override
+  String get myInformation => 'My information';
+
+  @override
+  String get nameAndEmail => 'Name and email address';
+
+  @override
+  String get myBudgets => 'My budgets';
+
+  @override
+  String get manageBudgets => 'Set up and manage your personal budgets';
+
+  @override
+  String get historyAndData => 'History and data';
+
+  @override
+  String get viewHistory => 'View your history and export reports';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get accountSecurity => 'Account security';
+
+  @override
+  String get securitySubtitle => 'Password and security settings';
+
+  @override
+  String get notificationsSubtitle => 'View your financial alerts';
+
+  @override
+  String get logout => 'Log out';
+
+  @override
+  String get week => 'Week';
+
+  @override
+  String get month => 'Month';
+
+  @override
+  String get returnToMonth => 'Return to this month';
+
+  @override
+  String get returnToToday => 'Return to today';
+
+  @override
+  String get weeklyBudget => 'Weekly budget';
+
+  @override
+  String get monthlyBudget => 'Monthly budget';
+
+  @override
+  String get budgetPageSubtitle => 'Keep track of your spending by category.';
+
+  @override
+  String get newBudget => 'New budget';
+
+  @override
+  String get passwordChangeEndsSessions =>
+      'Changing your password will sign out other sessions.';
 }

@@ -1,13 +1,31 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const ApiError = require('../../src/utils/ApiError');
-const { sendRegistrationCode } = require('../../src/services/emailDeliveryService');
+const { sendRegistrationCode, sendPasswordResetCode } = require('../../src/services/emailDeliveryService');
 
 const payload = {
   email: 'awa@example.com',
   code: '012345',
   expiresMinutes: 10,
 };
+
+test('envoie le code OTP de réinitialisation par e-mail via Resend', async () => {
+  let sent;
+  class FakeResend {
+    constructor() {
+      this.emails = { send: async (message) => { sent = message; return { data: { id: 'mail_reset' }, error: null }; } };
+    }
+  }
+  const result = await sendPasswordResetCode({ email: payload.email, code: payload.code, expiresMinutes: 10 }, {
+    env: { resend: { apiKey: 're_test_key', from: 'MyBudget <otp@example.test>' }, smtp: { host: null, from: null } },
+    Resend: FakeResend,
+  });
+  assert.equal(result.delivered, 'resend');
+  assert.deepEqual(sent.to, [payload.email]);
+  assert.match(sent.subject, /réinitialisation/i);
+  assert.match(sent.text, /012345/);
+  assert.match(sent.html, /012345/);
+});
 
 test('envoie le code avec Resend et ne divulgue pas le secret au client', async () => {
   let sent;

@@ -28,6 +28,9 @@ function applyMigrations(db) {
       .replace(/UPDATE\s+budgets\s+SET[\s\S]*?WHERE\s+start_date\s+IS\s+NULL\s+OR\s+end_date\s+IS\s+NULL\s*;/gi, '')
       // Idem pour l'attachement des anciennes transactions (base vide en test).
       .replace(/UPDATE\s+transactions\s+t[\s\S]*?IS\s+NULL\s*;/gi, '')
+      // Budget categories may repeat across periods; the old wallet/category
+      // uniqueness is replaced by a period-scoped index in migration 057.
+      .replace(/,\s*UNIQUE\s*\(wallet_id\s*,\s*category\)/gi, '')
       // pg-mem gère mal ses index secondaires (recherches par $1 retournent des résultats périmés) :
       // le harness s'en passe — les périodes et transactions restent peu nombreuses en test.
       .replace(/CREATE\s+UNIQUE\s+INDEX[^;]*;/gi, '')

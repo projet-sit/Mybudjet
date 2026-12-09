@@ -30,6 +30,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final locale = Localizations.localeOf(context);
+    final l10n = AppLocalizations.of(context) ?? lookupAppLocalizations(locale);
     final budgetsState = ref.watch(budgetsControllerProvider);
     final wallet = ref.watch(walletControllerProvider).value;
     ref.watch(periodFilterProvider);
@@ -45,7 +47,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'Budgets',
+                    l10n.budgetsTab,
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w900,
@@ -59,7 +61,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: IconButton(
-                    tooltip: 'Nouveau budget',
+                    tooltip: l10n.newBudget,
                     onPressed: wallet == null ? null : _createBudgetDialog,
                     icon: Icon(Icons.add_rounded, color: scheme.primary),
                   ),
@@ -70,7 +72,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              'Garde le contrôle de tes dépenses par catégorie.',
+              l10n.budgetPageSubtitle,
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
@@ -432,7 +434,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Période : ${ref.read(periodFilterProvider).label}',
+                      'Période : ${ref.read(periodFilterProvider).labelFor(Localizations.localeOf(dialogContext).languageCode)}',
                       style: Theme.of(dialogContext).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 12),

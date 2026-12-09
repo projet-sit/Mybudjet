@@ -116,10 +116,10 @@ class AuthRepository {
     required String password,
   }) async {
     _registrationEmail = email.trim();
-    final response = await _postWithWakeRetry('/auth/register/resend-verification', {
-      'email': email.trim(),
-      'password': password,
-    });
+    final response = await _postWithWakeRetry(
+      '/auth/register/resend-verification',
+      {'email': email.trim(), 'password': password},
+    );
     return RegistrationChallenge.fromJson(
       response.data['data'] as Map<String, dynamic>,
       email: email.trim(),
@@ -179,10 +179,12 @@ class AuthRepository {
   }
 
   Future<void> resetPassword({
+    required String email,
     required String token,
     required String newPassword,
   }) async {
     await _postWithWakeRetry('/auth/reset-password', {
+      'email': email,
       'token': token,
       'newPassword': newPassword,
     });
@@ -249,6 +251,7 @@ class AuthRepository {
     );
     await clearSession();
   }
+
   Future<void> deleteAccount() async {
     await _dio.delete('/auth/me');
     await clearSession();
@@ -296,14 +299,16 @@ class RegistrationChallenge {
   final DateTime expiresAt;
   final String email;
 
-  factory RegistrationChallenge.fromJson(Map<String, dynamic> json, {String email = ''}) =>
-      RegistrationChallenge(
-        id: json['challengeId'] as String,
-        channel: json['channel'] as String? ?? 'email',
-        destination: json['destination'] as String? ?? '',
-        expiresAt:
-            DateTime.tryParse(json['expiresAt'] as String? ?? '') ??
-            DateTime.now().add(const Duration(minutes: 10)),
-        email: email,
-      );
+  factory RegistrationChallenge.fromJson(
+    Map<String, dynamic> json, {
+    String email = '',
+  }) => RegistrationChallenge(
+    id: json['challengeId'] as String,
+    channel: json['channel'] as String? ?? 'email',
+    destination: json['destination'] as String? ?? '',
+    expiresAt:
+        DateTime.tryParse(json['expiresAt'] as String? ?? '') ??
+        DateTime.now().add(const Duration(minutes: 10)),
+    email: email,
+  );
 }

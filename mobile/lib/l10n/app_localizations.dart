@@ -805,6 +805,138 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Tes préférences personnelles seront remises à zéro.'**
   String get preferencesRemisesAZero;
+
+  /// No description provided for @profileSubtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Gérez votre compte et vos préférences'**
+  String get profileSubtitle;
+
+  /// No description provided for @personalInfo.
+  ///
+  /// In fr, this message translates to:
+  /// **'Informations personnelles'**
+  String get personalInfo;
+
+  /// No description provided for @myInformation.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mes informations'**
+  String get myInformation;
+
+  /// No description provided for @nameAndEmail.
+  ///
+  /// In fr, this message translates to:
+  /// **'Nom et adresse e-mail'**
+  String get nameAndEmail;
+
+  /// No description provided for @myBudgets.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mes budgets'**
+  String get myBudgets;
+
+  /// No description provided for @manageBudgets.
+  ///
+  /// In fr, this message translates to:
+  /// **'Définissez et gérez vos budgets personnels'**
+  String get manageBudgets;
+
+  /// No description provided for @historyAndData.
+  ///
+  /// In fr, this message translates to:
+  /// **'Historique et données'**
+  String get historyAndData;
+
+  /// No description provided for @viewHistory.
+  ///
+  /// In fr, this message translates to:
+  /// **'Consultez votre historique et exportez vos rapports'**
+  String get viewHistory;
+
+  /// No description provided for @settings.
+  ///
+  /// In fr, this message translates to:
+  /// **'Paramètres'**
+  String get settings;
+
+  /// No description provided for @accountSecurity.
+  ///
+  /// In fr, this message translates to:
+  /// **'Sécurité du compte'**
+  String get accountSecurity;
+
+  /// No description provided for @securitySubtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mot de passe et paramètres de sécurité'**
+  String get securitySubtitle;
+
+  /// No description provided for @notificationsSubtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Consultez vos alertes financières'**
+  String get notificationsSubtitle;
+
+  /// No description provided for @logout.
+  ///
+  /// In fr, this message translates to:
+  /// **'Se déconnecter'**
+  String get logout;
+
+  /// No description provided for @week.
+  ///
+  /// In fr, this message translates to:
+  /// **'Semaine'**
+  String get week;
+
+  /// No description provided for @month.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mois'**
+  String get month;
+
+  /// No description provided for @returnToMonth.
+  ///
+  /// In fr, this message translates to:
+  /// **'Revenir à ce mois'**
+  String get returnToMonth;
+
+  /// No description provided for @returnToToday.
+  ///
+  /// In fr, this message translates to:
+  /// **'Revenir à aujourd’hui'**
+  String get returnToToday;
+
+  /// No description provided for @weeklyBudget.
+  ///
+  /// In fr, this message translates to:
+  /// **'Budget hebdomadaire'**
+  String get weeklyBudget;
+
+  /// No description provided for @monthlyBudget.
+  ///
+  /// In fr, this message translates to:
+  /// **'Budget mensuel'**
+  String get monthlyBudget;
+
+  /// No description provided for @budgetPageSubtitle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Garde le contrôle de tes dépenses par catégorie.'**
+  String get budgetPageSubtitle;
+
+  /// No description provided for @newBudget.
+  ///
+  /// In fr, this message translates to:
+  /// **'Nouveau budget'**
+  String get newBudget;
+
+  /// No description provided for @passwordChangeEndsSessions.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le changement fermera les autres sessions.'**
+  String get passwordChangeEndsSessions;
 }
 
 class _AppLocalizationsDelegate

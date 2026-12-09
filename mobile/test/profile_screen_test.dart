@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybudget/features/profile/profile_screen.dart';
+import 'package:mybudget/l10n/app_localizations.dart';
 import 'package:mybudget/models/user.dart';
 import 'package:mybudget/models/wallet.dart';
 import 'package:mybudget/providers/app_prefs_provider.dart';
@@ -68,6 +70,14 @@ void main() {
             ),
           ],
           child: MaterialApp(
+            locale: const Locale('fr'),
+            supportedLocales: const [Locale('fr'), Locale('en')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             home: Scaffold(
               body: MediaQuery(
                 data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
@@ -81,6 +91,8 @@ void main() {
 
       expect(find.text('Entreprise'), findsNothing);
       expect(find.text('Compte Personnel'), findsNothing);
+      expect(find.byIcon(Icons.photo_camera), findsNothing);
+      expect(find.text('Choisir dans la galerie'), findsNothing);
 
       final informationY = tester.getTopLeft(find.text('Mes informations')).dy;
       final budgetsY = tester
@@ -126,7 +138,17 @@ void main() {
               _TestCurrencyController.new,
             ),
           ],
-          child: const MaterialApp(home: Scaffold(body: ProfileScreen())),
+          child: MaterialApp(
+            locale: const Locale('fr'),
+            supportedLocales: const [Locale('fr'), Locale('en')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: const Scaffold(body: ProfileScreen()),
+          ),
         ),
       );
       await tester.pumpAndSettle();

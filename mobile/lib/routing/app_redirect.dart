@@ -24,7 +24,6 @@ String? appRedirect({
       location == '/login' ||
       location == '/register' ||
       location == '/verify-email' ||
-      location == '/privacy-policy' ||
       location == '/forgot-password';
   final isSplash = location == '/splash';
   final isSpaceSelection = location == '/space-selection';

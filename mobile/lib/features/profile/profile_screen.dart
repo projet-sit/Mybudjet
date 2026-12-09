@@ -1,17 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_feedback.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/currency_provider.dart';
-import '../../providers/profile_photo_provider.dart';
 import '../../providers/shell_provider.dart';
 import 'currency_sheet.dart';
 import '../../l10n/app_localizations.dart';
@@ -56,79 +50,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _ => state.code,
       };
 
-  Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
-    try {
-      // Android : la caméra est une permission dangereuse → demande à chaud.
-      if (source == ImageSource.camera) {
-        final status = await Permission.camera.request();
-        if (!status.isGranted) {
-          if (!context.mounted) return;
-          showErrorSnackBar(
-            context,
-            'Caméra non autorisée. Autorise-la dans les réglages Android.',
-          );
-          return;
-        }
-      }
-      await ref.read(profilePhotoProvider.notifier).setFromPick(source);
-    } on FormatException catch (error) {
-      if (!context.mounted) return;
-      showErrorSnackBar(context, error.message.toString());
-    } catch (_) {
-      if (!context.mounted) return;
-      showErrorSnackBar(
-        context,
-        'Photo impossible. Réessaie avec une image JPEG, PNG ou WebP de moins de 5 Mo.',
-      );
-    }
-  }
-
-  Future<void> _removePhoto() async {
-    await ref.read(profilePhotoProvider.notifier).clear();
-  }
-
-  Future<void> _showPhotoOptions() async {
-    final hasPhoto = ref.read(profilePhotoProvider).value != null;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choisir dans la galerie'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _pickPhoto(context, ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Prendre une photo'),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _pickPhoto(context, ImageSource.camera);
-              },
-            ),
-            if (hasPhoto)
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Retirer la photo'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _removePhoto();
-                },
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Fiche « Mes informations » : photo, nom, e-mail et type de compte.
+  /// Fiche « Mes informations » : initiales, nom, e-mail et type de compte.
   Future<void> _showPersonalInfo() async {
     final user = ref.read(authControllerProvider).value?.user;
     final name = (user?.displayName.trim().isNotEmpty ?? false)
@@ -141,182 +63,111 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) {
-          final photoPath = ref.read(profilePhotoProvider).value;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                alignment: Alignment.center,
                 children: [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 88,
-                        height: 88,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppColors.deepGreenLight,
-                              AppColors.deepGreen,
-                            ],
-                          ),
-                          shape: BoxShape.circle,
-                        ),
-                        child: photoPath != null
-                            ? ClipOval(
-                                child: Image.file(
-                                  File(photoPath),
-                                  width: 88,
-                                  height: 88,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => Text(
-                                    initial,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : Text(
-                                initial,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: _photoBadge(
-                          onTap: () async {
-                            await _showPhotoOptions();
-                            if (sheetContext.mounted) setSheetState(() {});
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    name,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    email,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Theme.of(
-                        sheetContext,
-                      ).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        sheetContext,
-                      ).colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      'Compte Personnel',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                    width: 88,
+                    height: 88,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [AppColors.deepGreenLight, AppColors.deepGreen],
                       ),
+                      shape: BoxShape.circle,
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: const Icon(Icons.person_outline),
-                          title: const Text('Nom complet'),
-                          subtitle: Text(name),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.mail_outline),
-                          title: const Text('Adresse e-mail'),
-                          subtitle: Text(email),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: Icon(
-                            Icons.verified_outlined,
-                            color: Theme.of(sheetContext).colorScheme.primary,
-                          ),
-                          title: const Text('Type de compte'),
-                          subtitle: const Text('Compte Personnel'),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const Icon(Icons.photo_camera_outlined),
-                          title: const Text('Changer la photo'),
-                          subtitle: const Text('Galerie ou appareil photo'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () async {
-                            await _showPhotoOptions();
-                            if (sheetContext.mounted) setSheetState(() {});
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Ces informations proviennent de ton compte de connexion.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Theme.of(
-                        sheetContext,
-                      ).colorScheme.onSurfaceVariant,
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ],
               ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Pastille caméra posée sur l'avatar (galerie / photo).
-  Widget _photoBadge({required VoidCallback onTap}) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      shape: CircleBorder(side: BorderSide(color: scheme.outline)),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(5),
-          child: Icon(Icons.photo_camera, size: 14, color: scheme.primary),
+              const SizedBox(height: 14),
+              Text(
+                name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                email,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Theme.of(sheetContext).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Compte Personnel',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                margin: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.person_outline),
+                      title: const Text('Nom complet'),
+                      subtitle: Text(name),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.mail_outline),
+                      title: const Text('Adresse e-mail'),
+                      subtitle: Text(email),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(
+                        Icons.verified_outlined,
+                        color: Theme.of(sheetContext).colorScheme.primary,
+                      ),
+                      title: const Text('Type de compte'),
+                      subtitle: const Text('Compte Personnel'),
+                    ),
+                    const Divider(height: 1),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Ces informations proviennent de ton compte de connexion.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -336,7 +187,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         lookupAppLocalizations(
           Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
         );
-    final photoPath = ref.watch(profilePhotoProvider).value;
     final name = (user?.displayName.trim().isNotEmpty ?? false)
         ? user!.displayName.trim()
         : 'Utilisateur MYBUDGET';
@@ -358,68 +208,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
           const SizedBox(height: 2),
           Text(
-            'Gérez votre compte et vos préférences',
+            l10n.profileSubtitle,
             style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 16),
-          _profileCard(
-            initial: initial,
-            photoPath: photoPath,
-            name: name,
-            email: email,
-          ),
+          _profileCard(initial: initial, name: name, email: email),
           const SizedBox(height: 20),
-          _sectionBar(context, 'Informations personnelles'),
+          _sectionBar(context, l10n.personalInfo),
           _card(
             context,
             children: [
               _navTile(
                 context,
                 icon: Icons.person_rounded,
-                title: 'Mes informations',
-                subtitle: 'Nom, email, photo de profil',
+                title: l10n.myInformation,
+                subtitle: l10n.nameAndEmail,
                 onTap: _showPersonalInfo,
               ),
             ],
           ),
           const SizedBox(height: 16),
-          _sectionBar(context, 'Mes budgets'),
+          _sectionBar(context, l10n.myBudgets),
           _card(
             context,
             children: [
               _navTile(
                 context,
                 icon: Icons.pie_chart_rounded,
-                title: 'Mes budgets',
-                subtitle: 'Définissez et gérez vos budgets personnels',
+                title: l10n.myBudgets,
+                subtitle: l10n.manageBudgets,
                 onTap: () => _goTab(2),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          _sectionBar(context, 'Historique et données'),
+          _sectionBar(context, l10n.historyAndData),
           _card(
             context,
             children: [
               _navTile(
                 context,
                 icon: Icons.description_rounded,
-                title: 'Historique et données',
-                subtitle: 'Consultez votre historique et exportez vos rapports',
+                title: l10n.historyAndData,
+                subtitle: l10n.viewHistory,
                 onTap: () => _goTab(1),
               ),
             ],
           ),
           const SizedBox(height: 20),
-          _sectionBar(context, 'Paramètres'),
+          _sectionBar(context, l10n.settings),
           _card(
             context,
             children: [
               _navTile(
                 context,
                 icon: Icons.security_rounded,
-                title: 'Sécurité du compte',
-                subtitle: 'Mot de passe, vérification en 2 étapes',
+                title: l10n.accountSecurity,
+                subtitle: l10n.securitySubtitle,
                 onTap: () => context.push('/account/settings'),
               ),
               const Divider(height: 1, indent: 60),
@@ -427,7 +272,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 context,
                 icon: Icons.notifications_rounded,
                 title: 'Notifications',
-                subtitle: 'Consultez vos alertes financières',
+                subtitle: l10n.notificationsSubtitle,
                 onTap: () => context.push('/notifications'),
               ),
               const Divider(height: 1, indent: 60),
@@ -459,9 +304,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             onPressed: _logout,
             icon: const Icon(Icons.logout_rounded, size: 18),
-            label: const Text(
-              'Se déconnecter',
-              style: TextStyle(fontWeight: FontWeight.w700),
+            label: Text(
+              l10n.logout,
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: 18),
@@ -568,11 +413,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  /// Carte de compte en dégradé : avatar + caméra, nom, e-mail, badge
+  /// Carte de compte en dégradé : initiales, nom, e-mail, badge
   /// « Compte Personnel » et chevron vers la fiche d'informations.
   Widget _profileCard({
     required String initial,
-    required String? photoPath,
     required String name,
     required String email,
   }) {
@@ -595,49 +439,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         onTap: _showPersonalInfo,
         child: Row(
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 60,
-                  height: 60,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    shape: BoxShape.circle,
-                  ),
-                  child: photoPath != null
-                      ? ClipOval(
-                          child: Image.file(
-                            File(photoPath),
-                            width: 60,
-                            height: 60,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Text(
-                              initial,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        )
-                      : Text(
-                          initial,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+            Container(
+              width: 60,
+              height: 60,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.22),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
                 ),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: _photoBadge(onTap: _showPhotoOptions),
-                ),
-              ],
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(

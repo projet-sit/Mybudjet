@@ -25,6 +25,8 @@ const PHONE_RE = /^\+[1-9]\d{7,14}$/;
 const REGISTRATION_OTP_TTL_MINUTES = 10;
 const REGISTRATION_OTP_MAX_ATTEMPTS = 5;
 const REGISTRATION_OTP_MAX_RESENDS = 2;
+const PASSWORD_RESET_OTP_TTL_MINUTES = 10;
+const PASSWORD_RESET_OTP_MAX_ATTEMPTS = 5;
 
 function signAccessToken(payload) {
   return jwt.sign(payload, env.jwt.secret, { expiresIn: env.jwt.accessExpiresIn });
@@ -466,31 +468,38 @@ async function forgotPassword({ email }) {
 
   const user = await userRepository.findByEmail(mail);
   if (user) {
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 3600 * 1000); // 1 heure
+    const token = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_OTP_TTL_MINUTES * 60_000);
     await tokenRepository.saveResetToken({ userId: user.id, tokenHash: hashToken(token), expiresAt });
-    // Ne jamais exposer le secret à l'appelant hors d'un poste de développement
-    // explicitement configuré. En production, cette étape doit être remplacée
-    // par l'envoi du lien/token via un fournisseur e-mail.
     if (env.exposeDevResetToken) {
-      console.log(`[auth] reset token pour ${mail} : ${token}`);
       return { resetToken: token, delivered: 'development' };
     }
+    await emailDeliveryService.sendPasswordResetCode({
+      email: mail,
+      code: token,
+      expiresMinutes: PASSWORD_RESET_OTP_TTL_MINUTES,
+    });
   }
   // Réponse strictement identique que l'e-mail existe ou non : pas
   // d'énumération de comptes, ni de divulgation du token de réinitialisation.
-  return { delivered: 'email-pending' };
+  return { delivered: 'accepted' };
 }
 
-async function resetPassword({ token, newPassword }) {
+async function resetPassword({ email, token, newPassword }) {
   const pass = String(newPassword || '');
   validatePassword(pass, 'newPassword');
-  if (!token) {
+  const mail = String(email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(mail)) {
+    throw ApiError.validation('Adresse e-mail invalide', { field: 'email' });
+  }
+  if (!/^\d{6}$/.test(String(token || ''))) {
     throw ApiError.validation('Token de réinitialisation manquant', { field: 'token' });
   }
 
-  const row = await tokenRepository.findResetToken(hashToken(token));
-  if (!row || row.used_at || new Date(row.expires_at) < new Date()) {
+  const user = await userRepository.findByEmail(mail);
+  const row = user ? await tokenRepository.findResetToken(hashToken(token), user.id) : null;
+  if (!row || row.used_at || row.attempts >= PASSWORD_RESET_OTP_MAX_ATTEMPTS || new Date(row.expires_at) < new Date()) {
+    if (user) await tokenRepository.incrementResetAttempts(user.id);
     throw ApiError.conflict('RESET_TOKEN_INVALID', 'Lien de réinitialisation invalide ou expiré');
   }
 

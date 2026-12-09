@@ -117,5 +117,27 @@
   "confirmerSuppression": "TOUTES vos données seront effacées (compte, portefeuille, opérations, budgets, épargne, informations entreprise). Cette action est définitive et ne peut pas être annulée.",
   "resetPreferences": "Réinitialiser les préférences",
   "viderCache": "Vider le cache",
-  "preferencesRemisesAZero": "Tes préférences personnelles seront remises à zéro."
+  "preferencesRemisesAZero": "Tes préférences personnelles seront remises à zéro.",
+  "profileSubtitle": "Gérez votre compte et vos préférences",
+  "personalInfo": "Informations personnelles",
+  "myInformation": "Mes informations",
+  "nameAndEmail": "Nom et adresse e-mail",
+  "myBudgets": "Mes budgets",
+  "manageBudgets": "Définissez et gérez vos budgets personnels",
+  "historyAndData": "Historique et données",
+  "viewHistory": "Consultez votre historique et exportez vos rapports",
+  "settings": "Paramètres",
+  "accountSecurity": "Sécurité du compte",
+  "securitySubtitle": "Mot de passe et paramètres de sécurité",
+  "notificationsSubtitle": "Consultez vos alertes financières",
+  "logout": "Se déconnecter",
+  "week": "Semaine",
+  "month": "Mois",
+  "returnToMonth": "Revenir à ce mois",
+  "returnToToday": "Revenir à aujourd’hui",
+  "weeklyBudget": "Budget hebdomadaire",
+  "monthlyBudget": "Budget mensuel",
+  "budgetPageSubtitle": "Garde le contrôle de tes dépenses par catégorie."
+  ,"newBudget": "Nouveau budget",
+  "passwordChangeEndsSessions": "Le changement fermera les autres sessions."
 }

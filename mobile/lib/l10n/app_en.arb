@@ -117,5 +117,27 @@
   "confirmerSuppression": "ALL your data will be deleted (account, wallet, transactions, budgets, savings, enterprise information). This action is permanent and cannot be undone.",
   "resetPreferences": "Reset preferences",
   "viderCache": "Clear cache",
-  "preferencesRemisesAZero": "Your personal preferences will be reset to zero."
+  "preferencesRemisesAZero": "Your personal preferences will be reset to zero.",
+  "profileSubtitle": "Manage your account and preferences",
+  "personalInfo": "Personal information",
+  "myInformation": "My information",
+  "nameAndEmail": "Name and email address",
+  "myBudgets": "My budgets",
+  "manageBudgets": "Set up and manage your personal budgets",
+  "historyAndData": "History and data",
+  "viewHistory": "View your history and export reports",
+  "settings": "Settings",
+  "accountSecurity": "Account security",
+  "securitySubtitle": "Password and security settings",
+  "notificationsSubtitle": "View your financial alerts",
+  "logout": "Log out",
+  "week": "Week",
+  "month": "Month",
+  "returnToMonth": "Return to this month",
+  "returnToToday": "Return to today",
+  "weeklyBudget": "Weekly budget",
+  "monthlyBudget": "Monthly budget",
+  "budgetPageSubtitle": "Keep track of your spending by category."
+  ,"newBudget": "New budget",
+  "passwordChangeEndsSessions": "Changing your password will sign out other sessions."
 }

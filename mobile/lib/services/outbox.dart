@@ -892,6 +892,7 @@ class Outbox {
               if (data['periodType'] != null) 'periodType': data['periodType'],
               if (data['startDate'] != null) 'startDate': data['startDate'],
               if (data['endDate'] != null) 'endDate': data['endDate'],
+              'isRecurring': data['isRecurring'] == true,
             },
           );
         } else {

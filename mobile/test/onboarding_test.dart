@@ -143,6 +143,30 @@ void main() {
       );
     });
 
+    test(
+      'un utilisateur connecté peut ouvrir la politique de confidentialité',
+      () {
+        expect(
+          appRedirect(
+            onboardingSeen: true,
+            authLoading: false,
+            loggedIn: true,
+            location: '/privacy-policy',
+          ),
+          isNull,
+        );
+        expect(
+          appRedirect(
+            onboardingSeen: true,
+            authLoading: false,
+            loggedIn: false,
+            location: '/privacy-policy',
+          ),
+          '/login',
+        );
+      },
+    );
+
     test('restauration de session : /splash, puis décision', () {
       expect(
         appRedirect(

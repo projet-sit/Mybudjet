@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/password_policy.dart';
@@ -6,8 +7,7 @@ import '../../core/widgets/app_feedback.dart';
 import '../../services/auth_repository.dart';
 
 /// Mot de passe oublié / réinitialisation.
-/// Flux en 2 étapes : 1) saisie de l'e-mail → 2) nouveau mot de passe.
-/// En développement, le backend renvoie le token directement (delivery: dev-log).
+/// Flux : demande d'un code par e-mail, puis saisie du code et du nouveau mot de passe.
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
 
@@ -35,8 +35,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _requestReset() async {
-    if (_emailController.text.trim().isEmpty) {
-      setState(() => _error = 'E-mail requis');
+    final email = _emailController.text.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() => _error = 'Entre une adresse e-mail valide.');
       return;
     }
     setState(() {
@@ -44,13 +45,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _error = null;
     });
     try {
-      final token = await AuthRepository.instance.forgotPassword(
-        email: _emailController.text.trim(),
-      );
+      final token = await AuthRepository.instance.forgotPassword(email: email);
       if (!mounted) return;
       setState(() {
         _step = 1;
-        _tokenController.text = token; // Pré-rempli en développement.
+        _tokenController.text =
+            token; // Uniquement fourni en développement local.
       });
     } catch (e) {
       setState(
@@ -81,6 +81,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
     try {
       await AuthRepository.instance.resetPassword(
+        email: _emailController.text.trim(),
         token: _tokenController.text.trim(),
         newPassword: _passwordController.text,
       );
@@ -142,9 +143,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               else ...[
                 TextFormField(
                   controller: _tokenController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
                   decoration: const InputDecoration(
-                    hintText: 'Code de réinitialisation',
+                    hintText: 'Code reçu par e-mail',
                     prefixIcon: Icon(Icons.vpn_key_outlined),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _loading ? null : _requestReset,
+                    child: const Text('Renvoyer le code'),
                   ),
                 ),
                 const SizedBox(height: 16),

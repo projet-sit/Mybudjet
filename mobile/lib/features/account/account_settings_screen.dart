@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/utils/password_policy.dart';
 import '../../providers/auth_provider.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Réglages communs au compte, quel que soit l'espace actif.
 class AccountSettingsScreen extends ConsumerWidget {
@@ -14,9 +15,12 @@ class AccountSettingsScreen extends ConsumerWidget {
     final color = Theme.of(context).colorScheme;
     final session = ref.watch(authControllerProvider).value;
     final user = session?.user;
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(Localizations.localeOf(context));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Compte et sécurité')),
+      appBar: AppBar(title: Text(l10n.accountSettings)),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -26,7 +30,7 @@ class AccountSettingsScreen extends ConsumerWidget {
               title: Text(
                 user?.displayName.trim().isNotEmpty == true
                     ? user!.displayName
-                    : 'Mon compte',
+                    : l10n.informationsDuCompte,
               ),
               subtitle: Text(user?.identifier ?? 'Adresse de connexion'),
             ),
@@ -37,17 +41,15 @@ class AccountSettingsScreen extends ConsumerWidget {
               children: [
                 ListTile(
                   leading: const Icon(Icons.lock_outline),
-                  title: const Text('Modifier le mot de passe'),
-                  subtitle: const Text(
-                    'Le changement fermera les autres sessions.',
-                  ),
+                  title: Text(l10n.changerMotDePasse),
+                  subtitle: Text(l10n.passwordChangeEndsSessions),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _changePassword(context, ref),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.privacy_tip_outlined),
-                  title: const Text('Confidentialité'),
+                  title: Text(l10n.privacyPolicy),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/privacy-policy'),
                 ),
@@ -58,7 +60,7 @@ class AccountSettingsScreen extends ConsumerWidget {
           OutlinedButton.icon(
             onPressed: () => _logout(context, ref),
             icon: const Icon(Icons.logout),
-            label: const Text('Se déconnecter'),
+            label: Text(l10n.logout),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -68,7 +70,7 @@ class AccountSettingsScreen extends ConsumerWidget {
             ),
             onPressed: () => _deleteAccount(context, ref),
             icon: const Icon(Icons.delete_forever_outlined),
-            label: const Text('Supprimer mon compte'),
+            label: Text(l10n.supprimerCompte),
           ),
           const SizedBox(height: 8),
           Text(

@@ -127,6 +127,7 @@ class DataRepository {
     required String periodType,
     required String startDate,
     required String endDate,
+    bool isRecurring = false,
     String? categoryId,
   }) async {
     final response = await _dio.post('/wallets/$walletId/budgets', data: {
@@ -135,6 +136,7 @@ class DataRepository {
       'periodType': periodType,
       'startDate': startDate,
       'endDate': endDate,
+      'isRecurring': isRecurring,
       'categoryId': ?categoryId,
     });
     return Budget.fromJson(response.data['data']['budget'] as Map<String, dynamic>);

@@ -386,6 +386,19 @@ test('transactions antidatées et budgets restent isolés par mois civil', async
     assert.equal(created.status, 201, JSON.stringify(created.json));
   }
 
+  const recurring = await api(`/wallets/${walletId}/budgets`, {
+    method: 'POST', token,
+    body: {
+      category: 'Transport',
+      limitAmount: 12000,
+      periodType: 'monthly',
+      isRecurring: true,
+      ...previousRange,
+    },
+  });
+  assert.equal(recurring.status, 201, JSON.stringify(recurring.json));
+  assert.equal(recurring.json.data.budget.isRecurring, true);
+
   const previous = await api(
     `/wallets/${walletId}/budgets/summary?periodType=monthly&dateFrom=${previousRange.startDate}&dateTo=${previousRange.endDate}`,
     { token },
@@ -396,6 +409,11 @@ test('transactions antidatées et budgets restent isolés par mois civil', async
   );
   assert.equal(previous.json.data.budgetSpent, 3000);
   assert.equal(current.json.data.budgetSpent, 7000);
+  const rolledBudget = current.json.data.budgets.find((budget) => budget.category === 'Transport');
+  assert.ok(rolledBudget, 'un budget récurrent est créé pour le mois suivant');
+  assert.equal(rolledBudget.limitAmount, 12000);
+  assert.equal(rolledBudget.spent, 0);
+  assert.equal(rolledBudget.remaining, 12000);
 });
 
 test('les statistiques hebdomadaires utilisent la semaine civile du lundi au dimanche', async () => {

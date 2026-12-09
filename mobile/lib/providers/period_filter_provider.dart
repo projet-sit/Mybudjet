@@ -1,19 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum PeriodMode { weekly, monthly, custom }
+enum PeriodMode { weekly, monthly }
 
 class PeriodFilterState {
-  const PeriodFilterState({
-    required this.mode,
-    required this.anchorDate,
-    required this.customStart,
-    required this.customEnd,
-  });
+  const PeriodFilterState({required this.mode, required this.anchorDate});
 
   final PeriodMode mode;
   final DateTime anchorDate;
-  final DateTime customStart;
-  final DateTime customEnd;
 
   DateTime get startDate {
     switch (mode) {
@@ -23,8 +16,6 @@ class PeriodFilterState {
         final diff = anchorDate.weekday - DateTime.monday;
         final d = anchorDate.subtract(Duration(days: diff));
         return DateTime(d.year, d.month, d.day);
-      case PeriodMode.custom:
-        return DateTime(customStart.year, customStart.month, customStart.day);
     }
   }
 
@@ -35,8 +26,6 @@ class PeriodFilterState {
       case PeriodMode.weekly:
         final s = startDate;
         return DateTime(s.year, s.month, s.day + 6);
-      case PeriodMode.custom:
-        return DateTime(customEnd.year, customEnd.month, customEnd.day);
     }
   }
 
@@ -44,10 +33,9 @@ class PeriodFilterState {
   String get endIso => _iso(endDate);
 
   String get periodTypeApi => switch (mode) {
-        PeriodMode.weekly => 'weekly',
-        PeriodMode.monthly => 'monthly',
-        PeriodMode.custom => 'custom',
-      };
+    PeriodMode.weekly => 'weekly',
+    PeriodMode.monthly => 'monthly',
+  };
 
   bool get isCurrentPeriod {
     final now = DateTime.now();
@@ -89,7 +77,6 @@ class PeriodFilterState {
       case PeriodMode.monthly:
         return '${months[anchorDate.month - 1]} ${anchorDate.year}';
       case PeriodMode.weekly:
-      case PeriodMode.custom:
         final s = startDate;
         final e = endDate;
         if (s.year == e.year && s.month == e.month) {
@@ -102,17 +89,81 @@ class PeriodFilterState {
     }
   }
 
-  PeriodFilterState copyWith({
-    PeriodMode? mode,
-    DateTime? anchorDate,
-    DateTime? customStart,
-    DateTime? customEnd,
-  }) {
+  String labelFor(String languageCode) {
+    final isEnglish = languageCode == 'en';
+    const frenchMonths = [
+      'janvier',
+      'février',
+      'mars',
+      'avril',
+      'mai',
+      'juin',
+      'juillet',
+      'août',
+      'septembre',
+      'octobre',
+      'novembre',
+      'décembre',
+    ];
+    const englishMonths = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    const frenchShortMonths = [
+      'janv.',
+      'févr.',
+      'mars',
+      'avr.',
+      'mai',
+      'juin',
+      'juil.',
+      'août',
+      'sept.',
+      'oct.',
+      'nov.',
+      'déc.',
+    ];
+    const englishShortMonths = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final months = isEnglish ? englishMonths : frenchMonths;
+    final shortMonths = isEnglish ? englishShortMonths : frenchShortMonths;
+    if (mode == PeriodMode.monthly) {
+      final name = months[anchorDate.month - 1];
+      return '${isEnglish ? name : '${name[0].toUpperCase()}${name.substring(1)}'} ${anchorDate.year}';
+    }
+    final start = startDate;
+    final end = endDate;
+    final first = '${start.day} ${shortMonths[start.month - 1]}';
+    final last = '${end.day} ${shortMonths[end.month - 1]}';
+    return '$first – $last ${end.year}';
+  }
+
+  PeriodFilterState copyWith({PeriodMode? mode, DateTime? anchorDate}) {
     return PeriodFilterState(
       mode: mode ?? this.mode,
       anchorDate: anchorDate ?? this.anchorDate,
-      customStart: customStart ?? this.customStart,
-      customEnd: customEnd ?? this.customEnd,
     );
   }
 
@@ -131,8 +182,6 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
     return PeriodFilterState(
       mode: PeriodMode.monthly,
       anchorDate: DateTime(now.year, now.month, now.day),
-      customStart: DateTime(now.year, now.month, 1),
-      customEnd: DateTime(now.year, now.month + 1, 0),
     );
   }
 
@@ -144,17 +193,15 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
     switch (state.mode) {
       case PeriodMode.monthly:
         state = state.copyWith(
-          anchorDate: DateTime(state.anchorDate.year, state.anchorDate.month - 1, 1),
+          anchorDate: DateTime(
+            state.anchorDate.year,
+            state.anchorDate.month - 1,
+            1,
+          ),
         );
       case PeriodMode.weekly:
         state = state.copyWith(
           anchorDate: state.anchorDate.subtract(const Duration(days: 7)),
-        );
-      case PeriodMode.custom:
-        final span = state.endDate.difference(state.startDate).inDays + 1;
-        state = state.copyWith(
-          customStart: state.startDate.subtract(Duration(days: span)),
-          customEnd: state.endDate.subtract(Duration(days: span)),
         );
     }
   }
@@ -163,28 +210,22 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
     switch (state.mode) {
       case PeriodMode.monthly:
         state = state.copyWith(
-          anchorDate: DateTime(state.anchorDate.year, state.anchorDate.month + 1, 1),
+          anchorDate: DateTime(
+            state.anchorDate.year,
+            state.anchorDate.month + 1,
+            1,
+          ),
         );
       case PeriodMode.weekly:
         state = state.copyWith(
           anchorDate: state.anchorDate.add(const Duration(days: 7)),
-        );
-      case PeriodMode.custom:
-        final span = state.endDate.difference(state.startDate).inDays + 1;
-        state = state.copyWith(
-          customStart: state.startDate.add(Duration(days: span)),
-          customEnd: state.endDate.add(Duration(days: span)),
         );
     }
   }
 
   void goToToday() {
     final now = DateTime.now();
-    state = state.copyWith(
-      anchorDate: DateTime(now.year, now.month, now.day),
-      customStart: DateTime(now.year, now.month, 1),
-      customEnd: DateTime(now.year, now.month + 1, 0),
-    );
+    state = state.copyWith(anchorDate: DateTime(now.year, now.month, now.day));
   }
 
   void selectMonth(int year, int month) {
@@ -193,19 +234,9 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
       anchorDate: DateTime(year, month, 1),
     );
   }
-
-  void setCustomRange(DateTime start, DateTime end) {
-    final s = start.isBefore(end) ? start : end;
-    final e = start.isBefore(end) ? end : start;
-    state = state.copyWith(
-      mode: PeriodMode.custom,
-      customStart: s,
-      customEnd: e,
-    );
-  }
 }
 
 final periodFilterProvider =
     NotifierProvider<PeriodFilterNotifier, PeriodFilterState>(
-  PeriodFilterNotifier.new,
-);
+      PeriodFilterNotifier.new,
+    );

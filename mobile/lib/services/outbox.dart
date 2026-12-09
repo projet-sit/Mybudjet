@@ -34,6 +34,14 @@ abstract final class OutboxKind {
   static const categoryCreate = 'category_create';
 }
 
+String _budgetPeriodCacheKey(Map<String, dynamic> payload) {
+  final type = payload['periodType'];
+  final start = payload['startDate'];
+  final end = payload['endDate'];
+  if (type is! String || start is! String || end is! String) return '';
+  return '_${type}_${start}_$end';
+}
+
 class OutboxOp {
   const OutboxOp({
     required this.id,
@@ -585,7 +593,12 @@ class Outbox {
   // ---------- Flush ----------
 
   /// Retire l'overlay budgétaire (opérations en attente) sur une liste de budgets.
-  Future<List<Budget>> applyBudgetOverlay(List<Budget> base) async {
+  Future<List<Budget>> applyBudgetOverlay(
+    List<Budget> base, {
+    String? periodType,
+    String? dateFrom,
+    String? dateTo,
+  }) async {
     final ops = await _load();
     var result = List<Budget>.from(base);
     for (final op in ops) {
@@ -595,6 +608,12 @@ class Outbox {
         continue;
       }
       if (op.kind == OutboxKind.budgetUpsert) {
+        if (periodType != null &&
+            (op.payload['periodType'] != periodType ||
+                op.payload['startDate'] != dateFrom ||
+                op.payload['endDate'] != dateTo)) {
+          continue;
+        }
         final id = op.payload['id'] as String? ?? op.id;
         final category = (op.payload['category'] ?? '') as String;
         final limit = (op.payload['limitAmount'] as num?)?.toInt() ?? 0;
@@ -606,6 +625,9 @@ class Outbox {
             walletId: old.walletId,
             category: category.isNotEmpty ? category : old.category,
             limitAmount: limit > 0 ? limit : old.limitAmount,
+            periodType: old.periodType,
+            startDate: old.startDate,
+            endDate: old.endDate,
             spent: old.spent,
             percent: limit > 0
                 ? ((old.spent / limit) * 100).round()
@@ -619,6 +641,9 @@ class Outbox {
               walletId: op.walletId,
               category: category,
               limitAmount: limit,
+              periodType: (op.payload['periodType'] ?? 'monthly') as String,
+              startDate: op.payload['startDate'] as String?,
+              endDate: op.payload['endDate'] as String?,
             ),
           );
         }
@@ -753,8 +778,10 @@ class Outbox {
         if (op.id.startsWith('local_')) {
           // Budget jamais créé côté serveur : le purger du cache local.
           try {
+            final periodKey = _budgetPeriodCacheKey(op.payload);
             final budgets = await CacheService.instance.loadBudgets(
               op.walletId,
+              periodKey: periodKey,
             );
             if (budgets.any((b) => b.id == op.id)) {
               await CacheService.instance.saveBudgets(
@@ -763,6 +790,7 @@ class Outbox {
                     .where((b) => b.id != op.id)
                     .map((b) => b.toJson())
                     .toList(),
+                periodKey: periodKey,
               );
             }
           } catch (_) {
@@ -861,6 +889,9 @@ class Outbox {
             data: {
               'category': data['category'],
               'limitAmount': data['limitAmount'],
+              if (data['periodType'] != null) 'periodType': data['periodType'],
+              if (data['startDate'] != null) 'startDate': data['startDate'],
+              if (data['endDate'] != null) 'endDate': data['endDate'],
             },
           );
         } else {

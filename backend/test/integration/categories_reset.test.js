@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { startApp } = require('./setup.e2e');
 
 const PASSWORD = 'password123';
+const TODAY = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
 
 async function postJson(baseUrl, path, body, token, headers = {}) {
   const res = await fetch(`${baseUrl}${path}`, {
@@ -97,14 +98,14 @@ test('catégories : création, fusion anti-doublon, ordre, renommage, suppressio
     // Utilisation dans une transaction (par nom, puis par id)
     const wallet = await createWallet(baseUrl, auth, 'Test', 50000);
     const txByName = await postJson(baseUrl, `/wallets/${wallet.id}/transactions`, {
-      type: 'expense', amount: 3000, category: 'Coiffure', date: '2026-11-17',
+      type: 'expense', amount: 3000, category: 'Coiffure', date: TODAY,
     }, auth);
     assert.equal(txByName.res.status, 201, JSON.stringify(txByName.json));
     assert.equal(txByName.json.data.transaction.category, 'Coiffure');
     assert.equal(txByName.json.data.transaction.categoryId, catId);
 
     const txById = await postJson(baseUrl, `/wallets/${wallet.id}/transactions`, {
-      type: 'expense', amount: 2000, categoryId: catId, date: '2026-11-17',
+      type: 'expense', amount: 2000, categoryId: catId, date: TODAY,
     }, auth);
     assert.equal(txById.res.status, 201, JSON.stringify(txById.json));
 
@@ -181,7 +182,7 @@ test('réinitialisation : tout disparaît sauf le compte, et data_epoch avance',
     // Données : portefeuille, dépense, épargne, budget, objectif, catégorie perso
     const wallet = await createWallet(baseUrl, auth, 'MonBudget', 100000);
     await postJson(baseUrl, `/wallets/${wallet.id}/transactions`, {
-      type: 'expense', amount: 10000, category: 'Alimentation', date: '2026-11-17',
+      type: 'expense', amount: 10000, category: 'Alimentation', date: TODAY,
     }, auth);
     await postJson(baseUrl, `/wallets/${wallet.id}/savings/deposit`, { amount: 5000 }, auth);
     await postJson(baseUrl, `/wallets/${wallet.id}/budgets`, { category: 'Alimentation', limitAmount: 50000 }, auth);
@@ -231,7 +232,7 @@ test('réinitialisation : échec avant commit = rien supprimé (rollback complet
     const auth = tokens.accessToken;
     const wallet = await createWallet(baseUrl, auth, 'MonBudget', 100000);
     await postJson(baseUrl, `/wallets/${wallet.id}/transactions`, {
-      type: 'expense', amount: 10000, category: 'Alimentation', date: '2026-11-17',
+      type: 'expense', amount: 10000, category: 'Alimentation', date: TODAY,
     }, auth);
     await postJson(baseUrl, '/categories', { type: 'expense', name: 'Coiffure' }, auth);
 

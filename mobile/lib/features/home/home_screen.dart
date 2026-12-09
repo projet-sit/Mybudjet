@@ -15,6 +15,9 @@ import '../../providers/sync_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/app_prefs_provider.dart';
+import '../../providers/notification_provider.dart';
+import '../../providers/period_filter_provider.dart';
 import '../../services/cache_service.dart';
 import '../../services/transaction_pdf_export_service.dart';
 import '../../widgets/period_selector_bar.dart';
@@ -75,6 +78,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    ref.listen(notificationControllerProvider, (previous, next) {
+      final previousIds =
+          previous?.value?.items.map((item) => item.id).toSet() ??
+          const <String>{};
+      final newest = next.value?.items
+          .where((item) => !previousIds.contains(item.id))
+          .firstOrNull;
+      if (previous?.value == null ||
+          newest == null ||
+          !(ref.read(alertsEnabledProvider).value ?? true)) {
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('${newest.title} · ${newest.message}'),
+              action: SnackBarAction(
+                label: 'Voir',
+                onPressed: () => context.push('/notifications'),
+              ),
+            ),
+          );
+      });
+    });
     // Une déconnexion réelle retire aussi la copie locale affichée.
     if (ref.watch(authControllerProvider).value == null) {
       _lastWallet = null;
@@ -86,6 +116,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final wallet = walletState.value ?? _lastWallet;
     final mutationEvent = ref.watch(transactionMutationProvider);
     final dashboardState = ref.watch(dashboardControllerProvider);
+    final selectedPeriod = ref.watch(periodFilterProvider);
+    final periodSummaryState = ref.watch(periodSummaryProvider);
     final sync = ref.watch(syncInfoProvider);
     final notice = ref.watch(syncNoticeProvider);
     final offline = sync.isOffline;
@@ -247,8 +279,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onPeriodChanged: () => ref.invalidate(periodSummaryProvider),
             ),
             const SizedBox(height: 12),
-            if (dashboardState.value != null)
-              _BudgetCard(dashboard: dashboardState.value!, wallet: wallet),
+            _PeriodBudgetSection(
+              state: periodSummaryState,
+              periodLabel: selectedPeriod.label,
+              onRetry: () => ref.invalidate(periodSummaryProvider),
+            ),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -384,7 +419,7 @@ class _ResteCounterState extends State<_ResteCounter> {
   );
 }
 
-class _HeroCard extends StatelessWidget {
+class _HeroCard extends ConsumerWidget {
   const _HeroCard({
     required this.wallet,
     required this.dashboard,
@@ -400,7 +435,7 @@ class _HeroCard extends StatelessWidget {
   final VoidCallback onAvatarTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final initial = wallet.name.trim().isEmpty
         ? 'M'
         : wallet.name.trim()[0].toUpperCase();
@@ -408,6 +443,10 @@ class _HeroCard extends StatelessWidget {
       0,
       wallet.balance,
     );
+    final alertsEnabled = ref.watch(alertsEnabledProvider).value ?? true;
+    final unreadCount = alertsEnabled
+        ? ref.watch(notificationControllerProvider).value?.unreadCount ?? 0
+        : 0;
 
     return Container(
       key: const ValueKey('hero-card'),
@@ -459,6 +498,18 @@ class _HeroCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Notifications',
+                onPressed: () => context.push('/notifications'),
+                icon: Badge(
+                  isLabelVisible: unreadCount > 0,
+                  label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
+                  child: const Icon(
+                    Icons.notifications_none_rounded,
+                    color: Colors.white,
+                  ),
                 ),
               ),
               GestureDetector(
@@ -593,29 +644,69 @@ class _Pill extends StatelessWidget {
   }
 }
 
-class _BudgetCard extends ConsumerWidget {
-  const _BudgetCard({required this.dashboard, this.wallet});
+class _PeriodBudgetSection extends StatelessWidget {
+  const _PeriodBudgetSection({
+    required this.state,
+    required this.periodLabel,
+    required this.onRetry,
+  });
 
-  final DashboardData dashboard;
-  final Wallet? wallet;
+  final AsyncValue<PeriodSummaryData?> state;
+  final String periodLabel;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => state.when(
+    skipLoadingOnReload: true,
+    skipLoadingOnRefresh: true,
+    loading: () => const Padding(
+      padding: EdgeInsets.symmetric(vertical: 18),
+      child: Center(child: LinearProgressIndicator()),
+    ),
+    error: (_, _) => Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Theme.of(context).colorScheme.outline),
+      ),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text('Budget indisponible pour cette période.'),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Réessayer')),
+        ],
+      ),
+    ),
+    data: (summary) => summary == null
+        ? const SizedBox.shrink()
+        : _BudgetCard(summary: summary, periodLabel: periodLabel),
+  );
+}
+
+class _BudgetCard extends ConsumerWidget {
+  const _BudgetCard({required this.summary, required this.periodLabel});
+
+  final PeriodSummaryData summary;
+  final String periodLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final savings = wallet?.savingsAmount ?? 0;
-    final base = dashboard.initialAmount + dashboard.totalIncomes - savings;
-    final computedBase = base < 0 ? 0 : base;
-    final percent = computedBase > 0
-        ? ((dashboard.totalExpenses / computedBase) * 100).round().clamp(0, 100)
-        : 0;
-    final remaining = (computedBase - dashboard.totalExpenses).clamp(
-      0,
-      computedBase,
-    );
-    final progress = computedBase > 0
-        ? (dashboard.totalExpenses / computedBase).clamp(0.0, 1.0)
+    final totalBudget = summary.totalBudget;
+    final spent = summary.budgetSpent;
+    final percent = summary.budgetPercent.clamp(0, 100);
+    final remaining = summary.budgetRemaining;
+    final progress = totalBudget > 0
+        ? (spent / totalBudget).clamp(0.0, 1.0)
         : 0.0;
-    final color = percent >= 80 ? scheme.error : scheme.primary;
+    final color = percent >= 90 ? scheme.error : scheme.primary;
+    final title = switch (summary.periodType) {
+      'weekly' => 'Budget de la semaine',
+      'custom' => 'Budget de la période',
+      _ => 'Budget du mois',
+    };
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -663,7 +754,7 @@ class _BudgetCard extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Budget du mois',
+                        title,
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
@@ -700,22 +791,33 @@ class _BudgetCard extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${formatMoneyCurrent(dashboard.totalExpenses)} dépensés sur ${formatMoneyCurrent(computedBase)}',
+                  'Période : $periodLabel',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  totalBudget == 0
+                      ? 'Aucun budget défini pour cette période'
+                      : '${formatMoneyCurrent(spent)} dépensés sur ${formatMoneyCurrent(totalBudget)}',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 7,
-                    backgroundColor: scheme.outline,
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
+                if (totalBudget > 0)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 7,
+                      backgroundColor: scheme.outline,
+                      valueColor: AlwaysStoppedAnimation<Color>(color),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -727,7 +829,9 @@ class _BudgetCard extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    'Encore ${formatMoneyCurrent(remaining)}',
+                    totalBudget == 0
+                        ? 'Crée un budget pour suivre cette période'
+                        : 'Encore ${formatMoneyCurrent(remaining)}',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,

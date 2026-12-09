@@ -21,9 +21,9 @@ class ActiveSpaceNotifier extends Notifier<String?> {
 
   @override
   String? build() {
-    // Espace entreprise masqué côté mobile : un ancien choix « enterprise »
-    // (restauré au démarrage) bascule automatiquement sur le personnel.
-    return _initial == enterprise ? personal : _initial;
+    // N’accepter que les espaces connus ; conserver le choix entreprise
+    // restauré afin qu’un redémarrage ne change pas d’espace.
+    return _initial == personal || _initial == enterprise ? _initial : null;
   }
 
   /// Enregistre l'espace choisi (local, immédiat — la synchro serveur est
@@ -44,8 +44,9 @@ class ActiveSpaceNotifier extends Notifier<String?> {
 }
 
 /// Espace actif (null = sélection pas encore faite).
-final activeSpaceProvider =
-    NotifierProvider<ActiveSpaceNotifier, String?>(ActiveSpaceNotifier.new);
+final activeSpaceProvider = NotifierProvider<ActiveSpaceNotifier, String?>(
+  ActiveSpaceNotifier.new,
+);
 
 /// État des espaces côté serveur (chargé à la connexion et lors de la
 /// sélection). `select` enregistre le choix sur le serveur.
@@ -61,25 +62,18 @@ class SpacesNotifier extends AsyncNotifier<SpacesState> {
     return result;
   }
 
-  /// Aligne le choix local sur le dernier espace enregistré côté serveur
-  /// (nouvel appareil, autre session). Ne touche à rien hors ligne.
-  ///
-  /// L'espace entreprise est masqué : un dernier espace « enterprise »
-  /// (ancien compte, ancienne version) bascule toujours sur le personnel.
+  /// Restaure le dernier espace serveur sur un nouvel appareil, uniquement
+  /// quand aucun choix local n’existe. Un choix local explicite reste prioritaire
+  /// pendant la session, même si la réponse serveur est en retard.
   Future<void> _reconcileActiveSpace(SpacesState result) async {
-    final last = result.lastSpace;
     final active = ref.read(activeSpaceProvider);
-    if (last == ActiveSpaceNotifier.enterprise ||
-        active == ActiveSpaceNotifier.enterprise) {
-      if (active != ActiveSpaceNotifier.personal) {
-        await ref
-            .read(activeSpaceProvider.notifier)
-            .set(ActiveSpaceNotifier.personal);
-      }
+    if (active != null) return;
+
+    final last = result.lastSpace;
+    if (last != ActiveSpaceNotifier.personal &&
+        last != ActiveSpaceNotifier.enterprise) {
       return;
     }
-    if (last != ActiveSpaceNotifier.personal) return;
-    if (active == last) return;
     await ref.read(activeSpaceProvider.notifier).set(last!);
   }
 
@@ -107,5 +101,6 @@ class SpacesNotifier extends AsyncNotifier<SpacesState> {
   }
 }
 
-final spacesProvider =
-    AsyncNotifierProvider<SpacesNotifier, SpacesState>(SpacesNotifier.new);
+final spacesProvider = AsyncNotifierProvider<SpacesNotifier, SpacesState>(
+  SpacesNotifier.new,
+);

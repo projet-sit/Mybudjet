@@ -24,6 +24,8 @@ function applyMigrations(db) {
       .replace(/CREATE\s+TRIGGER[\s\S]*?EXECUTE\s+FUNCTION[\s\S]*?;/gi, '')
       // Backfill historique (base vide en test) : pg-mem ne gère pas ce GROUP BY.
       .replace(/INSERT\s+INTO\s+periods[\s\S]*?GROUP\s+BY[^;]*;/gi, '')
+      // Les budgets de test démarrent sans anciennes lignes à backfiller.
+      .replace(/UPDATE\s+budgets\s+SET[\s\S]*?WHERE\s+start_date\s+IS\s+NULL\s+OR\s+end_date\s+IS\s+NULL\s*;/gi, '')
       // Idem pour l'attachement des anciennes transactions (base vide en test).
       .replace(/UPDATE\s+transactions\s+t[\s\S]*?IS\s+NULL\s*;/gi, '')
       // pg-mem gère mal ses index secondaires (recherches par $1 retournent des résultats périmés) :

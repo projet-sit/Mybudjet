@@ -35,7 +35,8 @@ class CacheService {
         'transactionsCount': dashboard.transactionsCount,
         'percentUsed': dashboard.percentUsed,
         'weeklySeries': [
-          for (final p in dashboard.weeklySeries) {'date': p.date, 'expenses': p.expenses},
+          for (final p in dashboard.weeklySeries)
+            {'date': p.date, 'expenses': p.expenses},
         ],
         'latestTransactions': [
           for (final t in dashboard.latestTransactions) t.toJson(),
@@ -76,14 +77,24 @@ class CacheService {
   }
 
   /// Cache local des budgets (dernière réponse réelle du serveur).
-  Future<void> saveBudgets(String walletId, List<Map<String, dynamic>> budgets) async {
+  Future<void> saveBudgets(
+    String walletId,
+    List<Map<String, dynamic>> budgets, {
+    String periodKey = '',
+  }) async {
     final prefs = await _prefs;
-    await prefs.setString('cache_budgets_$walletId', jsonEncode(budgets));
+    await prefs.setString(
+      'cache_budgets_$walletId$periodKey',
+      jsonEncode(budgets),
+    );
   }
 
-  Future<List<Budget>> loadBudgets(String walletId) async {
+  Future<List<Budget>> loadBudgets(
+    String walletId, {
+    String periodKey = '',
+  }) async {
     final prefs = await _prefs;
-    final raw = prefs.getString('cache_budgets_$walletId');
+    final raw = prefs.getString('cache_budgets_$walletId$periodKey');
     if (raw == null || raw.isEmpty) return [];
     try {
       return (jsonDecode(raw) as List)
@@ -94,9 +105,61 @@ class CacheService {
     }
   }
 
+  String _periodSummaryCacheKey(
+    String walletId, {
+    required String periodType,
+    required String dateFrom,
+    required String dateTo,
+  }) => 'cache_period_summary_${walletId}_${periodType}_${dateFrom}_$dateTo';
+
+  Future<void> savePeriodSummary(
+    String walletId, {
+    required String periodType,
+    required String dateFrom,
+    required String dateTo,
+    required Map<String, dynamic> summary,
+  }) async {
+    final prefs = await _prefs;
+    await prefs.setString(
+      _periodSummaryCacheKey(
+        walletId,
+        periodType: periodType,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+      ),
+      jsonEncode(summary),
+    );
+  }
+
+  Future<Map<String, dynamic>?> loadPeriodSummary(
+    String walletId, {
+    required String periodType,
+    required String dateFrom,
+    required String dateTo,
+  }) async {
+    final prefs = await _prefs;
+    final raw = prefs.getString(
+      _periodSummaryCacheKey(
+        walletId,
+        periodType: periodType,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+      ),
+    );
+    if (raw == null) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Cache local complet des opérations (dernière liste connue du serveur).
   /// Sert à la recherche hors-ligne et au démarrage instantané.
-  Future<void> saveTransactions(String walletId, List<Map<String, dynamic>> txs) async {
+  Future<void> saveTransactions(
+    String walletId,
+    List<Map<String, dynamic>> txs,
+  ) async {
     final prefs = await _prefs;
     await prefs.setString('cache_txs_$walletId', jsonEncode(txs));
   }
@@ -117,7 +180,16 @@ class CacheService {
   Future<void> clearWallet() async {
     final prefs = await _prefs;
     await prefs.remove('cache_wallet');
-    final keys = prefs.getKeys().where((k) => k.startsWith('cache_dashboard_') || k.startsWith('cache_txs_') || k.startsWith('cache_budgets_')).toList();
+    final keys = prefs
+        .getKeys()
+        .where(
+          (k) =>
+              k.startsWith('cache_dashboard_') ||
+              k.startsWith('cache_txs_') ||
+              k.startsWith('cache_budgets_') ||
+              k.startsWith('cache_period_summary_'),
+        )
+        .toList();
     for (final k in keys) {
       await prefs.remove(k);
     }
@@ -128,8 +200,27 @@ class CacheService {
   /// Les préférences de l'appareil (thème, langue, alertes, onboarding) sont conservées.
   Future<void> clearAllCaches() async {
     final prefs = await _prefs;
-    const keep = {'theme_dark', 'theme_mode', 'language', 'budget_alerts', 'onboarding_seen', 'mybudget.session'};
-    final keys = prefs.getKeys().where((k) => !keep.contains(k)).toList();
+    const keep = {
+      'theme_dark',
+      'theme_mode',
+      'language',
+      'budget_alerts',
+      'onboarding_seen',
+      'mybudget.session',
+    };
+    const accountPreferencePrefixes = [
+      'theme_mode_',
+      'app_locale_',
+      'budget_alerts_',
+    ];
+    final keys = prefs
+        .getKeys()
+        .where(
+          (key) =>
+              !keep.contains(key) &&
+              !accountPreferencePrefixes.any(key.startsWith),
+        )
+        .toList();
     for (final k in keys) {
       await prefs.remove(k);
     }

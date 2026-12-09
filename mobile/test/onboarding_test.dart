@@ -13,6 +13,7 @@ import 'package:mybudget/models/dashboard.dart';
 import 'package:mybudget/features/onboarding/onboarding_screen.dart';
 import 'package:mybudget/providers/auth_provider.dart';
 import 'package:mybudget/providers/onboarding_provider.dart';
+import 'package:mybudget/providers/period_summary_provider.dart';
 import 'package:mybudget/providers/space_provider.dart';
 import 'package:mybudget/providers/transaction_provider.dart';
 import 'package:mybudget/providers/wallet_provider.dart';
@@ -508,6 +509,7 @@ void main() {
           budgetsControllerProvider.overrideWith(
             () => _FakeBudgetsController(),
           ),
+          periodSummaryProvider.overrideWith((ref) async => null),
         ],
       );
       addTearDown(container.dispose);
@@ -577,6 +579,7 @@ void main() {
             budgetsControllerProvider.overrideWith(
               () => _FakeBudgetsController(),
             ),
+            periodSummaryProvider.overrideWith((ref) async => null),
           ],
         );
         addTearDown(container.dispose);

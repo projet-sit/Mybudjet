@@ -85,7 +85,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Paramètres'), findsOneWidget);
       expect(find.text('Entreprise'), findsNothing);
       expect(find.text('Compte Personnel'), findsNothing);
 
@@ -99,13 +98,15 @@ void main() {
           )
           .dy;
       final settingsY = tester.getTopLeft(find.text('Paramètres')).dy;
+      final alertsY = tester.getTopLeft(find.text('Alertes de budget')).dy;
       final appearanceY = tester.getTopLeft(find.text('Apparence')).dy;
       final logoutY = tester.getTopLeft(find.text('Se déconnecter')).dy;
 
       expect(informationY, lessThan(budgetsY));
       expect(budgetsY, lessThan(historyY));
       expect(historyY, lessThan(settingsY));
-      expect(settingsY, lessThan(appearanceY));
+      expect(settingsY, lessThan(alertsY));
+      expect(alertsY, lessThan(appearanceY));
       expect(appearanceY, lessThan(logoutY));
     },
   );
@@ -138,7 +139,6 @@ void main() {
 
       await tester.drag(find.byType(ListView), const Offset(0, -1800));
       await tester.pumpAndSettle();
-      expect(find.text('Paramètres'), findsOneWidget);
       expect(find.text('Se déconnecter'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

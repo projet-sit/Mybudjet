@@ -170,6 +170,9 @@ class Budget {
     required this.category,
     required this.limitAmount,
     this.categoryId,
+    this.periodType = 'monthly',
+    this.startDate,
+    this.endDate,
     this.spent = 0,
     this.percent = 0,
     this.alertLevel = 0,
@@ -180,11 +183,15 @@ class Budget {
   final String category;
   final int limitAmount;
   final String? categoryId;
+  final String periodType;
+  final String? startDate;
+  final String? endDate;
   final int spent;
   final int percent;
   final int alertLevel; // 0 | 50 | 80 | 100
 
   int get remaining => (limitAmount - spent).clamp(0, limitAmount);
+  int get overage => (spent - limitAmount).clamp(0, 1 << 62);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -192,6 +199,9 @@ class Budget {
         'category': category,
         'limitAmount': limitAmount,
         if (categoryId != null) 'categoryId': categoryId,
+        'periodType': periodType,
+        if (startDate != null) 'startDate': startDate,
+        if (endDate != null) 'endDate': endDate,
         'spent': spent,
         'percent': percent,
         'alertLevel': alertLevel,
@@ -203,6 +213,9 @@ class Budget {
       walletId: json['walletId'] as String,
       category: (json['category'] ?? '') as String,
       categoryId: json['categoryId'] as String?,
+      periodType: (json['periodType'] ?? 'monthly') as String,
+      startDate: json['startDate'] as String?,
+      endDate: json['endDate'] as String?,
       limitAmount: Transaction.asInt(json['limitAmount']),
       spent: Transaction.asInt(json['spent']),
       percent: Transaction.asInt(json['percent']),

@@ -15,11 +15,9 @@ import '../features/onboarding/onboarding_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/help/help_screen.dart';
 import '../features/profile/privacy_policy_screen.dart';
-import '../features/profile/notification_detection_screen.dart';
 import '../features/enterprise/enterprise_documents_screen.dart';
 import '../features/enterprise/enterprise_setup_screen.dart';
 import '../features/enterprise/enterprise_shell_screen.dart';
-import '../features/spaces/space_selection_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
@@ -113,12 +111,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const PrivacyPolicyScreen(),
       ),
       GoRoute(
-        path: '/notification-detection',
-        builder: (context, state) => const NotificationDetectionScreen(),
-      ),
-      GoRoute(
         path: '/space-selection',
-        builder: (context, state) => const SpaceSelectionScreen(),
+        redirect: (context, state) => '/home',
       ),
       GoRoute(
         path: '/personal/settings',

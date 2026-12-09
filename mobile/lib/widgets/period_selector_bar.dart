@@ -12,6 +12,9 @@ class PeriodSelectorBar extends ConsumerWidget {
     final period = ref.watch(periodFilterProvider);
     final notifier = ref.read(periodFilterProvider.notifier);
     final scheme = Theme.of(context).colorScheme;
+    final today = DateTime.now();
+    final todayDate = DateTime(today.year, today.month, today.day);
+    final canGoForward = period.endDate.isBefore(todayDate);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -127,10 +130,12 @@ class PeriodSelectorBar extends ConsumerWidget {
                 ),
               ),
               IconButton.filledTonal(
-                onPressed: () {
-                  notifier.nextPeriod();
-                  onPeriodChanged?.call();
-                },
+                onPressed: canGoForward
+                    ? () {
+                        notifier.nextPeriod();
+                        onPeriodChanged?.call();
+                      }
+                    : null,
                 icon: const Icon(Icons.chevron_right_rounded),
                 visualDensity: VisualDensity.compact,
               ),
@@ -155,7 +160,9 @@ class PeriodSelectorBar extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? scheme.primary : scheme.primaryContainer.withValues(alpha: 0.45),
+            color: selected
+                ? scheme.primary
+                : scheme.primaryContainer.withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,

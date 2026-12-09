@@ -183,7 +183,8 @@ class AuthController extends AsyncNotifier<AuthSession?> {
 
   /// Publie la session après fermeture de la boîte OTP, afin que la
   /// redirection du routeur ne détruise pas le dialogue pendant son animation.
-  void completeRegistration(AuthSession session) {
+  Future<void> completeRegistration(AuthSession session) async {
+    await ref.read(activeSpaceProvider.notifier).set(ActiveSpaceNotifier.personal);
     state = AsyncData(session);
     ref.invalidate(walletControllerProvider);
     ref.read(authNoticeProvider.notifier).set(AuthNotice.register);

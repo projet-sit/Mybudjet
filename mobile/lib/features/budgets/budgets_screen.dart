@@ -11,10 +11,11 @@ import '../../providers/currency_provider.dart';
 import '../../services/currency_service.dart';
 import '../../models/category.dart';
 import '../../models/dashboard.dart';
-import '../../providers/app_prefs_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../providers/period_filter_provider.dart';
+import '../../widgets/period_selector_bar.dart';
 
 /// Budgets (maquette « MyBudget ») : progression par catégorie,
 /// ajustement ±5000 FCFA, alertes 50/80/100 %.
@@ -26,13 +27,12 @@ class BudgetsScreen extends ConsumerStatefulWidget {
 }
 
 class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
-  final _alerted = <String, int>{};
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final budgetsState = ref.watch(budgetsControllerProvider);
     final wallet = ref.watch(walletControllerProvider).value;
+    ref.watch(periodFilterProvider);
 
     return SafeArea(
       bottom: false,
@@ -74,6 +74,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: PeriodSelectorBar(),
+          ),
           const SizedBox(height: 14),
           Expanded(
             child: budgetsState.when(
@@ -103,7 +107,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 ),
               ),
               data: (budgets) {
-                _checkAlerts(budgets);
                 if (budgets.isEmpty) {
                   return Center(
                     child: Padding(
@@ -155,20 +158,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     );
   }
 
-  void _checkAlerts(List<Budget> budgets) {
-    if (!(ref.read(alertsEnabledProvider).value ?? true)) return;
-    for (final b in budgets) {
-      final previous = _alerted[b.id] ?? 0;
-      if (b.alertLevel > previous && b.alertLevel >= 50) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          showWarningSnackBar(context, BudgetsController.alertMessage(b));
-        });
-      }
-      _alerted[b.id] = b.alertLevel;
-    }
-  }
-
   Widget _budgetCard(Budget b) {
     final scheme = Theme.of(context).colorScheme;
     final l10n =
@@ -176,10 +165,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         lookupAppLocalizations(
           Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
         );
-    final percent = b.percent.clamp(0, 100);
+    final progress = (b.percent / 100).clamp(0.0, 1.0);
     final color = b.percent >= 100
         ? scheme.error
-        : b.percent >= 80
+        : b.percent >= 75
         ? AppColors.warning
         : scheme.primary;
 
@@ -229,11 +218,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         color: scheme.onSurfaceVariant,
                       ),
                     ),
+                    if (b.startDate != null && b.endDate != null)
+                      Text(
+                        '${b.startDate} – ${b.endDate}',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                   ],
                 ),
               ),
               Text(
-                '$percent%',
+                '${b.percent}%',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w900,
@@ -264,7 +261,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: LinearProgressIndicator(
-              value: percent / 100,
+              value: progress,
               minHeight: 8,
               backgroundColor: scheme.outline,
               valueColor: AlwaysStoppedAnimation<Color>(color),
@@ -287,7 +284,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
               _adjustButton('+5 000', () => _adjust(b, 5000)),
             ],
           ),
-          if (b.alertLevel >= 80) ...[
+          if (b.alertLevel >= 50) ...[
             const SizedBox(height: 10),
             Row(
               children: [
@@ -295,8 +292,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
-                    b.alertLevel >= 100
-                        ? 'Budget dépassé'
+                    b.overage > 0
+                        ? 'Dépassement de ${formatMoneyCurrent(b.overage)}'
+                        : b.alertLevel >= 100
+                        ? 'Budget atteint'
                         : 'Attention : ${b.alertLevel}% du budget utilisé',
                     style: TextStyle(
                       fontSize: 11,
@@ -432,6 +431,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 content: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    Text(
+                      'Période : ${ref.read(periodFilterProvider).label}',
+                      style: Theme.of(dialogContext).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
                     DropdownButtonFormField<Category>(
                       initialValue: category,
                       items: [

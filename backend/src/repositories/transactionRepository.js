@@ -2,6 +2,7 @@ const { query, withTransaction } = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const { toDateOnly } = require('../utils/dates');
 const periodRepository = require('./periodRepository');
+const notificationRepository = require('./notificationRepository');
 
 function toTransaction(row) {
   return {
@@ -66,7 +67,6 @@ async function createSavingsTransaction({ walletId, type, amount, date, time }) 
       [walletId, period.id, type, amount, date, time]
     );
     const transaction = toTransaction(rows[0]);
-
     const delta = type === 'savings_deposit' ? amount : -amount;
     const updated = await client.query(
       'UPDATE wallets SET savings_amount = savings_amount + $2::bigint, updated_at = now() WHERE id = $1 RETURNING *',
@@ -135,7 +135,12 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
     const available = currentBalance - Number(locked.rows[0].savings_amount || 0);
     const initialAmount = Number(locked.rows[0].initial_amount || 0);
     const savingsAmount = Number(locked.rows[0].savings_amount || 0);
-    const period = await periodRepository.ensureActiveWithClient(client, locked.rows[0]);
+    await periodRepository.ensureActiveWithClient(client, locked.rows[0]);
+    const transactionPeriod = await periodRepository.ensureForDateWithClient(
+      client,
+      locked.rows[0],
+      date,
+    );
 
     if (clientId) {
       const existing = await client.query(
@@ -154,7 +159,7 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
         `SELECT COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
                 COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS spent
          FROM transactions WHERE wallet_id = $1 AND period_id = $2`,
-        [walletId, period.id]
+        [walletId, transactionPeriod.id]
       );
       const income = Number(sums.rows[0].income);
       const spent = Number(sums.rows[0].spent);
@@ -183,9 +188,16 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
       `INSERT INTO transactions (wallet_id, period_id, type, amount, category, category_id, description, date, time, payment_method, client_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
-      [walletId, period.id, type, amount, category, categoryId ?? null, description, date, time, paymentMethod, clientId ?? null]
+      [walletId, transactionPeriod.id, type, amount, category, categoryId ?? null, description, date, time, paymentMethod, clientId ?? null]
     );
     const transaction = toTransaction(rows[0]);
+    const notifications = type === 'expense'
+      ? await notificationRepository.evaluateBudgetThresholds(client, {
+          walletId,
+          userId: locked.rows[0].user_id,
+          date,
+        })
+      : [];
 
     const delta = type === 'expense' ? -amount : amount;
     const updated = await client.query(
@@ -193,7 +205,7 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
       [walletId, delta]
     );
 
-    return { transaction, newBalance: Number(updated.rows[0].balance) };
+    return { transaction, newBalance: Number(updated.rows[0].balance), notifications };
   });
 }
 
@@ -220,6 +232,11 @@ async function updateTransaction({ walletId, txId, type, amount, category, categ
     );
     if (existing.rows.length === 0) throw ApiError.notFound('Transaction introuvable');
     const old = toTransaction(existing.rows[0]);
+    const transactionPeriod = await periodRepository.ensureForDateWithClient(
+      client,
+      locked.rows[0],
+      date,
+    );
 
     if (old.type === 'savings_deposit' || old.type === 'savings_withdrawal') {
       throw ApiError.validation('Une opération d’épargne se gère depuis l’écran Épargne', {
@@ -230,7 +247,7 @@ async function updateTransaction({ walletId, txId, type, amount, category, categ
     // Règle « Budget du mois » : une dépense ne doit jamais dépasser le reste
     // du budget ; l'ancien montant de cette opération est inclus dans le reste.
     if (type === 'expense' || old.type === 'expense') {
-      const period = await periodRepository.ensureActiveWithClient(client, locked.rows[0]);
+      const period = transactionPeriod;
       const sums = await client.query(
         `SELECT COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
                 COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS spent
@@ -264,20 +281,27 @@ async function updateTransaction({ walletId, txId, type, amount, category, categ
 
     const { rows } = await client.query(
       `UPDATE transactions
-       SET type = $2, amount = $3, category = $4, category_id = COALESCE($5::uuid, category_id),
+       SET period_id = $10, type = $2, amount = $3, category = $4, category_id = COALESCE($5::uuid, category_id),
            description = $6, date = $7, time = $8, payment_method = $9, updated_at = now()
        WHERE id = $1
        RETURNING *`,
-      [txId, type, amount, category, categoryId ?? null, description, date, time, paymentMethod]
+      [txId, type, amount, category, categoryId ?? null, description, date, time, paymentMethod, transactionPeriod.id]
     );
     const transaction = toTransaction(rows[0]);
+    const notifications = type === 'expense'
+      ? await notificationRepository.evaluateBudgetThresholds(client, {
+          walletId,
+          userId: locked.rows[0].user_id,
+          date,
+        })
+      : [];
 
     const updated = await client.query(
       'UPDATE wallets SET balance = balance + $2::bigint, updated_at = now() WHERE id = $1 RETURNING balance',
       [walletId, delta]
     );
 
-    return { transaction, newBalance: Number(updated.rows[0].balance) };
+    return { transaction, newBalance: Number(updated.rows[0].balance), notifications };
   });
 }
 

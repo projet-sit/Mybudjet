@@ -37,17 +37,66 @@ async function ensureActiveWithClient(client, wallet) {
      FOR UPDATE`,
     [wallet.id]
   );
-  if (active.rows[0]) return toPeriod(active.rows[0]);
-
   const today = todayIso();
   const walletStart = toDateOnly(wallet.start_date) || today;
   const firstOfMonth = `${today.slice(0, 8)}01`;
   const startDate = walletStart < firstOfMonth ? firstOfMonth : walletStart;
+  if (active.rows[0] && toDateOnly(active.rows[0].end_date) >= today) {
+    return toPeriod(active.rows[0]);
+  }
+
+  if (active.rows[0]) {
+    const expired = active.rows[0];
+    const totals = await client.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expenses,
+         COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes,
+         COALESCE(SUM(CASE WHEN type = 'savings_deposit' THEN amount END), 0) AS saved,
+         COUNT(*) AS count
+       FROM transactions WHERE wallet_id = $1 AND period_id = $2`,
+      [wallet.id, expired.id],
+    );
+    await client.query(
+      `UPDATE periods SET status = 'archived', snapshot = $2::jsonb, closed_at = now()
+       WHERE id = $1`,
+      [expired.id, JSON.stringify({
+        totals: {
+          expenses: Number(totals.rows[0].expenses),
+          incomes: Number(totals.rows[0].incomes),
+          saved: Number(totals.rows[0].saved),
+          transactions: Number(totals.rows[0].count),
+        },
+        closedAt: new Date().toISOString(),
+      })],
+    );
+  }
+
   const { rows } = await client.query(
     `INSERT INTO periods (user_id, wallet_id, start_date, end_date, status)
      VALUES ($1, $2, $3, $4, 'active')
      RETURNING *`,
     [wallet.user_id, wallet.id, startDate, monthEnd(startDate)]
+  );
+  return toPeriod(rows[0]);
+}
+
+async function ensureForDateWithClient(client, wallet, dateValue) {
+  const date = toDateOnly(dateValue);
+  const matching = await client.query(
+    `SELECT * FROM periods
+     WHERE wallet_id = $1 AND start_date <= $2 AND end_date >= $2
+     ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, start_date DESC
+     LIMIT 1 FOR UPDATE`,
+    [wallet.id, date],
+  );
+  if (matching.rows[0]) return toPeriod(matching.rows[0]);
+
+  const startDate = `${date.slice(0, 8)}01`;
+  const endDate = monthEnd(startDate);
+  const { rows } = await client.query(
+    `INSERT INTO periods (user_id, wallet_id, start_date, end_date, status)
+     VALUES ($1, $2, $3, $4, 'archived') RETURNING *`,
+    [wallet.user_id, wallet.id, startDate, endDate],
   );
   return toPeriod(rows[0]);
 }
@@ -517,6 +566,7 @@ module.exports = {
   findActive,
   ensureActive,
   ensureActiveWithClient,
+  ensureForDateWithClient,
   getInfo,
   nextPeriod,
   undoPeriod,

@@ -22,10 +22,16 @@ async function totals(walletId, periodId) {
 }
 
 /** Série journalière (dépenses) sur N derniers jours (heure locale du Bénin), jours vides inclus. */
-async function dailyExpensesSeries(walletId, days = 7, periodId) {
+async function dailyExpensesSeries(walletId, days = 7, periodId, range) {
   const { localDaysAgoIso, todayIso } = require('../utils/dates');
-  const startIso = localDaysAgoIso(days - 1);
+  const startIso = range?.dateFrom || localDaysAgoIso(days - 1);
+  const endIso = range?.dateTo || todayIso();
   const params = [walletId, startIso];
+  let dateClause = '';
+  if (range?.dateTo) {
+    params.push(endIso);
+    dateClause = `AND date <= $${params.length}::date`;
+  }
   let periodClause = '';
   if (periodId) {
     params.push(periodId);
@@ -34,7 +40,7 @@ async function dailyExpensesSeries(walletId, days = 7, periodId) {
   const { rows } = await query(
     `SELECT date AS day, SUM(amount) AS expenses
      FROM transactions
-     WHERE wallet_id = $1 AND type = 'expense' AND date >= $2::date ${periodClause}
+     WHERE wallet_id = $1 AND type = 'expense' AND date >= $2::date ${dateClause} ${periodClause}
      GROUP BY date`,
     params
   );
@@ -44,9 +50,9 @@ async function dailyExpensesSeries(walletId, days = 7, periodId) {
     byDay.set(key, Number(r.expenses));
   }
   const result = [];
-  const today = new Date(`${todayIso()}T00:00:00Z`);
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today.getTime() - i * 86400000);
+  const start = new Date(`${startIso}T00:00:00Z`);
+  const end = new Date(`${endIso}T00:00:00Z`);
+  for (let d = start; d <= end; d = new Date(d.getTime() + 86400000)) {
     const key = d.toISOString().slice(0, 10);
     result.push({ date: key, expenses: byDay.get(key) || 0 });
   }

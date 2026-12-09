@@ -1,8 +1,8 @@
 const { query, withTransaction } = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const walletService = require('../services/walletService');
-const periodRepository = require('./periodRepository');
 const categoryRepository = require('./categoryRepository');
+const { todayIso, isValidDateOnly, periodRange } = require('../utils/dates');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -32,42 +32,48 @@ function normalizePeriodType(value) {
   return 'monthly';
 }
 
-function defaultPeriodRange(periodType) {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth();
-  if (periodType === 'weekly') {
-    const day = now.getUTCDay();
-    const diffToMon = day === 0 ? -6 : 1 - day;
-    const start = new Date(Date.UTC(y, m, now.getUTCDate() + diffToMon));
-    const end = new Date(Date.UTC(y, m, now.getUTCDate() + diffToMon + 6));
-    return {
-      startDate: start.toISOString().slice(0, 10),
-      endDate: end.toISOString().slice(0, 10),
-    };
+function defaultPeriodRange(periodType, anchorDate = todayIso()) {
+  return periodRange(periodType === 'weekly' ? 'weekly' : 'monthly', anchorDate);
+}
+
+function validatePeriodRange(periodType, startDate, endDate) {
+  if (!isValidDateOnly(startDate) || !isValidDateOnly(endDate) || startDate > endDate) {
+    throw ApiError.validation('Période de budget invalide', { field: 'startDate' });
   }
-  const start = new Date(Date.UTC(y, m, 1));
-  const end = new Date(Date.UTC(y, m + 1, 0));
-  return {
-    startDate: start.toISOString().slice(0, 10),
-    endDate: end.toISOString().slice(0, 10),
-  };
+  if (periodType === 'weekly') {
+    const canonical = periodRange('weekly', startDate);
+    if (canonical.startDate !== startDate || canonical.endDate !== endDate) {
+      throw ApiError.validation('Un budget hebdomadaire va du lundi au dimanche', { field: 'startDate' });
+    }
+  } else if (periodType === 'monthly') {
+    const canonical = periodRange('monthly', startDate);
+    if (canonical.startDate !== startDate || canonical.endDate !== endDate) {
+      throw ApiError.validation('Un budget mensuel couvre un mois civil complet', { field: 'startDate' });
+    }
+  }
 }
 
 async function create(uid, walletId, body) {
   await walletService.getWallet(uid, walletId); // isolation
   const limit = Number(body.limitAmount);
-  if (!Number.isInteger(limit) || limit <= 0) {
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw ApiError.validation('La limite doit être un entier positif', { field: 'limitAmount' });
   }
 
-  const periodType = normalizePeriodType(body.periodType || body.period);
-  const fallback = defaultPeriodRange(periodType);
-  const startDate = DATE_RE.test(body.startDate || '') ? body.startDate : fallback.startDate;
-  const endDate = DATE_RE.test(body.endDate || '') ? body.endDate : fallback.endDate;
-  if (startDate > endDate) {
-    throw ApiError.validation('La date de début doit précéder la date de fin', { field: 'startDate' });
+  const requestedType = body.periodType || body.period || 'monthly';
+  if (!['weekly', 'monthly', 'custom'].includes(requestedType)) {
+    throw ApiError.validation('Type de période invalide', { field: 'periodType' });
   }
+  const periodType = requestedType;
+  const hasStart = body.startDate !== undefined;
+  const hasEnd = body.endDate !== undefined;
+  if (hasStart !== hasEnd) {
+    throw ApiError.validation('La période doit avoir une date de début et de fin');
+  }
+  const fallback = defaultPeriodRange(periodType);
+  const startDate = hasStart ? body.startDate : fallback.startDate;
+  const endDate = hasEnd ? body.endDate : fallback.endDate;
+  validatePeriodRange(periodType, startDate, endDate);
 
   const cat = await categoryRepository.resolve(uid, 'expense', {
     categoryId: body.categoryId,
@@ -114,17 +120,28 @@ async function create(uid, walletId, body) {
 async function list(uid, walletId, { withProgress = false, periodType, dateFrom, dateTo } = {}) {
   await walletService.getWallet(uid, walletId);
 
+  if (periodType !== undefined && !['weekly', 'monthly', 'custom'].includes(periodType)) {
+    throw ApiError.validation('Type de période invalide', { field: 'periodType' });
+  }
+  const selectedType = normalizePeriodType(periodType);
+  if (dateFrom !== undefined || dateTo !== undefined) {
+    if (!isValidDateOnly(dateFrom) || !isValidDateOnly(dateTo)) {
+      throw ApiError.validation('Période de consultation invalide');
+    }
+    validatePeriodRange(selectedType, dateFrom, dateTo);
+  } else {
+    ({ startDate: dateFrom, endDate: dateTo } = defaultPeriodRange(selectedType));
+  }
+
   const conditions = ['wallet_id = $1', "status = 'active'"];
   const params = [walletId];
   let idx = 2;
 
-  if (periodType && ['weekly', 'monthly', 'custom'].includes(periodType)) {
-    conditions.push(`period_type = $${idx++}`);
-    params.push(periodType);
-  }
+  conditions.push(`period_type = $${idx++}`);
+  params.push(selectedType);
   if (dateFrom && DATE_RE.test(dateFrom) && dateTo && DATE_RE.test(dateTo)) {
-    conditions.push(`(start_date IS NULL OR (start_date <= $${idx} AND end_date >= $${idx + 1}))`);
-    params.push(dateTo, dateFrom);
+    conditions.push(`start_date = $${idx} AND end_date = $${idx + 1}`);
+    params.push(dateFrom, dateTo);
     idx += 2;
   }
 
@@ -134,13 +151,7 @@ async function list(uid, walletId, { withProgress = false, periodType, dateFrom,
   );
   const budgets = rows.map(toBudget);
 
-  if (!withProgress) return { budgets };
-
-  if (!dateFrom || !DATE_RE.test(dateFrom) || !dateTo || !DATE_RE.test(dateTo)) {
-    const active = await periodRepository.getInfo(walletId);
-    dateFrom = active.period.startDate;
-    dateTo = active.period.endDate;
-  }
+  if (!withProgress) return { budgets, dateFrom, dateTo, periodType: selectedType };
 
   const spentRows = await query(
     `SELECT category_id, category, SUM(amount) AS spent
@@ -154,20 +165,31 @@ async function list(uid, walletId, { withProgress = false, periodType, dateFrom,
   );
   const spentById = new Map();
   const spentByName = new Map();
+  const legacySpentByName = new Map();
   for (const r of spentRows.rows) {
-    if (r.category_id) spentById.set(r.category_id, Number(r.spent));
-    spentByName.set(r.category, Number(r.spent));
+    const amount = Number(r.spent);
+    spentByName.set(r.category, (spentByName.get(r.category) || 0) + amount);
+    if (r.category_id) {
+      spentById.set(r.category_id, (spentById.get(r.category_id) || 0) + amount);
+    } else {
+      legacySpentByName.set(
+        r.category,
+        (legacySpentByName.get(r.category) || 0) + amount,
+      );
+    }
   }
 
   return {
     budgets: budgets.map((b) => {
-      const spent = (b.categoryId && spentById.get(b.categoryId)) ?? spentByName.get(b.category) ?? 0;
+      const spent = b.categoryId
+        ? (spentById.get(b.categoryId) || 0) + (legacySpentByName.get(b.category) || 0)
+        : spentByName.get(b.category) || 0;
       return {
         ...b,
         spent,
         remaining: Math.max(0, b.limitAmount - spent),
         percent: b.limitAmount > 0 ? Math.round((spent / b.limitAmount) * 100) : 0,
-        alertLevel: spent / b.limitAmount >= 1 ? 100 : spent / b.limitAmount >= 0.8 ? 80 : spent / b.limitAmount >= 0.5 ? 50 : 0,
+        alertLevel: spent / b.limitAmount >= 1 ? 100 : spent / b.limitAmount >= 0.9 ? 90 : spent / b.limitAmount >= 0.75 ? 75 : spent / b.limitAmount >= 0.5 ? 50 : 0,
       };
     }),
     dateFrom,
@@ -178,7 +200,7 @@ async function list(uid, walletId, { withProgress = false, periodType, dateFrom,
 async function update(uid, walletId, budgetId, body) {
   await walletService.getWallet(uid, walletId);
   const limit = Number(body.limitAmount);
-  if (!Number.isInteger(limit) || limit <= 0) {
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw ApiError.validation('La limite doit être un entier positif', { field: 'limitAmount' });
   }
   const { rows } = await query(
@@ -202,10 +224,15 @@ async function remove(uid, walletId, budgetId) {
 
 async function summary(uid, walletId, { periodType, dateFrom, dateTo } = {}) {
   await walletService.getWallet(uid, walletId);
-  if (!dateFrom || !DATE_RE.test(dateFrom) || !dateTo || !DATE_RE.test(dateTo)) {
+  if (periodType !== undefined && !['weekly', 'monthly', 'custom'].includes(periodType)) {
+    throw ApiError.validation('Type de période invalide', { field: 'periodType' });
+  }
+  if (dateFrom === undefined && dateTo === undefined) {
     const fallback = defaultPeriodRange(normalizePeriodType(periodType));
     dateFrom = fallback.startDate;
     dateTo = fallback.endDate;
+  } else {
+    validatePeriodRange(normalizePeriodType(periodType), dateFrom, dateTo);
   }
 
   const txAgg = await query(
@@ -225,7 +252,7 @@ async function summary(uid, walletId, { periodType, dateFrom, dateTo } = {}) {
 
   const { budgets } = await list(uid, walletId, {
     withProgress: true,
-    periodType,
+    periodType: normalizePeriodType(periodType),
     dateFrom,
     dateTo,
   });
@@ -254,9 +281,7 @@ async function summary(uid, walletId, { periodType, dateFrom, dateTo } = {}) {
 async function carryOverRecurring(uid, walletId, { periodType, startDate, endDate }) {
   await walletService.getWallet(uid, walletId);
   const type = normalizePeriodType(periodType);
-  if (!DATE_RE.test(startDate || '') || !DATE_RE.test(endDate || '') || startDate > endDate) {
-    throw ApiError.validation('Intervalle de dates invalide pour la reconduction');
-  }
+  validatePeriodRange(type, startDate, endDate);
 
   const { rows: recurring } = await query(
     `SELECT DISTINCT ON (category) *
@@ -290,4 +315,4 @@ async function carryOverRecurring(uid, walletId, { periodType, startDate, endDat
   return { created, count: created.length };
 }
 
-module.exports = { create, list, update, remove, summary, carryOverRecurring };
+module.exports = { create, list, update, remove, summary, carryOverRecurring, validatePeriodRange, defaultPeriodRange };

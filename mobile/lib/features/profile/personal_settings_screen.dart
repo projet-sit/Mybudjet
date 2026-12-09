@@ -7,7 +7,6 @@ import '../../models/category.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/currency_provider.dart';
-import '../../services/budget_alerts_service.dart';
 import '../../services/category_repository.dart';
 import '../profile/currency_sheet.dart';
 
@@ -98,10 +97,10 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   secondary: const Icon(Icons.notifications_outlined),
                   title: const Text('Alertes de budget'),
                   subtitle: const Text(
-                    'Notifications locales lorsque tu approches de tes limites.',
+                    'Afficher le badge et les alertes dans l’app.',
                   ),
                   value: alerts,
-                  onChanged: (value) => _setAlerts(context, ref, value),
+                  onChanged: (value) => _setAlerts(ref, value),
                 ),
               ],
             ),
@@ -125,14 +124,6 @@ class PersonalSettingsScreen extends ConsumerWidget {
                   'Opérations récurrentes',
                   'Gérer les prochaines échéances',
                   '/recurring',
-                ),
-                const Divider(height: 1),
-                _link(
-                  context,
-                  Icons.receipt_long_outlined,
-                  'Détection des paiements',
-                  'Confirmer les opérations détectées',
-                  '/notification-detection',
                 ),
               ],
             ),
@@ -234,25 +225,8 @@ class PersonalSettingsScreen extends ConsumerWidget {
           ),
   );
 
-  Future<void> _setAlerts(
-    BuildContext context,
-    WidgetRef ref,
-    bool enabled,
-  ) async {
-    if (enabled && !await BudgetAlertsService.instance.requestPermission()) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Autorise les notifications dans les réglages Android.',
-            ),
-          ),
-        );
-      }
-      return;
-    }
-    await ref.read(alertsEnabledProvider.notifier).setEnabled(enabled);
-  }
+  Future<void> _setAlerts(WidgetRef ref, bool enabled) =>
+      ref.read(alertsEnabledProvider.notifier).setEnabled(enabled);
 
   Future<void> _addCategory(BuildContext context, WidgetRef ref) async {
     final values = await _categoryDialog(context, title: 'Nouvelle catégorie');

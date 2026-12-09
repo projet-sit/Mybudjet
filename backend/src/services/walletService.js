@@ -2,8 +2,8 @@ const ApiError = require('../utils/ApiError');
 const { isValidAmount } = require('../utils/money');
 const walletRepository = require('../repositories/walletRepository');
 const periodRepository = require('../repositories/periodRepository');
+const { isValidDateOnly, todayIso } = require('../utils/dates');
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const NAME_MAX = 100;
 
 function validateName(name) {
@@ -30,8 +30,8 @@ function validateInitialAmount(value) {
 }
 
 function validateStartDate(value) {
-  if (!value) return new Date().toISOString().slice(0, 10);
-  if (typeof value !== 'string' || !DATE_RE.test(value) || Number.isNaN(Date.parse(value))) {
+  if (!value) return todayIso();
+  if (!isValidDateOnly(value)) {
     throw ApiError.validation('La date de début doit être au format YYYY-MM-DD', {
       field: 'startDate',
     });

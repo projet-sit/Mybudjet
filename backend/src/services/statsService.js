@@ -1,7 +1,7 @@
 const walletService = require('./walletService');
 const statsRepository = require('../repositories/statsRepository');
 const periodRepository = require('../repositories/periodRepository');
-const { localMonthStartIso, localYearStartIso, localDaysAgoIso, todayIso } = require('../utils/dates');
+const { localMonthStartIso, localYearStartIso, todayIso, periodRange } = require('../utils/dates');
 
 /** Phase 6 — tableau de bord. */
 async function dashboard(uid, walletId) {
@@ -46,10 +46,14 @@ async function stats(uid, walletId, query = {}) {
   // Les statistiques lisent TOUTES les périodes, y compris les archivées
   // (les périodes archivées conservent leurs transactions).
   const iso = (d) => d.toISOString().slice(0, 10);
-  const dateTo = todayIso();
+  let dateTo = todayIso();
   let dateFrom;
   if (period === 'day') dateFrom = dateTo;
-  else if (period === 'week') dateFrom = localDaysAgoIso(6);
+  else if (period === 'week') {
+    const range = periodRange('weekly', dateTo);
+    dateFrom = range.startDate;
+    dateTo = range.endDate;
+  }
   else if (period === 'month') dateFrom = localMonthStartIso();
   else if (period === 'year') dateFrom = localYearStartIso();
   else dateFrom = '1970-01-01';
@@ -58,7 +62,12 @@ async function stats(uid, walletId, query = {}) {
 
   const [totals, series, categories, periodTotals, prevTotals, monthlySeries] = await Promise.all([
     statsRepository.totals(wallet.id),
-    statsRepository.dailyExpensesSeries(wallet.id, days),
+    statsRepository.dailyExpensesSeries(
+      wallet.id,
+      days,
+      undefined,
+      period === 'week' ? { dateFrom, dateTo } : undefined,
+    ),
     statsRepository.byCategory(wallet.id, { dateFrom, dateTo, type: 'expense' }),
     statsRepository.totalsBetween(wallet.id, dateFrom, dateTo),
     (() => {

@@ -6,9 +6,12 @@
 const { test, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
+const WebSocket = require('ws');
+const { once } = require('node:events');
 const { startApp } = require('./setup.e2e');
 
 let app = null;
+const TODAY = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
 
 const api = async (path, { method = 'GET', token, body } = {}) => {
   const response = await fetch(`${app.baseUrl}${path}`, {
@@ -260,7 +263,7 @@ test('inscription → portefeuille → dépenses → budget → épargne → res
   const archived = periods.json.data.periods.filter((p) => p.status === 'archived');
   assert.ok(archived.length >= 1, 'au moins une période archivée');
   const archivedTotals = archived[0].totals;
-  assert.equal(archivedTotals.saved >= 10000, true);
+  assert.equal(archivedTotals.saved >= 10000, true, JSON.stringify({ archived: archived[0], periods: periods.json.data.periods }));
 
   // 3 user ops pré-reset (1 dépense + 2 épargne) + retrait + withdraw-all = 5
   const listAll = await api(`/wallets/${walletId}/transactions?all=1&limit=100`, { token });
@@ -321,6 +324,92 @@ test('validation des entrées : montants, types, catégories', async () => {
   assert.equal(badCategory.status, 400);
 });
 
+test('les limites de budget supérieures aux entiers sûrs sont rejetées', async () => {
+  app = await startApp();
+  const { token, walletId } = await setupWallet();
+
+  const result = await api(`/wallets/${walletId}/budgets`, {
+    method: 'POST',
+    token,
+    body: {
+      category: 'Alimentation',
+      limitAmount: Number.MAX_SAFE_INTEGER + 1,
+    },
+  });
+
+  assert.equal(result.status, 400);
+});
+
+test('transactions antidatées et budgets restent isolés par mois civil', async () => {
+  app = await startApp();
+  const { token, walletId } = await setupWallet();
+  const today = new Date(`${TODAY}T00:00:00.000Z`);
+  const currentStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const previousEnd = new Date(currentStart.getTime() - 86400000);
+  const previousStart = new Date(Date.UTC(previousEnd.getUTCFullYear(), previousEnd.getUTCMonth(), 1));
+  const iso = (date) => date.toISOString().slice(0, 10);
+  const previousRange = { startDate: iso(previousStart), endDate: iso(previousEnd) };
+  const currentRange = { startDate: iso(currentStart), endDate: iso(new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0))) };
+
+  const oldExpense = await api(`/wallets/${walletId}/transactions`, {
+    method: 'POST', token,
+    body: { type: 'expense', amount: 3000, category: 'Alimentation', date: previousRange.endDate, time: '10:00' },
+  });
+  const currentExpense = await api(`/wallets/${walletId}/transactions`, {
+    method: 'POST', token,
+    body: { type: 'expense', amount: 7000, category: 'Logement', date: TODAY, time: '11:00' },
+  });
+  assert.equal(oldExpense.status, 201, JSON.stringify(oldExpense.json));
+  assert.equal(currentExpense.status, 201, JSON.stringify(currentExpense.json));
+  assert.notEqual(oldExpense.json.data.transaction.periodId, currentExpense.json.data.transaction.periodId);
+
+  for (const range of [previousRange, currentRange]) {
+    const created = await api(`/wallets/${walletId}/budgets`, {
+      method: 'POST', token,
+      body: { category: range === previousRange ? 'Alimentation' : 'Logement', limitAmount: 10000, periodType: 'monthly', ...range },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+  }
+
+  const previous = await api(
+    `/wallets/${walletId}/budgets/summary?periodType=monthly&dateFrom=${previousRange.startDate}&dateTo=${previousRange.endDate}`,
+    { token },
+  );
+  const current = await api(
+    `/wallets/${walletId}/budgets/summary?periodType=monthly&dateFrom=${currentRange.startDate}&dateTo=${currentRange.endDate}`,
+    { token },
+  );
+  assert.equal(previous.json.data.budgetSpent, 3000);
+  assert.equal(current.json.data.budgetSpent, 7000);
+});
+
+test('les statistiques hebdomadaires utilisent la semaine civile du lundi au dimanche', async () => {
+  app = await startApp();
+  const { token, walletId } = await setupWallet();
+  const today = new Date(`${TODAY}T00:00:00.000Z`);
+  const monday = new Date(today);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(sunday.getUTCDate() + 6);
+  const previousSunday = new Date(monday);
+  previousSunday.setUTCDate(previousSunday.getUTCDate() - 1);
+  const iso = (date) => date.toISOString().slice(0, 10);
+
+  for (const [date, amount] of [[iso(previousSunday), 500], [iso(monday), 100], [iso(sunday), 200]]) {
+    const created = await api(`/wallets/${walletId}/transactions`, {
+      method: 'POST', token,
+      body: { type: 'expense', amount, category: 'Alimentation', date, time: '10:00' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+  }
+
+  const stats = await api(`/wallets/${walletId}/stats?period=week`, { token });
+  assert.equal(stats.json.data.dateFrom, iso(monday));
+  assert.equal(stats.json.data.dateTo, iso(sunday));
+  assert.equal(stats.json.data.totals.periodExpenses, 300);
+  assert.equal(stats.json.data.totals.averageDaily, 43);
+});
+
 test('rapport de plantage client (crash report) est accepté', async () => {
   app = await startApp();
   const res = await fetch(`${app.baseUrl}/client-errors`, {
@@ -338,7 +427,7 @@ test('restauration d’une période archivée avec des opérations en cours → 
   await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 500, category: 'Alimentation', date: '2026-11-15', time: '10:00' },
+    body: { type: 'expense', amount: 500, category: 'Alimentation', date: TODAY, time: '10:00' },
   });
 
   const reset = await api(`/wallets/${walletId}/reset`, {
@@ -353,7 +442,7 @@ test('restauration d’une période archivée avec des opérations en cours → 
   await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'income', amount: 200, category: 'Salaire', date: '2026-11-15', time: '11:00' },
+    body: { type: 'income', amount: 200, category: 'Salaire', date: TODAY, time: '11:00' },
   });
 
   const periods = await api(`/wallets/${walletId}/periods`, { token });
@@ -373,7 +462,7 @@ test('restauration d’une période archivée sur période courante vide → suc
   await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 1500, category: 'Logement', date: '2026-11-15', time: '10:00' },
+    body: { type: 'expense', amount: 1500, category: 'Logement', date: TODAY, time: '10:00' },
   });
 
   const reset = await api(`/wallets/${walletId}/reset`, {
@@ -406,7 +495,7 @@ test("dépense supérieure au reste du budget -> 409 BUDGET_EXCEEDED", async () 
   const income = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'income', amount: 50000, category: 'Salaire', date: '2026-11-10', time: '09:00' },
+    body: { type: 'income', amount: 50000, category: 'Salaire', date: TODAY, time: '09:00' },
   });
   assert.equal(income.status, 201);
 
@@ -414,14 +503,14 @@ test("dépense supérieure au reste du budget -> 409 BUDGET_EXCEEDED", async () 
   const big = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 120000, category: 'Alimentation', date: '2026-11-10', time: '10:00' },
+    body: { type: 'expense', amount: 120000, category: 'Alimentation', date: TODAY, time: '10:00' },
   });
   assert.equal(big.status, 201, JSON.stringify(big.json));
 
   const blocked = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 30001, category: 'Alimentation', date: '2026-11-10', time: '11:00' },
+    body: { type: 'expense', amount: 30001, category: 'Alimentation', date: TODAY, time: '11:00' },
   });
   assert.equal(blocked.status, 409);
   assert.equal(blocked.json.error.code, 'BUDGET_EXCEEDED');
@@ -430,7 +519,7 @@ test("dépense supérieure au reste du budget -> 409 BUDGET_EXCEEDED", async () 
   const exact = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 30000, category: 'Alimentation', date: '2026-11-10', time: '12:00' },
+    body: { type: 'expense', amount: 30000, category: 'Alimentation', date: TODAY, time: '12:00' },
   });
   assert.equal(exact.status, 201, JSON.stringify(exact.json));
 
@@ -438,7 +527,7 @@ test("dépense supérieure au reste du budget -> 409 BUDGET_EXCEEDED", async () 
   const blockedAtZero = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 1, category: 'Alimentation', date: '2026-11-10', time: '13:00' },
+    body: { type: 'expense', amount: 1, category: 'Alimentation', date: TODAY, time: '13:00' },
   });
   assert.equal(blockedAtZero.status, 409);
   assert.equal(blockedAtZero.json.error.code, 'BUDGET_EXCEEDED');
@@ -451,7 +540,7 @@ test("modification : l'ancien montant est inclus dans le reste du budget", async
   const created = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'expense', amount: 40000, category: 'Loisirs', date: '2026-11-10', time: '10:00' },
+    body: { type: 'expense', amount: 40000, category: 'Loisirs', date: TODAY, time: '10:00' },
   });
   assert.equal(created.status, 201);
   const txId = created.json.data.transaction.id;
@@ -460,7 +549,7 @@ test("modification : l'ancien montant est inclus dans le reste du budget", async
   const tooBig = await api(`/wallets/${walletId}/transactions/${txId}`, {
     method: 'PATCH',
     token,
-    body: { type: 'expense', amount: 100001, category: 'Loisirs', date: '2026-11-10', time: '10:00' },
+    body: { type: 'expense', amount: 100001, category: 'Loisirs', date: TODAY, time: '10:00' },
   });
   assert.equal(tooBig.status, 409);
   assert.equal(tooBig.json.error.code, 'BUDGET_EXCEEDED');
@@ -469,7 +558,7 @@ test("modification : l'ancien montant est inclus dans le reste du budget", async
   const exact = await api(`/wallets/${walletId}/transactions/${txId}`, {
     method: 'PATCH',
     token,
-    body: { type: 'expense', amount: 100000, category: 'Loisirs', date: '2026-11-10', time: '10:00' },
+    body: { type: 'expense', amount: 100000, category: 'Loisirs', date: TODAY, time: '10:00' },
   });
   assert.equal(exact.status, 200, JSON.stringify(exact.json));
   assert.equal(exact.json.data.transaction.amount, 100000);
@@ -482,7 +571,114 @@ test("revenus : non limités par le budget du mois", async () => {
   const income = await api(`/wallets/${walletId}/transactions`, {
     method: 'POST',
     token,
-    body: { type: 'income', amount: 5000000, category: 'Business', date: '2026-11-10', time: '10:00' },
+    body: { type: 'income', amount: 5000000, category: 'Business', date: TODAY, time: '10:00' },
   });
   assert.equal(income.status, 201, JSON.stringify(income.json));
+});
+
+test('une catégorie homonyme avec un autre ID ne déclenche pas les alertes de budget', async () => {
+  app = await startApp();
+  const { token, walletId } = await setupWallet();
+  const today = new Date().toISOString().slice(0, 10);
+  const [year, month] = today.split('-').map(Number);
+  const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
+  const endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+
+  const budget = await api(`/wallets/${walletId}/budgets`, {
+    method: 'POST',
+    token,
+    body: { category: 'Alimentation', limitAmount: 10000, periodType: 'monthly', startDate, endDate },
+  });
+  assert.equal(budget.status, 201);
+
+  // Legacy installations can contain two category rows with the same label.
+  // Spending on the other category must not advance this budget's thresholds.
+  const otherCategoryId = require('crypto').randomUUID();
+  await app.pool.query(
+    `INSERT INTO categories (id, user_id, type, name, normalized_name, is_default, icon_key)
+     VALUES ($1, NULL, 'expense', 'Alimentation', 'alimentation', true, 'food')`,
+    [otherCategoryId],
+  );
+  const wrongCategoryExpense = await api(`/wallets/${walletId}/transactions`, {
+    method: 'POST', token,
+    body: { type: 'expense', amount: 5000, categoryId: otherCategoryId, date: today, time: '09:00' },
+  });
+  assert.equal(wrongCategoryExpense.status, 201, JSON.stringify(wrongCategoryExpense.json));
+  assert.equal((await api('/notifications', { token })).json.data.unreadCount, 0);
+});
+
+test('les franchissements de budget créent des notifications persistantes dédupliquées et privées', async () => {
+  app = await startApp();
+  const { token, walletId } = await setupWallet();
+  const other = await setupWallet();
+  const today = new Date().toISOString().slice(0, 10);
+  const [year, month] = today.split('-').map(Number);
+  const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
+  const endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  const budget = await api(`/wallets/${walletId}/budgets`, {
+    method: 'POST', token,
+    body: { category: 'Alimentation', limitAmount: 10000, periodType: 'monthly', startDate, endDate },
+  });
+  assert.equal(budget.status, 201);
+
+  const hub = require('../../src/services/notificationHub').initialize(app.server);
+  const socket = new WebSocket(
+    `${app.baseUrl.replace(/^http/, 'ws')}/notifications/ws`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  await Promise.race([
+    once(socket, 'open'),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('WebSocket open timeout')), 2000)),
+  ]);
+  const messageEvent = Promise.race([
+    once(socket, 'message'),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('WebSocket notification timeout')), 2000)),
+  ]);
+  const firstExpense = await api(`/wallets/${walletId}/transactions`, {
+    method: 'POST',
+    token,
+    body: { type: 'expense', amount: 5000, category: 'Alimentation', date: today, time: '10:00' },
+  });
+  assert.equal(firstExpense.status, 201, JSON.stringify(firstExpense.json));
+  const [event] = await messageEvent;
+  assert.equal(JSON.parse(event.toString()).notifications[0].threshold, 50);
+  const repeatedCrossing = await api(`/wallets/${walletId}/transactions`, {
+    method: 'POST', token,
+    body: { type: 'expense', amount: 100, category: 'Alimentation', date: today, time: '10:01' },
+  });
+  assert.equal(repeatedCrossing.status, 201, JSON.stringify(repeatedCrossing.json));
+  const socketClosed = once(socket, 'close');
+  socket.close();
+  await socketClosed;
+  await new Promise((resolve) => hub.close(resolve));
+
+  for (const amount of [2500, 1500, 1000, 100]) {
+    const expense = await api(`/wallets/${walletId}/transactions`, {
+      method: 'POST',
+      token,
+      body: { type: 'expense', amount, category: 'Alimentation', date: today, time: '10:00' },
+    });
+    assert.equal(expense.status, 201, JSON.stringify(expense.json));
+  }
+
+  const inbox = await api('/notifications', { token });
+  assert.equal(inbox.status, 200);
+  assert.equal(inbox.json.data.unreadCount, 5);
+  assert.deepEqual(
+    inbox.json.data.notifications.map((item) => item.threshold).sort((a, b) => a - b),
+    [50, 75, 90, 100, 101],
+  );
+  assert.deepEqual(
+    Object.fromEntries(inbox.json.data.notifications.map((item) => [item.threshold, item.severity])),
+    { 50: 'info', 75: 'warning', 90: 'important', 100: 'reached', 101: 'exceeded' },
+  );
+  assert.equal((await api('/notifications', { token: other.token })).json.data.unreadCount, 0);
+
+  const first = inbox.json.data.notifications[0];
+  assert.equal((await api(`/notifications/${first.id}/read`, { method: 'PATCH', token: other.token })).status, 404);
+  assert.equal((await api(`/notifications/${first.id}`, { method: 'DELETE', token: other.token })).status, 404);
+  assert.equal((await api(`/notifications/${first.id}/read`, { method: 'PATCH', token })).status, 200);
+  const refreshed = await api('/notifications', { token });
+  assert.equal(refreshed.json.data.unreadCount, 4);
+  assert.equal((await api(`/notifications/${first.id}`, { method: 'DELETE', token })).status, 200);
 });

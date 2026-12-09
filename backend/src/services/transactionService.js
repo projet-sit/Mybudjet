@@ -15,13 +15,17 @@ async function create(uid, walletId, body) {
   if (clientId && (clientId.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(clientId))) {
     throw ApiError.validation('Identifiant client invalide', { field: 'clientId' });
   }
-  return transactionRepository.createTransaction({
+  const result = await transactionRepository.createTransaction({
     walletId: wallet.id,
     ...data,
     clientId,
     category: cat.name,
     categoryId: cat.id,
   });
+  if (result.notifications?.length) {
+    require('./notificationHub').publishMany(wallet.userId, result.notifications);
+  }
+  return result;
 }
 
 async function update(uid, walletId, txId, body) {
@@ -54,7 +58,11 @@ async function update(uid, walletId, txId, body) {
   } else {
     delete merged.categoryId;
   }
-  return transactionRepository.updateTransaction({ walletId: wallet.id, txId, ...merged });
+  const result = await transactionRepository.updateTransaction({ walletId: wallet.id, txId, ...merged });
+  if (result.notifications?.length) {
+    require('./notificationHub').publishMany(wallet.userId, result.notifications);
+  }
+  return result;
 }
 
 async function remove(uid, walletId, txId) {

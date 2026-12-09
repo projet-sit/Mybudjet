@@ -1,29 +1,19 @@
 import 'dart:io';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../../core/constants.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/currency_provider.dart';
 import '../../providers/profile_photo_provider.dart';
 import '../../providers/shell_provider.dart';
-import '../../providers/wallet_provider.dart';
-import '../../services/cache_service.dart';
-import '../../services/outbox.dart';
-import '../../services/budget_alerts_service.dart';
-import '../../services/transaction_pdf_export_service.dart';
 import 'currency_sheet.dart';
-import '../reset/reset_flow.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Profil personnel : carte de compte, sections réglages (informations,
@@ -37,32 +27,6 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  bool _exporting = false;
-
-  Future<void> _exportPdf() async {
-    final wallet = ref.read(walletControllerProvider).value;
-    if (wallet == null) return;
-    setState(() => _exporting = true);
-    try {
-      final path = await TransactionPdfExportService.export(
-        walletId: wallet.id,
-        walletName: wallet.name,
-        displayName: ref.read(authControllerProvider).value?.user.displayName,
-      );
-      await CacheService.instance.shareFile(path);
-      if (!mounted) return;
-    } catch (e) {
-      if (mounted) {
-        showErrorSnackBar(
-          context,
-          'Export PDF impossible. Vérifie ta connexion puis réessaie.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
-
   void _showCurrencyPicker() {
     showModalBottomSheet<void>(
       context: context,
@@ -70,25 +34,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       builder: (_) => const CurrencySheet(),
     );
   }
-
-  Future<void> _contactSupport() async {
-    // Le numéro n'apparaît nulle part dans l'UI : uniquement dans les constantes.
-    try {
-      final launched = await launchUrl(
-        AppConstants.whatsappContactUri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && mounted) _snack('Impossible d’ouvrir WhatsApp');
-    } catch (_) {
-      if (mounted) _snack('Impossible d’ouvrir WhatsApp');
-    }
-  }
-
-  void _snack(String message) {
-    showErrorSnackBar(context, message);
-  }
-
-  Future<void> _resetAll() => showResetAllFlow(context, ref);
 
   /// Bascule sur un onglet de la coquille (Accueil / Opérations / Budgets).
   void _goTab(int index) {
@@ -111,22 +56,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _ => state.code,
       };
 
-  /// Interrupteur « Alertes de budget » : à l'activation, demande la permission
-  /// POST_NOTIFICATIONS (Android 13+). En cas de refus, l'interrupteur reste coupé.
-  Future<void> _toggleBudgetAlerts(bool value) async {
-    if (value) {
-      final granted = await BudgetAlertsService.instance.requestPermission();
-      if (!mounted) return;
-      if (!granted) {
-        showWarningSnackBar(
-          context,
-          'Notifications refusées. Autorise-les dans les réglages Android pour recevoir les alertes de budget.',
-        );
-        return;
-      }
-    }
-    await ref.read(alertsEnabledProvider.notifier).setEnabled(value);
-  }
+  Future<void> _toggleBudgetAlerts(bool value) =>
+      ref.read(alertsEnabledProvider.notifier).setEnabled(value);
 
   Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
     try {
@@ -143,19 +74,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         }
       }
       await ref.read(profilePhotoProvider.notifier).setFromPick(source);
-      if (context.mounted) {}
+    } on FormatException catch (error) {
+      if (!context.mounted) return;
+      showErrorSnackBar(context, error.message.toString());
     } catch (_) {
       if (!context.mounted) return;
       showErrorSnackBar(
         context,
-        'Photo impossible. Vérifie les autorisations de la galerie/caméra.',
+        'Photo impossible. Réessaie avec une image JPEG, PNG ou WebP de moins de 5 Mo.',
       );
     }
   }
 
   Future<void> _removePhoto() async {
     await ref.read(profilePhotoProvider.notifier).clear();
-    if (mounted) {}
   }
 
   Future<void> _showPhotoOptions() async {
@@ -397,7 +329,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final user = ref.watch(authControllerProvider).value?.user;
-    final wallet = ref.watch(walletControllerProvider).value;
     final currency = ref.watch(currencyControllerProvider);
     final themeMode =
         ref.watch(themeControllerProvider).value ?? ThemeMode.system;
@@ -496,12 +427,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 onTap: () => context.push('/account/settings'),
               ),
               const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.notifications_rounded,
-                title: 'Mes notifications',
-                subtitle: 'Gérez vos alertes et préférences',
-                onTap: () => context.push('/notification-detection'),
+              SwitchListTile.adaptive(
+                secondary: const Icon(Icons.notifications_rounded),
+                title: const Text('Alertes de budget'),
+                subtitle: const Text(
+                  'Afficher le badge et les alertes dans l’app',
+                ),
+                value: alerts,
+                onChanged: _toggleBudgetAlerts,
               ),
               const Divider(height: 1, indent: 60),
               _navTile(
@@ -649,7 +582,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required String name,
     required String email,
   }) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -777,77 +709,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } catch (_) {
       // La déconnexion locale prime : on continue vers le login.
       ref.invalidate(authControllerProvider);
-    }
-  }
-
-  Future<void> _deleteAccount() async {
-    final pending = await Outbox.instance.count();
-    if (!mounted) return;
-    if (pending > 0) {
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Opérations en attente'),
-          content: const Text(
-            'Des opérations ne sont pas encore synchronisées. Connectez-vous à internet avant de continuer.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Continuer quand même'),
-            ),
-          ],
-        ),
-      );
-      if (proceed != true) return;
-    }
-    final results = await Connectivity().checkConnectivity();
-    final offline = results.every((r) => r == ConnectivityResult.none);
-    if (offline) {
-      if (!mounted) return;
-      showWarningSnackBar(
-        context,
-        'Connectez-vous à internet pour supprimer votre compte.',
-      );
-      return;
-    }
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Supprimer définitivement ?'),
-        content: const Text(
-          'TOUTES tes données seront effacées (compte, portefeuille, opérations, budgets, épargne). '
-          'Cette action est définitive et ne peut pas être annulée.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Supprimer définitivement'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      try {
-        await ref.read(authControllerProvider.notifier).deleteAccount();
-        if (!mounted) return;
-        if (mounted) context.go('/login');
-      } catch (e) {
-        if (!mounted) return;
-        showErrorSnackBar(context, AuthController.messageFrom(e));
-      }
     }
   }
 

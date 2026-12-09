@@ -19,7 +19,6 @@ import 'providers/transaction_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'routing/app_router.dart';
 import 'services/api_client.dart';
-import 'services/budget_alerts_service.dart';
 import 'services/currency_service.dart';
 import 'services/error_reporter.dart';
 import 'services/outbox.dart';
@@ -57,8 +56,6 @@ Future<void> _bootstrap() async {
   ApiClient.instance.wake();
   // Taux USD du jour en arrière-plan (affichage/conversion uniquement).
   unawaited(CurrencyService.instance.refreshRates());
-  // Plugin de notifications locales (alertes de budget) — non bloquant pour la 1re frame.
-  unawaited(BudgetAlertsService.instance.initialize());
   runApp(
     ProviderScope(
       overrides: [

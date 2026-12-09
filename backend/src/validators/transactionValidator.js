@@ -1,6 +1,7 @@
 const ApiError = require('../utils/ApiError');
 const { isValidAmount } = require('../utils/money');
 const transactionRepository = require('../repositories/transactionRepository');
+const { isValidDateOnly } = require('../utils/dates');
 
 const EXPENSE_CATEGORIES = [
   'Alimentation', 'Transport', 'Logement', 'Santé', 'Études',
@@ -8,7 +9,6 @@ const EXPENSE_CATEGORIES = [
 ];
 const INCOME_CATEGORIES = ['Salaire', 'Business', 'Cadeau', 'Bourse', 'Autres'];
 const PAYMENT_METHODS = ['Espèces', 'Mobile Money', 'Carte', 'Virement'];
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
 
 function validateTransactionBody(body, { partial = false, current = null } = {}) {
@@ -64,7 +64,7 @@ function validateTransactionBody(body, { partial = false, current = null } = {})
   // Date
   if (body.date !== undefined || !partial) {
     const date = String(body.date || '').slice(0, 10);
-    if (!DATE_RE.test(date) || Number.isNaN(Date.parse(date))) {
+    if (!isValidDateOnly(date)) {
       throw ApiError.validation('La date doit être au format YYYY-MM-DD', { field: 'date' });
     }
     out.date = date;

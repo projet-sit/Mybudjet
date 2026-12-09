@@ -9,5 +9,6 @@ const server = app.listen(env.port, () => {
   console.log(`Environnement : ${env.nodeEnv}`);
   console.log(`Base PostgreSQL : ${dbTarget}`);
 });
+require('./services/notificationHub').initialize(server);
 
 module.exports = server;

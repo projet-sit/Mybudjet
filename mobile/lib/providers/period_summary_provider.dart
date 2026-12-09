@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
 import '../services/api_client.dart';
+import '../services/cache_service.dart';
 import 'period_filter_provider.dart';
 import 'wallet_provider.dart';
 
@@ -94,14 +96,36 @@ final periodSummaryProvider = FutureProvider<PeriodSummaryData?>((ref) async {
   if (wallet == null) return null;
   final period = ref.watch(periodFilterProvider);
 
-  final res = await ApiClient.instance.dio.get(
-    '/api/v1/wallets/${wallet.id}/budgets/summary',
-    queryParameters: {
-      'periodType': period.periodTypeApi,
-      'dateFrom': period.startIso,
-      'dateTo': period.endIso,
-    },
-  );
-  final data = (res.data as Map<String, dynamic>)['data'] as Map<String, dynamic>;
-  return PeriodSummaryData.fromJson(data);
+  try {
+    final res = await ApiClient.instance.dio.get(
+      '/wallets/${wallet.id}/budgets/summary',
+      queryParameters: {
+        'periodType': period.periodTypeApi,
+        'dateFrom': period.startIso,
+        'dateTo': period.endIso,
+      },
+    );
+    final data = Map<String, dynamic>.from(
+      (res.data as Map<String, dynamic>)['data'] as Map,
+    );
+    await CacheService.instance.savePeriodSummary(
+      wallet.id,
+      periodType: period.periodTypeApi,
+      dateFrom: period.startIso,
+      dateTo: period.endIso,
+      summary: data,
+    );
+    return PeriodSummaryData.fromJson(data);
+  } on DioException catch (error) {
+    final status = error.response?.statusCode;
+    if (status != null && status < 500) rethrow;
+    final cached = await CacheService.instance.loadPeriodSummary(
+      wallet.id,
+      periodType: period.periodTypeApi,
+      dateFrom: period.startIso,
+      dateTo: period.endIso,
+    );
+    if (cached != null) return PeriodSummaryData.fromJson(cached);
+    rethrow;
+  }
 });

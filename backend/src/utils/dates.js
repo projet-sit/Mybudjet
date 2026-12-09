@@ -26,6 +26,37 @@ function toDateOnly(value) {
   return new Date(value).toISOString().slice(0, 10);
 }
 
+function isValidDateOnly(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() + 1 === month &&
+    date.getUTCDate() === day;
+}
+
+function periodRange(periodType, anchorDate = todayIso()) {
+  if (!isValidDateOnly(anchorDate)) throw new TypeError('Invalid date-only value');
+  const [year, month, day] = anchorDate.split('-').map(Number);
+  const anchor = new Date(Date.UTC(year, month - 1, day));
+  if (periodType === 'weekly') {
+    const offset = (anchor.getUTCDay() + 6) % 7;
+    const start = new Date(Date.UTC(year, month - 1, day - offset));
+    const end = new Date(Date.UTC(year, month - 1, day - offset + 6));
+    return {
+      startDate: start.toISOString().slice(0, 10),
+      endDate: end.toISOString().slice(0, 10),
+    };
+  }
+  if (periodType === 'monthly') {
+    return {
+      startDate: `${year}-${String(month).padStart(2, '0')}-01`,
+      endDate: monthEnd(anchorDate),
+    };
+  }
+  throw new TypeError('Unsupported period type');
+}
+
 function monthEnd(dateValue) {
   const value = toDateOnly(dateValue) || todayIso();
   const [year, month] = value.split('-').map(Number);
@@ -60,6 +91,8 @@ function localDaysAgoIso(days) {
 module.exports = {
   todayIso,
   toDateOnly,
+  isValidDateOnly,
+  periodRange,
   monthEnd,
   daysBetween,
   localNow,

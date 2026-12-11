@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/search/transaction_search.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../l10n/ui_copy.dart';
 import '../../models/transaction.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
@@ -41,7 +42,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   void _snack(String message) {
-    showErrorSnackBar(context, message);
+    showErrorSnackBar(context, uiCopy(context, message));
   }
 
   bool get _isSearching => _query.trim().isNotEmpty;
@@ -50,7 +51,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Future<void> _delete(Transaction tx) async {
     final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) {
-      _snack('Aucun portefeuille actif.');
+      _snack(uiCopy(context, 'Aucun portefeuille actif.'));
       return;
     }
     setState(() => _hidden.add(tx.id));
@@ -65,10 +66,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Restaurer l’opération supprimée ?'),
+            content: Text(uiCopy(context, 'Restaurer l’opération supprimée ?')),
             duration: const Duration(seconds: 5),
             action: SnackBarAction(
-              label: 'Annuler',
+              label: uiCopy(context, 'Annuler'),
               onPressed: () => _restore(tx),
             ),
           ),
@@ -77,7 +78,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       if (_isSearching) await _runSearch();
     } catch (e) {
       if (mounted) setState(() => _hidden.remove(tx.id));
-      if (mounted) showErrorSnackBar(context, TransactionsController.messageFrom(e));
+      if (mounted) {
+        showErrorSnackBar(
+          context,
+          uiCopy(context, TransactionsController.messageFrom(e)),
+        );
+      }
     }
   }
 
@@ -90,7 +96,12 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       if (_isSearching) await _runSearch();
       if (!mounted) return;
           } catch (e) {
-      if (mounted) showErrorSnackBar(context, TransactionsController.messageFrom(e));
+      if (mounted) {
+        showErrorSnackBar(
+          context,
+          uiCopy(context, TransactionsController.messageFrom(e)),
+        );
+      }
     }
   }
 
@@ -204,7 +215,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Text(
-              'Opérations',
+              uiCopy(context, 'Opérations'),
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: scheme.onSurface),
             ),
           ),
@@ -216,11 +227,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               textInputAction: TextInputAction.search,
               onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Rechercher une opération…',
+                hintText: uiCopy(context, 'Rechercher une opération…'),
                 prefixIcon: const Icon(Icons.search_rounded, size: 20),
                 suffixIcon: _query.isNotEmpty
                     ? IconButton(
-                        tooltip: 'Effacer la recherche',
+                        tooltip: uiCopy(context, 'Effacer la recherche'),
                         icon: const Icon(Icons.close_rounded, size: 20),
                         onPressed: _clearSearch,
                       )
@@ -240,13 +251,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
-                  _chip('Tout', s.typeFilter == 'all', () => _setFilter('all')),
+                  _chip(uiCopy(context, 'Tout'), s.typeFilter == 'all', () => _setFilter('all')),
                   const SizedBox(width: 8),
-                  _chip('Dépenses', s.typeFilter == 'expense', () => _setFilter('expense')),
+                  _chip(uiCopy(context, 'Dépenses'), s.typeFilter == 'expense', () => _setFilter('expense')),
                   const SizedBox(width: 8),
-                  _chip('Revenus', s.typeFilter == 'income', () => _setFilter('income')),
+                  _chip(uiCopy(context, 'Revenus'), s.typeFilter == 'income', () => _setFilter('income')),
                   const SizedBox(width: 8),
-                  _chip('Épargne', s.typeFilter == 'savings', () => _setFilter('savings')),
+                  _chip(uiCopy(context, 'Épargne'), s.typeFilter == 'savings', () => _setFilter('savings')),
                 ],
               ),
             ),
@@ -266,14 +277,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              TransactionsController.messageFrom(error),
+                              uiCopy(context, TransactionsController.messageFrom(error)),
                               textAlign: TextAlign.center,
                               style: TextStyle(color: scheme.error),
                             ),
                             const SizedBox(height: 12),
                             FilledButton(
                               onPressed: () => ref.read(transactionsProvider.notifier).refresh(),
-                              child: const Text('Réessayer'),
+                              child: Text(uiCopy(context, 'Réessayer')),
                             ),
                           ],
                         ),
@@ -286,8 +297,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       return _transactionList(
                         scheme,
                         visible,
-                        emptyTitle: 'Aucune opération',
-                        emptySubtitle: 'Ajoute ta première dépense ou ton premier revenu.',
+                        emptyTitle: uiCopy(context, 'Aucune opération'),
+                        emptySubtitle: uiCopy(context, 'Ajoute ta première dépense ou ton premier revenu.'),
                         emptyIcon: Icons.receipt_long_outlined,
                         hasMore: s.hasMore,
                         isLoadingMore: s.isLoadingMore,
@@ -319,7 +330,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               Icon(Icons.search_off_rounded, size: 48, color: scheme.onSurfaceVariant),
               const SizedBox(height: 10),
               Text(
-                'Aucune opération trouvée pour “${_query.trim()}”',
+                uiCopy(context, 'Aucune opération trouvée pour “${_query.trim()}”', english: 'No transactions found for “${_query.trim()}”'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -331,7 +342,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               OutlinedButton.icon(
                 onPressed: _clearSearch,
                 icon: const Icon(Icons.close_rounded, size: 18),
-                label: const Text('Effacer la recherche'),
+                label: Text(uiCopy(context, 'Effacer la recherche')),
               ),
             ],
           ),
@@ -372,7 +383,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               Icon(emptyIcon, size: 48, color: scheme.onSurfaceVariant),
               const SizedBox(height: 10),
               Text(
-                emptyTitle,
+                uiCopy(context, emptyTitle),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -381,7 +392,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                emptySubtitle,
+                uiCopy(context, emptySubtitle),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
@@ -400,7 +411,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     // construits que lorsqu'ils entrent dans la zone visible.
     final rows = <Widget>[
       Text(
-        '$footerCount opération${footerCount > 1 ? 's' : ''}',
+        uiCopy(context, '$footerCount opération${footerCount > 1 ? 's' : ''}', english: '$footerCount transaction${footerCount > 1 ? 's' : ''}'),
         style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
       ),
       const SizedBox(height: 8),
@@ -410,7 +421,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           child: Row(
             children: [
               Text(
-                relativeDateLabel(entry.key),
+              uiCopy(context, relativeDateLabel(entry.key)),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -481,7 +492,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Text('Charger plus'),
+              : Text(uiCopy(context, 'Charger plus')),
         ),
       ],
     ];

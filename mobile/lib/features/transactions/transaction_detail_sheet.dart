@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../l10n/ui_copy.dart';
 import '../../models/transaction.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
@@ -23,21 +24,19 @@ class TransactionDetailSheet extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Supprimer cette opération ?'),
-        content: Text(
-          '${transaction.category} — ${formatMoneyCurrent(transaction.amount)}. Cette action est définitive.',
-        ),
+        title: Text(uiCopy(ctx, 'Supprimer cette opération ?')),
+        content: Text(uiCopy(ctx, '${transaction.category} — ${formatMoneyCurrent(transaction.amount)}. Cette action est définitive.', english: '${transaction.category} — ${formatMoneyCurrent(transaction.amount)}. This action is permanent.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(ctx, 'Annuler')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(ctx).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Supprimer'),
+            child: Text(uiCopy(ctx, 'Supprimer')),
           ),
         ],
       ),
@@ -52,7 +51,10 @@ class TransactionDetailSheet extends ConsumerWidget {
       Navigator.of(context).pop();
     } catch (e) {
       if (!context.mounted) return;
-      showErrorSnackBar(context, TransactionsController.messageFrom(e));
+      showErrorSnackBar(
+        context,
+        uiCopy(context, TransactionsController.messageFrom(e)),
+      );
     }
   }
 
@@ -136,22 +138,22 @@ class TransactionDetailSheet extends ConsumerWidget {
               children: [
                 _row(
                   context,
-                  'Type',
-                  isSavings ? 'Épargne' : (isExpense ? 'Dépense' : 'Revenu'),
+                  uiCopy(context, 'Type'),
+                  isSavings ? uiCopy(context, 'Épargne') : (isExpense ? uiCopy(context, 'Dépense') : uiCopy(context, 'Revenu')),
                 ),
                 Divider(color: scheme.outline),
-                _row(context, 'Catégorie', transaction.category),
+                _row(context, uiCopy(context, 'Catégorie'), transaction.category),
                 Divider(color: scheme.outline),
-                _row(context, 'Date', formatDateFr(transaction.date)),
+                _row(context, uiCopy(context, 'Date'), formatDateFr(transaction.date)),
                 Divider(color: scheme.outline),
                 _row(
                   context,
-                  'Heure',
+                  uiCopy(context, 'Heure'),
                   DateFormatUtil.formatTime(transaction.time),
                 ),
                 if (transaction.paymentMethod != null) ...[
                   Divider(color: scheme.outline),
-                  _row(context, 'Paiement', transaction.paymentMethod!),
+                  _row(context, uiCopy(context, 'Paiement'), transaction.paymentMethod!),
                 ],
               ],
             ),
@@ -164,7 +166,7 @@ class TransactionDetailSheet extends ConsumerWidget {
                   child: OutlinedButton.icon(
                     onPressed: () => _edit(context),
                     icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Modifier'),
+                    label: Text(uiCopy(context, 'Modifier')),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -174,7 +176,7 @@ class TransactionDetailSheet extends ConsumerWidget {
                   style: FilledButton.styleFrom(backgroundColor: scheme.error),
                   onPressed: () => _delete(context, ref),
                   icon: const Icon(Icons.delete_outline, size: 18),
-                  label: const Text('Supprimer'),
+                  label: Text(uiCopy(context, 'Supprimer')),
                 ),
               ),
             ],

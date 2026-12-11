@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const authController = require('../controllers/authController');
+const { resolveLanguage, translateMessage } = require('../utils/localizedMessages');
 const { authenticate } = require('../middlewares/authenticate');
 
 const router = express.Router();
@@ -11,7 +12,13 @@ const authLimiter = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Trop de tentatives, réessaie dans 15 minutes' } },
+  message: (req) => ({
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: translateMessage('Trop de tentatives, réessaie dans 15 minutes', resolveLanguage(req)),
+    },
+  }),
 });
 
 router.post('/register', authLimiter, authController.register);

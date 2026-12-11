@@ -2,11 +2,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybudget/features/auth/register_screen.dart';
 
+import 'helpers/localized_app.dart';
+
 void main() {
+  testWidgets('registration screen follows the selected English locale', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      localizedApp(locale: testEnglish, home: const RegisterScreen()),
+    );
+
+    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Full name'), findsOneWidget);
+    expect(find.text('Email address'), findsOneWidget);
+    expect(find.text('Confirm password'), findsOneWidget);
+  });
+
   testWidgets('refuse en ligne les mots de passe dépassant 72 octets', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
+    await tester.pumpWidget(
+      localizedApp(home: const RegisterScreen()),
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey('auth_password_field')),
@@ -26,7 +43,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        MaterialApp(
+        localizedApp(
           home: MediaQuery(
             data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
             child: const RegisterScreen(initialEmail: 'ulrich@example.com'),

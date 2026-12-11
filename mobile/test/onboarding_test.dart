@@ -21,6 +21,8 @@ import 'package:mybudget/routing/app_redirect.dart';
 import 'package:mybudget/routing/app_router.dart';
 import 'package:mybudget/services/auth_repository.dart';
 
+import 'helpers/localized_app.dart';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -276,7 +278,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp.router(
+        child: localizedRouterApp(
           routerConfig: router,
           theme: ThemeData.light(),
           darkTheme: ThemeData.dark(),
@@ -712,7 +714,10 @@ class _IntegrationApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    return MaterialApp.router(routerConfig: router, themeMode: ThemeMode.light);
+    return localizedRouterApp(
+      routerConfig: router,
+      themeMode: ThemeMode.light,
+    );
   }
 }
 

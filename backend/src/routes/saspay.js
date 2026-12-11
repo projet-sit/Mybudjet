@@ -6,6 +6,7 @@ const { authenticate } = require('../middlewares/authenticate');
 const { success } = require('../utils/response');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
+const { resolveLanguage, translateMessage } = require('../utils/localizedMessages');
 
 const router = express.Router();
 
@@ -33,7 +34,10 @@ router.post('/webhook', async (req, res, next) => {
     if (!valid) {
       return res.status(401).json({
         success: false,
-        error: { code: 'WEBHOOK_SIGNATURE_INVALID', message: 'Signature de webhook invalide' },
+        error: {
+          code: 'WEBHOOK_SIGNATURE_INVALID',
+          message: translateMessage('Signature de webhook invalide', resolveLanguage(req)),
+        },
       });
     }
 
@@ -43,7 +47,10 @@ router.post('/webhook', async (req, res, next) => {
         success: false,
         error: {
           code: 'SASPAY_NOT_CONFIGURED',
-          message: 'Le paiement n’est pas configuré sur le serveur',
+          message: translateMessage(
+            'Le paiement n’est pas configuré sur le serveur',
+            resolveLanguage(req),
+          ),
         },
       });
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../l10n/ui_copy.dart';
 import '../../core/utils/password_policy.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../services/auth_repository.dart';
@@ -86,7 +87,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         newPassword: _passwordController.text,
       );
       if (!mounted) return;
-      showInfoSnackBar(context, 'Mot de passe réinitialisé');
+      // Nouveau mot de passe validé : on demande au gestionnaire du système
+      // d'enregistrer les identifiants mis à jour.
+      TextInput.finishAutofillContext(shouldSave: true);
+      showInfoSnackBar(context, uiCopy(context, 'Mot de passe réinitialisé'));
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
       setState(() => _error = 'Lien de réinitialisation invalide ou expiré');
@@ -99,127 +103,148 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Mot de passe oublié')),
+      appBar: AppBar(title: Text(uiCopy(context, 'Mot de passe oublié'))),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 24),
-              const Icon(
-                Icons.lock_reset_outlined,
-                size: 64,
-                color: AppColors.deepGreen,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _step == 0 ? 'Récupère ton accès' : 'Nouveau mot de passe',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: scheme.onSurface,
+        child: AutofillGroup(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 24),
+                const Icon(
+                  Icons.lock_reset_outlined,
+                  size: 64,
+                  color: AppColors.deepGreen,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _step == 0
-                    ? 'Entre ton e-mail pour recevoir un code de réinitialisation.'
-                    : 'Choisis un nouveau mot de passe robuste et confirme-le.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 32),
-              if (_step == 0)
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    hintText: 'E-mail',
-                    prefixIcon: Icon(Icons.email_outlined),
-                  ),
-                )
-              else ...[
-                TextFormField(
-                  controller: _tokenController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  decoration: const InputDecoration(
-                    hintText: 'Code reçu par e-mail',
-                    prefixIcon: Icon(Icons.vpn_key_outlined),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _loading ? null : _requestReset,
-                    child: const Text('Renvoyer le code'),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _passwordController,
-                  obscureText: _obscure,
-                  decoration: InputDecoration(
-                    hintText: 'Nouveau mot de passe',
-                    helperText:
-                        '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).',
-                    prefixIcon: const Icon(Icons.lock_outline),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscure
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                      onPressed: () => setState(() => _obscure = !_obscure),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _confirmationController,
-                  obscureText: _obscure,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _loading ? null : _reset(),
-                  decoration: const InputDecoration(
-                    hintText: 'Confirmer le nouveau mot de passe',
-                    prefixIcon: Icon(Icons.lock_reset_outlined),
-                  ),
-                ),
-              ],
-              if (_error != null) ...[
                 const SizedBox(height: 16),
                 Text(
-                  _error!,
-                  style: const TextStyle(color: AppColors.expenseRed),
+                  _step == 0
+                      ? uiCopy(context, 'Récupère ton accès')
+                      : uiCopy(context, 'Nouveau mot de passe'),
                   textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _step == 0
+                      ? uiCopy(
+                          context,
+                          'Entre ton e-mail pour recevoir un code de réinitialisation.',
+                        )
+                      : uiCopy(
+                          context,
+                          'Choisis un nouveau mot de passe robuste et confirme-le.',
+                        ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 32),
+                if (_step == 0)
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: InputDecoration(
+                      hintText: uiCopy(context, 'E-mail'),
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                  )
+                else ...[
+                  TextFormField(
+                    controller: _tokenController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(6),
+                    ],
+                    decoration: InputDecoration(
+                      hintText: uiCopy(context, 'Code reçu par e-mail'),
+                      prefixIcon: Icon(Icons.vpn_key_outlined),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _loading ? null : _requestReset,
+                      child: Text(uiCopy(context, 'Renvoyer le code')),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _passwordController,
+                    obscureText: _obscure,
+                    autofillHints: const [AutofillHints.newPassword],
+                    decoration: InputDecoration(
+                      hintText: uiCopy(context, 'Nouveau mot de passe'),
+                      helperText: uiCopy(
+                        context,
+                        '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).',
+                      ),
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          _obscure
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                        ),
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _confirmationController,
+                    obscureText: _obscure,
+                    autofillHints: const [AutofillHints.newPassword],
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _loading ? null : _reset(),
+                    decoration: InputDecoration(
+                      hintText: uiCopy(
+                        context,
+                        'Confirmer le nouveau mot de passe',
+                      ),
+                      prefixIcon: Icon(Icons.lock_reset_outlined),
+                    ),
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    uiCopy(context, _error!),
+                    style: const TextStyle(color: AppColors.expenseRed),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _loading
+                      ? null
+                      : (_step == 0 ? _requestReset : _reset),
+                  child: _loading
+                      ? const SizedBox(
+                          height: 22,
+                          width: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          _step == 0
+                              ? uiCopy(context, 'Envoyer le code')
+                              : uiCopy(
+                                  context,
+                                  'Réinitialiser le mot de passe',
+                                ),
+                        ),
                 ),
               ],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _loading
-                    ? null
-                    : (_step == 0 ? _requestReset : _reset),
-                child: _loading
-                    ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.4,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(
-                        _step == 0
-                            ? 'Envoyer le code'
-                            : 'Réinitialiser le mot de passe',
-                      ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -16,7 +16,6 @@ abstract final class DateFormatUtil {
   static final DateFormat _dayTime = DateFormat('dd/MM/yyyy · HH:mm', 'fr_FR');
   static final DateFormat _monthYear = DateFormat('MM/yyyy', 'fr_FR');
   static final DateFormat _dayMonth = DateFormat('dd/MM', 'fr_FR');
-  static final DateFormat _monthLong = DateFormat('MMMM yyyy', 'fr_FR');
 
   static final RegExp _dateOnly = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
 
@@ -72,9 +71,6 @@ abstract final class DateFormatUtil {
 
   /// En-tête de mois : "11/2026".
   static String formatMonthHeader(DateTime date) => _monthYear.format(date);
-
-  /// Libellé long de mois : "novembre 2026".
-  static String formatMonthLong(DateTime date) => _monthLong.format(date);
 
   /// Court "14/11" pour les graphiques.
   static String formatDayMonth(DateTime date) => _dayMonth.format(date);

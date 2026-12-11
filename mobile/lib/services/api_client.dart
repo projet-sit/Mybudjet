@@ -21,7 +21,7 @@ class ApiClient {
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 25),
         sendTimeout: const Duration(seconds: 12),
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', 'Accept-Language': _language},
       ),
     );
     _dio.interceptors.add(_timingInterceptor());
@@ -30,7 +30,12 @@ class ApiClient {
     _dio.interceptors.add(_authInterceptor());
   }
 
-  static final ApiClient instance = ApiClient._internal();
+  static ApiClient? _instance;
+
+  static ApiClient get instance => _instance ??= ApiClient._internal();
+
+  /// Langue courante des messages serveur, appliquée dès la construction.
+  static String _language = 'fr';
 
   late final Dio _dio;
   String? _accessToken;
@@ -55,6 +60,15 @@ class ApiClient {
   void setAccessToken(String? token) {
     if (_accessToken != token) _readCache.clear();
     _accessToken = token;
+  }
+
+  /// Langue des messages d'erreur renvoyés par le serveur (`Accept-Language`).
+  ///
+  /// Statique : mémorisée même si le client n'est pas encore construit, pour
+  /// que la préférence de langue ne déclenche pas la création du client.
+  static void setLanguage(String languageCode) {
+    _language = languageCode == 'en' ? 'en' : 'fr';
+    _instance?._dio.options.headers['Accept-Language'] = _language;
   }
 
   InterceptorsWrapper _readCacheInterceptor() {

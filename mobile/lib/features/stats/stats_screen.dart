@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/money.dart';
+import '../../l10n/ui_copy.dart';
 import '../../core/utils/category_names.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dashboard.dart';
@@ -28,7 +29,7 @@ class StatsScreen extends ConsumerWidget {
     final wallet = ref.watch(walletControllerProvider).value;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Statistiques')),
+      appBar: AppBar(title: Text(uiCopy(context, 'Statistiques'))),
       body: state.when(
         skipLoadingOnReload: true,
         skipLoadingOnRefresh: true,
@@ -40,7 +41,7 @@ class StatsScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  TransactionsController.messageFrom(error),
+                  uiCopy(context, TransactionsController.messageFrom(error)),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 12),
@@ -50,7 +51,7 @@ class StatsScreen extends ConsumerWidget {
                       .setPeriod(
                         ref.read(statsControllerProvider.notifier).period,
                       ),
-                  child: const Text('Réessayer'),
+                  child: Text(uiCopy(context, 'Réessayer')),
                 ),
               ],
             ),
@@ -58,7 +59,7 @@ class StatsScreen extends ConsumerWidget {
         ),
         data: (stats) {
           if (stats == null) {
-            return const Center(child: Text('Aucune donnée'));
+            return Center(child: Text(uiCopy(context, 'Aucune donnée')));
           }
           final buckets = _buckets(stats);
           final maxBucket = buckets.fold<int>(
@@ -82,7 +83,7 @@ class StatsScreen extends ConsumerWidget {
                         padding: const EdgeInsets.only(right: 8),
                         child: _chip(
                           context,
-                          label,
+                      uiCopy(context, label),
                           stats.period == value,
                           () => ref
                               .read(statsControllerProvider.notifier)
@@ -97,7 +98,7 @@ class StatsScreen extends ConsumerWidget {
                     Expanded(
                       child: _summary(
                         context,
-                        'Dépenses',
+                        uiCopy(context, 'Dépenses'),
                         stats.periodExpenses,
                         scheme.error,
                         Icons.arrow_upward_rounded,
@@ -107,7 +108,7 @@ class StatsScreen extends ConsumerWidget {
                     Expanded(
                       child: _summary(
                         context,
-                        'Revenus',
+                        uiCopy(context, 'Revenus'),
                         stats.periodIncomes,
                         AppColors.incomeGreen,
                         Icons.arrow_downward_rounded,
@@ -132,7 +133,7 @@ class StatsScreen extends ConsumerWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Moyenne : ${formatMoneyCurrent(stats.averageDaily)} / jour',
+                          uiCopy(context, 'Moyenne : {amount} / jour', english: 'Average: {amount} / day').replaceAll('{amount}', formatMoneyCurrent(stats.averageDaily)),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -143,8 +144,8 @@ class StatsScreen extends ConsumerWidget {
                       if (stats.previousPeriodExpenses > 0)
                         Text(
                           stats.periodExpenses <= stats.previousPeriodExpenses
-                              ? '↓ mieux'
-                              : '↑ plus',
+                              ? uiCopy(context, '↓ mieux', english: '↓ better')
+                              : uiCopy(context, '↑ plus', english: '↑ more'),
                           style: TextStyle(
                             fontSize: 11,
                             color: scheme.onSurfaceVariant,
@@ -154,7 +155,7 @@ class StatsScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                _sectionTitle(context, 'Évolution'),
+                _sectionTitle(context, uiCopy(context, 'Évolution')),
                 const SizedBox(height: 10),
                 Container(
                   height: 190,
@@ -167,7 +168,7 @@ class StatsScreen extends ConsumerWidget {
                   child: buckets.isEmpty
                       ? Center(
                           child: Text(
-                            'Pas encore de dépenses sur la période',
+                            uiCopy(context, 'Pas encore de dépenses sur la période'),
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,
@@ -250,7 +251,7 @@ class StatsScreen extends ConsumerWidget {
                       ? Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(
-                            'Aucune dépense catégorisée',
+                            uiCopy(context, 'Aucune dépense catégorisée'),
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,
@@ -310,7 +311,7 @@ class StatsScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Mis de côté',
+                              uiCopy(context, 'Mis de côté'),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: scheme.onSurfaceVariant,
@@ -331,7 +332,7 @@ class StatsScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            'Reste à dépenser',
+                            uiCopy(context, 'Reste à dépenser'),
                             style: TextStyle(
                               fontSize: 10.5,
                               color: scheme.onSurfaceVariant,
@@ -380,7 +381,7 @@ class StatsScreen extends ConsumerWidget {
 
   Widget _sectionTitle(BuildContext context, String title) {
     return Text(
-      title,
+      uiCopy(context, title),
       style: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w800,

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/widgets/app_logo.dart';
+import '../../l10n/ui_copy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_repository.dart';
 
@@ -27,6 +28,8 @@ class _EmailVerificationScreenState
   Timer? _ticker;
   bool _busy = false;
   String? _error;
+  /// `_error` porte un message informatif (code renvoyé) et non une erreur.
+  bool _errorIsInfo = false;
   int _secondsLeft = 60;
 
   @override
@@ -73,6 +76,7 @@ class _EmailVerificationScreenState
       final message = AuthController.messageFrom(error);
       setState(() {
         _busy = false;
+        _errorIsInfo = false;
         _error = message.isEmpty
             ? 'Code incorrect ou expiré. Vérifie le code reçu et réessaie.'
             : message;
@@ -97,15 +101,17 @@ class _EmailVerificationScreenState
         _secondsLeft = 60;
         _code.clear();
         _error = 'Un nouveau code a été envoyé.';
+        _errorIsInfo = true;
       });
     } catch (error) {
       if (!mounted) return;
       final message = AuthController.messageFrom(error);
-      setState(
-        () => _error = message.isEmpty
+      setState(() {
+        _errorIsInfo = false;
+        _error = message.isEmpty
             ? 'Envoi impossible. Réessaie dans un instant.'
-            : message,
-      );
+            : message;
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,10 +134,11 @@ class _EmailVerificationScreenState
       }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error =
-              'Impossible de modifier maintenant. Vérifie ta connexion et réessaie.',
-        );
+        setState(() {
+          _errorIsInfo = false;
+          _error =
+              'Impossible de modifier maintenant. Vérifie ta connexion et réessaie.';
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -148,7 +155,7 @@ class _EmailVerificationScreenState
           onPressed: _busy ? null : _editEmail,
           icon: const Icon(Icons.arrow_back),
         ),
-        title: const Text('Vérification e-mail'),
+        title: Text(uiCopy(context, 'Vérification e-mail')),
       ),
       body: SafeArea(
         child: Center(
@@ -162,7 +169,7 @@ class _EmailVerificationScreenState
                   const Center(child: AppLogo(size: 72)),
                   const SizedBox(height: 24),
                   Text(
-                    'Vérifiez votre adresse e-mail',
+                    uiCopy(context, 'Vérifiez votre adresse e-mail'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -170,7 +177,11 @@ class _EmailVerificationScreenState
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Nous avons envoyé un code à 6 chiffres à ${_challenge.destination}.',
+                    uiCopy(
+                      context,
+                      'Nous avons envoyé un code à 6 chiffres à ${_challenge.destination}.',
+                      english: 'We sent a 6-digit code to ${_challenge.destination}.',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: scheme.onSurfaceVariant,
@@ -179,7 +190,7 @@ class _EmailVerificationScreenState
                   ),
                   TextButton(
                     onPressed: _busy ? null : _editEmail,
-                    child: const Text('Modifier l’adresse e-mail'),
+                    child: Text(uiCopy(context, 'Modifier l’adresse e-mail')),
                   ),
                   const SizedBox(height: 18),
                   TextField(
@@ -200,8 +211,8 @@ class _EmailVerificationScreenState
                     ),
                     onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => _verify(),
-                    decoration: const InputDecoration(
-                      labelText: 'Code de vérification',
+                    decoration: InputDecoration(
+                      labelText: uiCopy(context, 'Code de vérification'),
                       hintText: '000000',
                       counterText: '',
                     ),
@@ -209,12 +220,10 @@ class _EmailVerificationScreenState
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(
-                      _error!,
+                      uiCopy(context, _error!),
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: _error!.startsWith('Un nouveau')
-                            ? scheme.primary
-                            : scheme.error,
+                        color: _errorIsInfo ? scheme.primary : scheme.error,
                       ),
                     ),
                   ],
@@ -232,7 +241,7 @@ class _EmailVerificationScreenState
                               height: 22,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text('Vérifier mon adresse e-mail'),
+                          : Text(uiCopy(context, 'Vérifier mon adresse e-mail')),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -240,12 +249,12 @@ class _EmailVerificationScreenState
                     onPressed: _busy || _secondsLeft > 0 ? null : _resend,
                     child: Text(
                       _secondsLeft > 0
-                          ? 'Renvoyer le code dans ${_secondsLeft}s'
-                          : 'Renvoyer le code',
+                          ? uiCopy(context, 'Renvoyer le code dans ${_secondsLeft}s', english: 'Resend code in ${_secondsLeft}s')
+                          : uiCopy(context, 'Renvoyer le code'),
                     ),
                   ),
                   Text(
-                    'Le code est valable 10 minutes. Ne le partagez avec personne.',
+                    uiCopy(context, 'Le code est valable 10 minutes. Ne le partagez avec personne.', english: 'The code is valid for 10 minutes. Do not share it with anyone.'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,

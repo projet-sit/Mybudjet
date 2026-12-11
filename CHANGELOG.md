@@ -23,6 +23,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 - Vérification d'inscription par code à usage unique envoyé par e-mail et mémorisation locale du numéro de connexion (sans mot de passe).
 - Brouillon de politique de confidentialité mis à jour ; la validation juridique reste à faire avant toute publication publique.
 
+### Modifié
+
+- Traduction française/anglaise étendue aux écrans d'authentification, d'onboarding, au profil, aux portefeuilles, à l'épargne, aux alertes, à l'aide et aux messages d'erreur (validations de mot de passe, hors-ligne, synchronisation).
+- Libellés de période (mois et semaine) traduits selon la langue de l'application.
+- Export PDF du relevé des opérations traduit : titres, colonnes, synthèse, dates (`MMM d, yyyy` en anglais), séparateur de période et catégories.
+- Messages d'erreur du serveur traduits selon la langue de l'application : l'app envoie `Accept-Language` et le backend localize au niveau du gestionnaire d'erreurs (validations, quotas, session, routes inconnues).
+- Autofill renforcé sur la connexion, l'inscription et la réinitialisation du mot de passe (champs d'indice complétés, contexte d'autofill finalisé après succès).
+- Tests widget montés avec les mêmes locales que l'application : ils vérifient désormais le français réel et un parcours en anglais.
+
 ## 1.3.5 (2026-12-02)
 
 ### Ajouté

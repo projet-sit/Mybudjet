@@ -9,6 +9,7 @@ import '../../providers/currency_provider.dart';
 import '../../providers/shell_provider.dart';
 import 'currency_sheet.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/ui_copy.dart';
 
 /// Profil personnel : carte de compte, sections réglages (informations,
 /// sécurité, notifications, apparence, budgets, données), assistance et
@@ -55,7 +56,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final user = ref.read(authControllerProvider).value?.user;
     final name = (user?.displayName.trim().isNotEmpty ?? false)
         ? user!.displayName.trim()
-        : 'Utilisateur MYBUDGET';
+        : uiCopy(context, 'Utilisateur MYBUDGET');
     final email = user?.identifier ?? '';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'M';
 
@@ -123,8 +124,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   color: Theme.of(sheetContext).colorScheme.primaryContainer,
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Text(
-                  'Compte Personnel',
+                child: Text(
+                  uiCopy(sheetContext, 'Compte Personnel'),
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -135,13 +136,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: [
                     ListTile(
                       leading: const Icon(Icons.person_outline),
-                      title: const Text('Nom complet'),
+                      title: Text(uiCopy(sheetContext, 'Nom complet')),
                       subtitle: Text(name),
                     ),
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.mail_outline),
-                      title: const Text('Adresse e-mail'),
+                      title: Text(uiCopy(sheetContext, 'Adresse e-mail')),
                       subtitle: Text(email),
                     ),
                     const Divider(height: 1),
@@ -150,8 +151,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         Icons.verified_outlined,
                         color: Theme.of(sheetContext).colorScheme.primary,
                       ),
-                      title: const Text('Type de compte'),
-                      subtitle: const Text('Compte Personnel'),
+                      title: Text(uiCopy(sheetContext, 'Type de compte')),
+                      subtitle: Text(uiCopy(sheetContext, 'Compte Personnel')),
                     ),
                     const Divider(height: 1),
                   ],
@@ -159,7 +160,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                'Ces informations proviennent de ton compte de connexion.',
+                uiCopy(sheetContext, 'Ces informations proviennent de ton compte de connexion.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,
@@ -189,7 +190,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         );
     final name = (user?.displayName.trim().isNotEmpty ?? false)
         ? user!.displayName.trim()
-        : 'Utilisateur MYBUDGET';
+        : uiCopy(context, 'Utilisateur MYBUDGET');
     final email = user?.identifier ?? '';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'M';
 
@@ -271,7 +272,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               _navTile(
                 context,
                 icon: Icons.notifications_rounded,
-                title: 'Notifications',
+                title: uiCopy(context, 'Notifications'),
                 subtitle: l10n.notificationsSubtitle,
                 onTap: () => context.push('/notifications'),
               ),
@@ -279,8 +280,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               _navTile(
                 context,
                 icon: Icons.palette_rounded,
-                title: 'Apparence',
-                subtitle: 'Mode sombre, langue, devise',
+                title: l10n.appearance,
+                subtitle: uiCopy(context, 'Mode sombre, langue, devise'),
                 onTap: () => _showAppearanceSheet(
                   context,
                   themeMode: themeMode,
@@ -334,7 +335,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Apparence',
+                  uiCopy(sheetContext, 'Apparence'),
                   style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
@@ -342,7 +343,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const SizedBox(height: 12),
                 ListTile(
                   leading: const Icon(Icons.dark_mode_outlined),
-                  title: const Text('Mode sombre'),
+                  title: Text(uiCopy(sheetContext, 'Mode sombre')),
                   trailing: DropdownButtonHideUnderline(
                     child: DropdownButton<ThemeMode>(
                       value: themeMode,
@@ -373,7 +374,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 ListTile(
                   leading: const Icon(Icons.language_outlined),
-                  title: const Text('Langue'),
+                  title: Text(uiCopy(sheetContext, 'Langue')),
                   trailing: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: locale.languageCode,
@@ -495,21 +496,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Se déconnecter ?'),
-        content: const Text(
-          'Tes données resteront enregistrées sur le serveur.',
+        title: Text(uiCopy(dialogContext, 'Se déconnecter ?')),
+        content: Text(
+          uiCopy(dialogContext, 'Tes données resteront enregistrées sur le serveur.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialogContext, 'Annuler')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Déconnexion'),
+            child: Text(uiCopy(dialogContext, 'Déconnexion')),
           ),
         ],
       ),

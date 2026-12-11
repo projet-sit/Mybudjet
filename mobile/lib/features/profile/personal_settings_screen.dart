@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/utils/category_names.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/ui_copy.dart';
 import '../../models/category.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/category_provider.dart';
@@ -22,32 +25,32 @@ class PersonalSettingsScreen extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Paramètres personnels')),
+      appBar: AppBar(title: Text(uiCopy(context, 'Paramètres personnels'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _section(context, 'Préférences'),
+          _section(context, uiCopy(context, 'Préférences')),
           Card(
             child: Column(
               children: [
                 ListTile(
                   leading: const Icon(Icons.palette_outlined),
-                  title: const Text('Apparence'),
+                  title: Text(uiCopy(context, 'Apparence')),
                   trailing: DropdownButton<ThemeMode>(
                     value: theme,
                     underline: const SizedBox.shrink(),
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: ThemeMode.system,
-                        child: Text('Système'),
+                        child: Text(uiCopy(context, 'Système')),
                       ),
                       DropdownMenuItem(
                         value: ThemeMode.light,
-                        child: Text('Clair'),
+                        child: Text(uiCopy(context, 'Clair')),
                       ),
                       DropdownMenuItem(
                         value: ThemeMode.dark,
-                        child: Text('Sombre'),
+                        child: Text(uiCopy(context, 'Sombre')),
                       ),
                     ],
                     onChanged: (value) {
@@ -62,13 +65,13 @@ class PersonalSettingsScreen extends ConsumerWidget {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.language),
-                  title: const Text('Langue'),
+                  title: Text(uiCopy(context, 'Langue')),
                   trailing: DropdownButton<String>(
                     value: locale.languageCode,
                     underline: const SizedBox.shrink(),
-                    items: const [
-                      DropdownMenuItem(value: 'fr', child: Text('Français')),
-                      DropdownMenuItem(value: 'en', child: Text('English')),
+                    items: [
+                      DropdownMenuItem(value: 'fr', child: Text(uiCopy(context, 'Français'))),
+                      DropdownMenuItem(value: 'en', child: Text(uiCopy(context, 'English'))),
                     ],
                     onChanged: (value) {
                       if (value != null) {
@@ -82,7 +85,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.currency_exchange),
-                  title: const Text('Devise d’affichage'),
+                  title: Text(uiCopy(context, 'Devise d’affichage')),
                   subtitle: Text(ref.watch(currencyControllerProvider).code),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => showModalBottomSheet<void>(
@@ -94,8 +97,8 @@ class PersonalSettingsScreen extends ConsumerWidget {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.notifications_outlined),
-                  title: const Text('Notifications'),
-                  subtitle: const Text('Historique des alertes financières'),
+                  title: Text(uiCopy(context, 'Notifications')),
+                  subtitle: Text(uiCopy(context, 'Historique des alertes financières')),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/notifications'),
                 ),
@@ -103,23 +106,23 @@ class PersonalSettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 18),
-          _section(context, 'Finances'),
+          _section(context, uiCopy(context, 'Finances')),
           Card(
             child: Column(
               children: [
                 _link(
                   context,
                   Icons.account_balance_wallet_outlined,
-                  'Portefeuilles',
-                  'Gérer tes comptes',
+                  uiCopy(context, 'Portefeuilles'),
+                  uiCopy(context, 'Gérer tes comptes'),
                   '/wallets',
                 ),
                 const Divider(height: 1),
                 _link(
                   context,
                   Icons.event_repeat_outlined,
-                  'Opérations récurrentes',
-                  'Gérer les prochaines échéances',
+                  uiCopy(context, 'Opérations récurrentes'),
+                  uiCopy(context, 'Gérer les prochaines échéances'),
                   '/recurring',
                 ),
               ],
@@ -128,9 +131,9 @@ class PersonalSettingsScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           Row(
             children: [
-              Expanded(child: _section(context, 'Catégories')),
+              Expanded(child: _section(context, uiCopy(context, 'Catégories'))),
               IconButton(
-                tooltip: 'Ajouter une catégorie',
+                tooltip: uiCopy(context, 'Ajouter une catégorie'),
                 onPressed: () => _addCategory(context, ref),
                 icon: const Icon(Icons.add_circle_outline),
               ),
@@ -143,7 +146,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
                 child: Center(child: CircularProgressIndicator()),
               ),
               error: (_, _) => ListTile(
-                title: const Text('Catégories indisponibles'),
+                title: Text(uiCopy(context, 'Catégories indisponibles')),
                 trailing: IconButton(
                   icon: const Icon(Icons.refresh),
                   onPressed: () =>
@@ -151,7 +154,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
                 ),
               ),
               data: (items) => items.isEmpty
-                  ? const ListTile(title: Text('Aucune catégorie chargée'))
+                  ? ListTile(title: Text(uiCopy(context, 'Aucune catégorie chargée')))
                   : Column(
                       children: [
                         for (final category in items)
@@ -161,14 +164,14 @@ class PersonalSettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 18),
-          _section(context, 'Compte'),
+          _section(context, uiCopy(context, 'Compte')),
           Card(
             child: ListTile(
               leading: Icon(
                 Icons.manage_accounts_outlined,
                 color: scheme.primary,
               ),
-              title: const Text('Compte et sécurité'),
+              title: Text(uiCopy(context, 'Compte et sécurité')),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => context.push('/account/settings'),
             ),
@@ -207,23 +210,23 @@ class PersonalSettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     Category category,
   ) => ListTile(
-    title: Text(category.name),
-    subtitle: Text(category.type == 'income' ? 'Revenu' : 'Dépense'),
+    title: Text(localizeCategoryName(category.name, AppLocalizations.of(context) ?? lookupAppLocalizations(Localizations.localeOf(context)))),
+    subtitle: Text(category.type == 'income' ? uiCopy(context, 'Revenu') : uiCopy(context, 'Dépense')),
     trailing: category.isDefault
         ? null
         : PopupMenuButton<String>(
             onSelected: (action) => action == 'rename'
                 ? _renameCategory(context, ref, category)
                 : _deleteCategory(context, ref, category),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'rename', child: Text('Renommer')),
-              PopupMenuItem(value: 'delete', child: Text('Supprimer')),
+            itemBuilder: (menuContext) => [
+              PopupMenuItem(value: 'rename', child: Text(uiCopy(menuContext, 'Renommer'))),
+              PopupMenuItem(value: 'delete', child: Text(uiCopy(menuContext, 'Supprimer'))),
             ],
           ),
   );
 
   Future<void> _addCategory(BuildContext context, WidgetRef ref) async {
-    final values = await _categoryDialog(context, title: 'Nouvelle catégorie');
+    final values = await _categoryDialog(context, title: uiCopy(context, 'Nouvelle catégorie'));
     if (values == null) return;
     try {
       await CategoryRepository.instance.create(
@@ -233,7 +236,9 @@ class PersonalSettingsScreen extends ConsumerWidget {
       );
       await ref.read(categoriesProvider.notifier).refreshAfterLocalChange();
     } catch (error) {
-      if (context.mounted) _message(context, 'Création impossible : $error');
+      if (context.mounted) {
+        _message(context, '${uiCopy(context, 'Création impossible')} : $error');
+      }
     }
   }
 
@@ -244,7 +249,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
   ) async {
     final values = await _categoryDialog(
       context,
-      title: 'Renommer la catégorie',
+      title: uiCopy(context, 'Renommer la catégorie'),
       initialName: category.name,
       initialType: category.type,
     );
@@ -267,18 +272,18 @@ class PersonalSettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const Text('Supprimer cette catégorie ?'),
-        content: const Text(
-          'Les opérations existantes seront conservées et réaffectées à « Autres ».',
+        title: Text(uiCopy(dialog, 'Supprimer cette catégorie ?')),
+        content: Text(
+          uiCopy(dialog, 'Les opérations existantes seront conservées et réaffectées à « Autres ».', english: 'Existing transactions will be kept and moved to “Other”.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialog, 'Annuler')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Supprimer'),
+            child: Text(uiCopy(dialog, 'Supprimer')),
           ),
         ],
       ),
@@ -291,18 +296,18 @@ class PersonalSettingsScreen extends ConsumerWidget {
       final removeBudget = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: const Text('Un budget utilise cette catégorie'),
+          title: Text(uiCopy(dialog, 'Un budget utilise cette catégorie')),
           content: Text(
-            'Le budget « ${error.budgets.first.name} » sera également supprimé. Continuer ?',
+            uiCopy(dialog, 'Le budget « ${error.budgets.first.name} » sera également supprimé. Continuer ?', english: 'The “${error.budgets.first.name}” budget will also be deleted. Continue?'),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Annuler'),
+              child: Text(uiCopy(dialog, 'Annuler')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Continuer'),
+              child: Text(uiCopy(dialog, 'Continuer')),
             ),
           ],
         ),
@@ -339,14 +344,14 @@ class PersonalSettingsScreen extends ConsumerWidget {
                 controller: name,
                 autofocus: true,
                 maxLength: 30,
-                decoration: const InputDecoration(labelText: 'Nom'),
+                decoration: InputDecoration(labelText: uiCopy(context, 'Nom')),
               ),
               DropdownButtonFormField<String>(
                 initialValue: type,
-                decoration: const InputDecoration(labelText: 'Type'),
-                items: const [
-                  DropdownMenuItem(value: 'expense', child: Text('Dépense')),
-                  DropdownMenuItem(value: 'income', child: Text('Revenu')),
+                decoration: InputDecoration(labelText: uiCopy(context, 'Type')),
+                items: [
+                  DropdownMenuItem(value: 'expense', child: Text(uiCopy(context, 'Dépense'))),
+                  DropdownMenuItem(value: 'income', child: Text(uiCopy(context, 'Revenu'))),
                 ],
                 onChanged: (value) {
                   if (value != null) setState(() => type = value);
@@ -357,14 +362,14 @@ class PersonalSettingsScreen extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
-              child: const Text('Annuler'),
+              child: Text(uiCopy(context, 'Annuler')),
             ),
             FilledButton(
               onPressed: () {
                 final value = name.text.trim();
                 if (value.isNotEmpty) Navigator.pop(dialog, (type, value));
               },
-              child: const Text('Enregistrer'),
+              child: Text(uiCopy(context, 'Enregistrer')),
             ),
           ],
         ),
@@ -374,6 +379,7 @@ class PersonalSettingsScreen extends ConsumerWidget {
     return result;
   }
 
-  void _message(BuildContext context, String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _message(BuildContext context, String text) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(uiCopy(context, text))));
 }

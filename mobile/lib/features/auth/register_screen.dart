@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/utils/password_policy.dart';
 import '../../core/widgets/app_logo.dart';
+import '../../l10n/ui_copy.dart';
 import '../../providers/auth_provider.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
@@ -54,17 +56,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     return score;
   }
 
-  String? _validateEmail(String? value) {
+  String? _validateEmail(String? value, BuildContext context) {
     final email = (value ?? '').trim();
-    if (email.isEmpty) return 'Saisis ton adresse e-mail';
+    if (email.isEmpty) return uiCopy(context, 'Saisis ton adresse e-mail');
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(email)) {
-      return 'Adresse e-mail invalide';
+      return uiCopy(context, 'Adresse e-mail invalide');
     }
     return null;
   }
 
   String? _validatePassword(String? value) {
-    return passwordValidationError(value ?? '');
+    final message = passwordValidationError(value ?? '');
+    return message == null ? null : uiCopy(context, message);
   }
 
   Future<void> _submit() async {
@@ -74,7 +77,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!_accepted) {
       setState(
         () => _error =
-            'Accepte les conditions et la politique de confidentialité pour continuer.',
+            uiCopy(
+              context,
+              'Accepte les conditions et la politique de confidentialité pour continuer.',
+            ),
       );
       return;
     }
@@ -91,13 +97,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             password: _password.text,
             acceptedTerms: _accepted,
           );
+      // Le formulaire d'inscription est encore actif : on propose dès maintenant
+      // au gestionnaire du système d'enregistrer les identifiants saisis.
+      if (mounted) TextInput.finishAutofillContext(shouldSave: true);
       if (mounted) await context.push('/verify-email', extra: challenge);
     } catch (error) {
       if (mounted) {
         final message = AuthController.messageFrom(error);
         setState(
           () => _error = message.isEmpty
-              ? 'Impossible d’envoyer le code. Vérifie ta connexion et réessaie.'
+            ? uiCopy(
+                context,
+                'Impossible d’envoyer le code. Vérifie ta connexion et réessaie.',
+              )
               : message,
         );
       }
@@ -116,14 +128,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       Colors.lightGreen,
       Colors.green,
     ];
-    final labels = ['', 'Faible', 'À renforcer', 'Correct', 'Bon', 'Fort'];
+    final labels = [
+      '',
+      uiCopy(context, 'Faible'),
+      uiCopy(context, 'À renforcer'),
+      uiCopy(context, 'Correct'),
+      uiCopy(context, 'Bon'),
+      uiCopy(context, 'Fort'),
+    ];
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           onPressed: _busy ? null : () => context.go('/login'),
           icon: const Icon(Icons.arrow_back),
         ),
-        title: const Text('Créer un compte'),
+        title: Text(uiCopy(context, 'Créer un compte')),
       ),
       body: SafeArea(
         child: Center(
@@ -141,14 +160,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const Center(child: AppLogo(size: 64)),
                       const SizedBox(height: 18),
                       Text(
-                        'Bienvenue sur MyBudget',
+                        uiCopy(context, 'Bienvenue sur MyBudget'),
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.headlineSmall
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Quelques informations pour commencer.',
+                        uiCopy(context, 'Quelques informations pour commencer.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
@@ -159,14 +178,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         textCapitalization: TextCapitalization.words,
                         autofillHints: const [AutofillHints.name],
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Nom complet',
+                        decoration: InputDecoration(
+                          labelText: uiCopy(context, 'Nom complet'),
                           prefixIcon: Icon(Icons.badge_outlined),
                         ),
                         validator: (value) {
                           final name = (value ?? '').trim();
-                          if (name.length < 2) return 'Saisis ton nom complet';
-                          if (name.length > 100) return 'Le nom est trop long';
+                          if (name.length < 2) {
+                            return uiCopy(context, 'Saisis ton nom complet');
+                          }
+                          if (name.length > 100) {
+                            return uiCopy(context, 'Le nom est trop long');
+                          }
                           return null;
                         },
                       ),
@@ -178,11 +201,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         autofillHints: const [AutofillHints.email],
                         textInputAction: TextInputAction.next,
                         autocorrect: false,
-                        decoration: const InputDecoration(
-                          labelText: 'Adresse e-mail',
+                        decoration: InputDecoration(
+                          labelText: uiCopy(context, 'Adresse e-mail'),
                           prefixIcon: Icon(Icons.email_outlined),
                         ),
-                        validator: _validateEmail,
+                        validator: (value) => _validateEmail(value, context),
                       ),
                       const SizedBox(height: 14),
                       TextFormField(
@@ -197,14 +220,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           () => _strength = _passwordStrength(value),
                         ),
                         decoration: InputDecoration(
-                          labelText: 'Mot de passe',
+                          labelText: uiCopy(context, 'Mot de passe'),
                           helperText:
-                              '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).',
+                              uiCopy(context, '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).'),
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
                             tooltip: _showPassword
-                                ? 'Masquer le mot de passe'
-                                : 'Afficher le mot de passe',
+                                ? uiCopy(context, 'Masquer le mot de passe')
+                                : uiCopy(context, 'Afficher le mot de passe'),
                             onPressed: () =>
                                 setState(() => _showPassword = !_showPassword),
                             icon: Icon(
@@ -226,7 +249,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Robustesse : ${labels[_strength]}',
+                          '${uiCopy(context, 'Robustesse')} : ${labels[_strength]}',
                           style: TextStyle(
                             color: colors[_strength],
                             fontSize: 12,
@@ -241,15 +264,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         obscureText: !_showConfirmation,
                         enableSuggestions: false,
                         autocorrect: false,
+                        autofillHints: const [AutofillHints.newPassword],
                         textInputAction: TextInputAction.done,
                         onFieldSubmitted: (_) => _busy ? null : _submit(),
                         decoration: InputDecoration(
-                          labelText: 'Confirmer le mot de passe',
+                          labelText: uiCopy(context, 'Confirmer le mot de passe'),
                           prefixIcon: const Icon(Icons.lock_reset_outlined),
                           suffixIcon: IconButton(
                             tooltip: _showConfirmation
-                                ? 'Masquer la confirmation du mot de passe'
-                                : 'Afficher la confirmation du mot de passe',
+                                ? uiCopy(context, 'Masquer la confirmation du mot de passe')
+                                : uiCopy(context, 'Afficher la confirmation du mot de passe'),
                             onPressed: () => setState(
                               () => _showConfirmation = !_showConfirmation,
                             ),
@@ -261,7 +285,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ),
                         ),
                         validator: (value) => value != _password.text
-                            ? 'Les mots de passe ne correspondent pas'
+                            ? uiCopy(context, 'Les mots de passe ne correspondent pas')
                             : null,
                       ),
                       const SizedBox(height: 8),
@@ -276,8 +300,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               }),
                         controlAffinity: ListTileControlAffinity.leading,
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          "J'accepte les conditions d'utilisation et la politique de confidentialité",
+                        title: Text(
+                          uiCopy(context, "J'accepte les conditions d'utilisation et la politique de confidentialité"),
                           style: TextStyle(fontSize: 13),
                         ),
                       ),
@@ -291,8 +315,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             Icons.privacy_tip_outlined,
                             size: 18,
                           ),
-                          label: const Text(
-                            'Lire la politique de confidentialité',
+                          label: Text(
+                            uiCopy(context, 'Lire la politique de confidentialité'),
                           ),
                         ),
                       ),
@@ -317,13 +341,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Text('Créer mon compte'),
+                              : Text(uiCopy(context, 'Créer mon compte')),
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextButton(
                         onPressed: _busy ? null : () => context.go('/login'),
-                        child: const Text('Déjà un compte ? Se connecter'),
+                        child: Text(uiCopy(context, 'Déjà un compte ? Se connecter')),
                       ),
                     ],
                   ),

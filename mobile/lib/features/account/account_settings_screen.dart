@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/password_policy.dart';
 import '../../providers/auth_provider.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/ui_copy.dart';
 
 /// Réglages communs au compte, quel que soit l'espace actif.
 class AccountSettingsScreen extends ConsumerWidget {
@@ -32,7 +33,7 @@ class AccountSettingsScreen extends ConsumerWidget {
                     ? user!.displayName
                     : l10n.informationsDuCompte,
               ),
-              subtitle: Text(user?.identifier ?? 'Adresse de connexion'),
+              subtitle: Text(user?.identifier ?? uiCopy(context, 'Adresse de connexion')),
             ),
           ),
           const SizedBox(height: 12),
@@ -74,7 +75,7 @@ class AccountSettingsScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'La suppression efface définitivement le compte et les données associées.',
+            uiCopy(context, 'La suppression efface définitivement le compte et les données associées.'),
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: color.onSurfaceVariant),
@@ -88,16 +89,16 @@ class AccountSettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Se déconnecter ?'),
-        content: const Text('Tes données restent enregistrées sur ton compte.'),
+        title: Text(uiCopy(dialogContext, 'Se déconnecter ?')),
+        content: Text(uiCopy(dialogContext, 'Tes données restent enregistrées sur ton compte.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialogContext, 'Annuler')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Déconnexion'),
+            child: Text(uiCopy(dialogContext, 'Déconnexion')),
           ),
         ],
       ),
@@ -118,29 +119,29 @@ class AccountSettingsScreen extends ConsumerWidget {
     final values = await showDialog<List<String>>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Modifier le mot de passe'),
+        title: Text(uiCopy(dialogContext, 'Modifier le mot de passe')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: current,
               obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Mot de passe actuel',
+              decoration: InputDecoration(
+                labelText: uiCopy(dialogContext, 'Mot de passe actuel'),
               ),
             ),
             TextField(
               controller: next,
               obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Nouveau mot de passe',
+              decoration: InputDecoration(
+                labelText: uiCopy(dialogContext, 'Nouveau mot de passe'),
               ),
             ),
             TextField(
               controller: confirmation,
               obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Confirmer le nouveau mot de passe',
+              decoration: InputDecoration(
+                labelText: uiCopy(dialogContext, 'Confirmer le nouveau mot de passe'),
               ),
             ),
           ],
@@ -148,7 +149,7 @@ class AccountSettingsScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialogContext, 'Annuler')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, [
@@ -156,7 +157,7 @@ class AccountSettingsScreen extends ConsumerWidget {
               next.text,
               confirmation.text,
             ]),
-            child: const Text('Enregistrer'),
+            child: Text(uiCopy(dialogContext, 'Enregistrer')),
           ),
         ],
       ),
@@ -167,9 +168,12 @@ class AccountSettingsScreen extends ConsumerWidget {
     if (values == null || !context.mounted) return;
     final passwordError = passwordValidationError(values[1]);
     if (values[1] != values[2] || passwordError != null) {
-      final message = values[1] != values[2]
-          ? 'Les mots de passe ne correspondent pas.'
-          : passwordError!;
+      final message = uiCopy(
+        context,
+        values[1] != values[2]
+            ? 'Les mots de passe ne correspondent pas.'
+            : passwordError!,
+      );
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
@@ -183,7 +187,9 @@ class AccountSettingsScreen extends ConsumerWidget {
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthController.messageFrom(error))),
+        SnackBar(
+        content: Text(uiCopy(context, AuthController.messageFrom(error))),
+      ),
       );
     }
   }
@@ -192,21 +198,21 @@ class AccountSettingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Supprimer définitivement le compte ?'),
-        content: const Text(
-          'Cette action supprimera le compte et ses données. Elle est irréversible.',
+        title: Text(uiCopy(dialogContext, 'Supprimer définitivement le compte ?')),
+        content: Text(
+          uiCopy(dialogContext, 'Cette action supprimera le compte et ses données. Elle est irréversible.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialogContext, 'Annuler')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(dialogContext).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Supprimer'),
+            child: Text(uiCopy(dialogContext, 'Supprimer')),
           ),
         ],
       ),
@@ -218,7 +224,9 @@ class AccountSettingsScreen extends ConsumerWidget {
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthController.messageFrom(error))),
+        SnackBar(
+        content: Text(uiCopy(context, AuthController.messageFrom(error))),
+      ),
       );
     }
   }

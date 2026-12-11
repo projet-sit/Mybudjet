@@ -10,6 +10,7 @@ import '../../providers/wallet_provider.dart';
 import '../../providers/category_provider.dart';
 import '../../providers/profile_photo_provider.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../l10n/ui_copy.dart';
 import '../../services/auth_repository.dart';
 import '../../models/user.dart';
 import '../../services/cache_service.dart';
@@ -125,11 +126,15 @@ Future<void> _exportPdf(
       walletId: walletId,
       walletName: walletName,
       displayName: ref.read(authControllerProvider).value?.user.displayName,
+      languageCode: Localizations.localeOf(context).languageCode,
     );
     await CacheService.instance.shareFile(path);
   } catch (_) {
     if (context.mounted) {
-      showErrorSnackBar(context, 'Export PDF impossible. Vérifie ta connexion puis réessaie.');
+      showErrorSnackBar(
+        context,
+        uiCopy(context, 'Export PDF impossible. Vérifie ta connexion puis réessaie.'),
+      );
     }
   }
 }

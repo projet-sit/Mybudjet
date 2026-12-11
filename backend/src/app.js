@@ -6,6 +6,7 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const env = require('./config/env');
+const { resolveLanguage, translateMessage } = require('./utils/localizedMessages');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
 const walletRoutes = require('./routes/wallets');
@@ -91,7 +92,13 @@ app.use(
     max: env.rateLimit.max,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: { code: 'RATE_LIMITED', message: 'Trop de requêtes, réessaie plus tard' } },
+    message: (req) => ({
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: translateMessage('Trop de requêtes, réessaie plus tard', resolveLanguage(req)),
+      },
+    }),
   })
 );
 app.use(applyAdminHttpPolicy);

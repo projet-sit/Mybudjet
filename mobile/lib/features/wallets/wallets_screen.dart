@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../models/wallet.dart';
+import '../../l10n/ui_copy.dart';
 import '../../providers/currency_provider.dart';
 import '../../providers/wallet_provider.dart';
 
@@ -19,10 +20,10 @@ class WalletsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mes comptes'),
+        title: Text(uiCopy(context, 'Mes comptes')),
         actions: [
           IconButton(
-            tooltip: 'Nouveau compte',
+            tooltip: uiCopy(context, 'Nouveau compte'),
             icon: const Icon(Icons.add_rounded),
             onPressed: () => _showCreateWallet(context, ref),
           ),
@@ -33,7 +34,7 @@ class WalletsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
           child: Text(
-            WalletController.messageFrom(error),
+            uiCopy(context, WalletController.messageFrom(error)),
             textAlign: TextAlign.center,
           ),
         ),
@@ -58,15 +59,15 @@ class WalletsScreen extends ConsumerWidget {
             color: Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Aucun compte créé\nCrée votre premier compte pour commencer',
+          Text(
+            uiCopy(context, 'Aucun compte créé\nCrée votre premier compte pour commencer', english: 'No account yet\nCreate your first account to get started'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 16),
           ),
           const SizedBox(height: 24),
           FilledButton(
             onPressed: () => _showCreateWallet(context, ref),
-            child: const Text('Ajouter un compte'),
+            child: Text(uiCopy(context, 'Ajouter un compte')),
           ),
         ],
       ),
@@ -96,7 +97,7 @@ class WalletsScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Nouveau compte',
+                    uiCopy(sheetContext, 'Nouveau compte'),
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -105,7 +106,7 @@ class WalletsScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Le solde d’ouverture est le montant déjà présent sur ce compte.',
+                    uiCopy(sheetContext, 'Le solde d’ouverture est le montant déjà présent sur ce compte.', english: 'The opening balance is the amount already in this account.'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: Theme.of(
@@ -118,8 +119,8 @@ class WalletsScreen extends ConsumerWidget {
                     controller: nameController,
                     textCapitalization: TextCapitalization.sentences,
                     maxLength: 40,
-                    decoration: const InputDecoration(
-                      labelText: 'Nom du compte',
+                    decoration: InputDecoration(
+                      labelText: uiCopy(sheetContext, 'Nom du compte'),
                       counterText: '',
                     ),
                   ),
@@ -130,7 +131,7 @@ class WalletsScreen extends ConsumerWidget {
                       decimal: !usesWholeCurrencyUnits(code),
                     ),
                     decoration: InputDecoration(
-                      labelText: 'Solde d’ouverture',
+                      labelText: uiCopy(sheetContext, 'Solde d’ouverture'),
                       suffixText: currencySymbol(code),
                       hintText: '0',
                     ),
@@ -150,13 +151,13 @@ class WalletsScreen extends ConsumerWidget {
                     onPressed: () async {
                       final name = nameController.text.trim();
                       if (name.length < 2) {
-                        setState(() => error = 'Donne un nom au compte');
+                        setState(() => error = uiCopy(sheetContext, 'Donne un nom au compte'));
                         return;
                       }
                       final raw = amountController.text.trim();
                       final amount = raw.isEmpty ? 0 : enteredToXof(raw, code);
                       if (amount == null) {
-                        setState(() => error = 'Montant d’ouverture invalide');
+                        setState(() => error = uiCopy(sheetContext, 'Montant d’ouverture invalide'));
                         return;
                       }
                       try {
@@ -175,7 +176,7 @@ class WalletsScreen extends ConsumerWidget {
                           Navigator.of(sheetContext).pop();
                         }
                         if (context.mounted) {
-                          showSuccessSnackBar(context, 'Compte créé');
+                          showSuccessSnackBar(context, uiCopy(context, 'Compte créé'));
                         }
                       } catch (e) {
                         if (sheetContext.mounted) {
@@ -183,7 +184,7 @@ class WalletsScreen extends ConsumerWidget {
                         }
                       }
                     },
-                    child: const Text('Créer le compte'),
+                    child: Text(uiCopy(sheetContext, 'Créer le compte')),
                   ),
                 ],
               ),
@@ -214,7 +215,7 @@ class _WalletCard extends StatelessWidget {
         subtitle: Text('••••', style: const TextStyle(fontSize: 12)),
         trailing: wallet.available > 0
             ? Text(
-                'Disponible : ${formatMoneyCurrent(wallet.available)}',
+                '${uiCopy(context, 'Disponible')} : ${formatMoneyCurrent(wallet.available)}',
                 style: TextStyle(
                   fontSize: 11,
                   color: Theme.of(context).colorScheme.tertiary,

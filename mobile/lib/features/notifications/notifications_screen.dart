@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../l10n/ui_copy.dart';
 import '../../providers/notification_provider.dart';
 
 class NotificationsScreen extends ConsumerWidget {
@@ -14,14 +15,14 @@ class NotificationsScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
+        title: Text(uiCopy(context, 'Notifications')),
         actions: [
           if ((state.value?.unreadCount ?? 0) > 0)
             Padding(
               padding: const EdgeInsets.only(right: 16),
               child: Center(
                 child: Text(
-                  '${state.value!.unreadCount} non lue${state.value!.unreadCount > 1 ? 's' : ''}',
+                  uiCopy(context, '${state.value!.unreadCount} non lue${state.value!.unreadCount > 1 ? 's' : ''}', english: '${state.value!.unreadCount} unread'),
                   style: TextStyle(
                     color: scheme.onSurfaceVariant,
                     fontSize: 12,
@@ -41,14 +42,14 @@ class NotificationsScreen extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Historique des notifications indisponible.'),
+                Text(uiCopy(context, 'Historique des notifications indisponible.')),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: () => ref
                       .read(notificationControllerProvider.notifier)
                       .refresh(),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Réessayer'),
+                  label: Text(uiCopy(context, 'Réessayer')),
                 ),
               ],
             ),
@@ -67,10 +68,10 @@ class NotificationsScreen extends ConsumerWidget {
                         color: scheme.primary,
                       ),
                       const SizedBox(height: 12),
-                      const Text('Aucune notification pour le moment'),
+                      Text(uiCopy(context, 'Aucune notification pour le moment')),
                       const SizedBox(height: 6),
                       Text(
-                        'Les alertes de budget apparaîtront ici et se mettront à jour en temps réel.',
+                        uiCopy(context, 'Les alertes de budget apparaîtront ici et se mettront à jour en temps réel.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
@@ -144,7 +145,7 @@ class NotificationsScreen extends ConsumerWidget {
                           ),
                         ),
                         trailing: PopupMenuButton<String>(
-                          tooltip: 'Actions',
+                          tooltip: uiCopy(context, 'Actions'),
                           onSelected: (action) async {
                             if (action == 'read') {
                               await ref
@@ -154,22 +155,22 @@ class NotificationsScreen extends ConsumerWidget {
                               final confirmed = await showDialog<bool>(
                                 context: context,
                                 builder: (dialog) => AlertDialog(
-                                  title: const Text(
-                                    'Supprimer cette notification ?',
+                                  title: Text(
+                                    uiCopy(dialog, 'Supprimer cette notification ?'),
                                   ),
-                                  content: const Text(
-                                    'Cette action est définitive.',
+                                  content: Text(
+                                    uiCopy(dialog, 'Cette action est définitive.'),
                                   ),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
                                           Navigator.pop(dialog, false),
-                                      child: const Text('Annuler'),
+                                      child: Text(uiCopy(dialog, 'Annuler')),
                                     ),
                                     FilledButton(
                                       onPressed: () =>
                                           Navigator.pop(dialog, true),
-                                      child: const Text('Supprimer'),
+                                      child: Text(uiCopy(dialog, 'Supprimer')),
                                     ),
                                   ],
                                 ),
@@ -183,15 +184,15 @@ class NotificationsScreen extends ConsumerWidget {
                               }
                             }
                           },
-                          itemBuilder: (_) => [
+                          itemBuilder: (menuContext) => [
                             if (!item.isRead)
-                              const PopupMenuItem(
+                              PopupMenuItem(
                                 value: 'read',
-                                child: Text('Marquer comme lue'),
+                                child: Text(uiCopy(menuContext, 'Marquer comme lue')),
                               ),
-                            const PopupMenuItem(
+                              PopupMenuItem(
                               value: 'delete',
-                              child: Text('Supprimer'),
+                                child: Text(uiCopy(menuContext, 'Supprimer')),
                             ),
                           ],
                         ),

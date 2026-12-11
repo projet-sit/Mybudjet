@@ -43,52 +43,6 @@ class PeriodFilterState {
     return !today.isBefore(startDate) && !today.isAfter(endDate);
   }
 
-  String get label {
-    const months = [
-      'Janvier',
-      'Février',
-      'Mars',
-      'Avril',
-      'Mai',
-      'Juin',
-      'Juillet',
-      'Août',
-      'Septembre',
-      'Octobre',
-      'Novembre',
-      'Décembre',
-    ];
-    const shortMonths = [
-      'janv.',
-      'févr.',
-      'mars',
-      'avr.',
-      'mai',
-      'juin',
-      'juil.',
-      'août',
-      'sept.',
-      'oct.',
-      'nov.',
-      'déc.',
-    ];
-
-    switch (mode) {
-      case PeriodMode.monthly:
-        return '${months[anchorDate.month - 1]} ${anchorDate.year}';
-      case PeriodMode.weekly:
-        final s = startDate;
-        final e = endDate;
-        if (s.year == e.year && s.month == e.month) {
-          return '${s.day} au ${e.day} ${shortMonths[e.month - 1]} ${e.year}';
-        }
-        if (s.year == e.year) {
-          return '${s.day} ${shortMonths[s.month - 1]} – ${e.day} ${shortMonths[e.month - 1]} ${e.year}';
-        }
-        return '${s.day} ${shortMonths[s.month - 1]} ${s.year} – ${e.day} ${shortMonths[e.month - 1]} ${e.year}';
-    }
-  }
-
   String labelFor(String languageCode) {
     final isEnglish = languageCode == 'en';
     const frenchMonths = [

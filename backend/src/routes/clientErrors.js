@@ -1,6 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const logger = require('../utils/logger');
+const { resolveLanguage, translateMessage } = require('../utils/localizedMessages');
 
 // Rapport de plantage côté mobile : anonyme, minimaliste, fire-and-forget.
 // Objectif : savoir qu'un téléphone plante en production sans embarquer de SDK.
@@ -12,7 +13,13 @@ router.use(
     max: 20,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: { code: 'RATE_LIMITED', message: 'Trop de rapports' } },
+    message: (req) => ({
+      success: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: translateMessage('Trop de rapports', resolveLanguage(req)),
+      },
+    }),
   })
 );
 

@@ -1,11 +1,15 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../core/utils/category_names.dart';
 import '../core/utils/money.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/ui_copy.dart';
 import '../models/transaction.dart';
 import '../services/cache_service.dart';
 import '../services/currency_service.dart';
@@ -35,6 +39,7 @@ class TransactionPdfExportService {
     required String walletId,
     required String walletName,
     String? displayName,
+    String languageCode = 'fr',
   }) async {
     final transactions = await _loadAllTransactions(walletId);
 
@@ -42,6 +47,7 @@ class TransactionPdfExportService {
       walletName: walletName,
       transactions: transactions,
       displayName: displayName,
+      languageCode: languageCode,
     );
 
     final directory = await getApplicationDocumentsDirectory();
@@ -87,8 +93,13 @@ class TransactionPdfExportService {
     required List<Transaction> transactions,
     String? displayName,
     String? currency,
+    String languageCode = 'fr',
   }) async {
     final code = currency ?? CurrencyService.instance.current;
+    final isEnglish = languageCode == 'en';
+    // Libellés du PDF : même dictionnaire que l'interface.
+    String tr(String french, {String? english}) =>
+        uiCopyLang(french, languageCode, english: english);
 
     final expenses = transactions
         .where((t) => t.isExpense)
@@ -98,13 +109,16 @@ class TransactionPdfExportService {
         .fold<int>(0, (sum, t) => sum + t.amount);
     final balance = incomes - expenses;
 
-    final generatedAt = DateFormat('dd/MM/yyyy à HH:mm', 'fr_FR').format(DateTime.now());
+    final generatedAt = (isEnglish
+            ? DateFormat("MMM d, yyyy 'at' HH:mm", 'en_US')
+            : DateFormat("dd/MM/yyyy 'à' HH:mm", 'fr_FR'))
+        .format(DateTime.now());
     final currencyLabel = switch (code) {
       'EUR' => 'Euro (€)',
-      'USD' => 'Dollar américain (\$)',
-      _ => 'Franc CFA (FCFA)',
+      'USD' => tr('Dollar américain (\$)', english: 'US Dollar (\$)'),
+      _ => tr('Franc CFA (FCFA)', english: 'CFA Franc (FCFA)'),
     };
-    final period = _periodLabel(transactions);
+    final period = _periodLabel(transactions, languageCode);
 
     final document = pw.Document();
 
@@ -126,7 +140,7 @@ class TransactionPdfExportService {
                 style: pw.TextStyle(color: _kBlack, fontSize: 9, fontWeight: pw.FontWeight.bold),
               ),
               pw.Text(
-                'Relevé des opérations',
+                tr('Relevé des opérations'),
                 style: pw.TextStyle(color: _kDarkGrey, fontSize: 8),
               ),
             ],
@@ -157,7 +171,7 @@ class TransactionPdfExportService {
           ),
           pw.SizedBox(height: 6),
           pw.Text(
-            'Relevé des opérations',
+            tr('Relevé des opérations'),
             style: pw.TextStyle(color: _kBlack, fontSize: 24, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 10),
@@ -170,10 +184,10 @@ class TransactionPdfExportService {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    _metaLine('Généré le', generatedAt),
-                    _metaLine('Portefeuille', walletName),
+                    _metaLine(tr('Généré le'), generatedAt),
+                    _metaLine(tr('Portefeuille'), walletName),
                     if (displayName != null && displayName.trim().isNotEmpty)
-                      _metaLine('Compte', displayName.trim()),
+                      _metaLine(tr('Compte'), displayName.trim()),
                   ],
                 ),
               ),
@@ -181,9 +195,9 @@ class TransactionPdfExportService {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
-                    _metaLine('Devise', currencyLabel),
-                    _metaLine('Période', period),
-                    _metaLine('Opérations', '${transactions.length}'),
+                    _metaLine(tr('Devise'), currencyLabel),
+                    _metaLine(tr('Période'), period),
+                    _metaLine(tr('Opérations'), '${transactions.length}'),
                   ],
                 ),
               ),
@@ -193,24 +207,24 @@ class TransactionPdfExportService {
 
           // ---------- Synthèse ----------
           pw.Text(
-            'Synthèse',
+            tr('Synthèse'),
             style: pw.TextStyle(color: _kBlack, fontSize: 11, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
           pw.Row(
             children: [
-              _summaryCell('Total des revenus', formatMoney(incomes, currency: code)),
+              _summaryCell(tr('Total des revenus'), formatMoney(incomes, currency: code)),
               pw.SizedBox(width: 10),
-              _summaryCell('Total des dépenses', formatMoney(expenses, currency: code)),
+              _summaryCell(tr('Total des dépenses'), formatMoney(expenses, currency: code)),
               pw.SizedBox(width: 10),
-              _summaryCell('Solde', formatMoney(balance, currency: code)),
+              _summaryCell(tr('Solde'), formatMoney(balance, currency: code)),
             ],
           ),
           pw.SizedBox(height: 16),
 
           // ---------- Tableau des opérations ----------
           pw.Text(
-            'Détail des opérations',
+            tr('Détail des opérations'),
             style: pw.TextStyle(color: _kBlack, fontSize: 11, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 6),
@@ -219,7 +233,7 @@ class TransactionPdfExportService {
               padding: const pw.EdgeInsets.symmetric(vertical: 28),
               child: pw.Center(
                 child: pw.Text(
-                  'Aucune opération enregistrée.',
+                  tr('Aucune opération enregistrée.'),
                   style: const pw.TextStyle(color: _kDarkGrey, fontSize: 12),
                 ),
               ),
@@ -239,12 +253,13 @@ class TransactionPdfExportService {
                   children: [
                     _headerCell('Date'),
                     _headerCell('Type'),
-                    _headerCell('Catégorie'),
-                    _headerCell('Montant', alignRight: true),
+                    _headerCell(tr('Catégorie')),
+                    _headerCell(tr('Montant'), alignRight: true),
                   ],
                 ),
                 for (var i = 0; i < transactions.length; i++)
-                  _dataRow(transactions[i], code, i.isOdd ? _kRowGrey : null),
+                  _dataRow(transactions[i], code, i.isOdd ? _kRowGrey : null,
+                      languageCode),
               ],
             ),
         ],
@@ -254,11 +269,13 @@ class TransactionPdfExportService {
     return document.save();
   }
 
-  static String _periodLabel(List<Transaction> transactions) {
-    if (transactions.isEmpty) return 'Toutes les opérations';
+  static String _periodLabel(List<Transaction> transactions, String languageCode) {
+    if (transactions.isEmpty) return uiCopyLang('Toutes les opérations', languageCode);
     final dates = transactions.map((t) => t.date).where((d) => d.length >= 10).toList()..sort();
-    if (dates.isEmpty) return 'Toutes les opérations';
-    return '${_formatDate(dates.first)} au ${_formatDate(dates.last)}';
+    if (dates.isEmpty) return uiCopyLang('Toutes les opérations', languageCode);
+    final separator = uiCopyLang('au', languageCode, english: 'to');
+    return '${_formatDate(dates.first, languageCode)} $separator '
+        '${_formatDate(dates.last, languageCode)}';
   }
 
   static pw.Widget _metaLine(String label, String value) => pw.Padding(
@@ -316,13 +333,17 @@ class TransactionPdfExportService {
         ),
       );
 
-  static pw.TableRow _dataRow(Transaction t, String code, PdfColor? fill) {
+  static pw.TableRow _dataRow(
+      Transaction t, String code, PdfColor? fill, String languageCode) {
     final isIncome = t.isIncome;
     final isSavings = t.isSavings;
     final sign = isSavings
         ? (t.isSavingsWithdrawal ? '+' : '-')
         : (isIncome ? '+' : '-');
-    final typeLabel = isSavings ? 'Épargne' : (isIncome ? 'Revenu' : 'Dépense');
+    final typeLabel = uiCopyLang(
+        isSavings ? 'Épargne' : (isIncome ? 'Revenu' : 'Dépense'), languageCode);
+    final l10n = lookupAppLocalizations(Locale(languageCode));
+    final category = localizeCategoryName(t.category, l10n);
     final cellStyle = const pw.TextStyle(color: _kBlack, fontSize: 8);
 
     pw.Widget cell(String text, {bool alignRight = false}) => pw.Container(
@@ -337,16 +358,19 @@ class TransactionPdfExportService {
 
     return pw.TableRow(
       children: [
-        cell(_formatDate(t.date)),
+        cell(_formatDate(t.date, languageCode)),
         cell(typeLabel),
-        cell(t.category),
+        cell(category),
         cell('$sign ${formatMoney(t.amount, currency: code)}', alignRight: true),
       ],
     );
   }
 
-  static String _formatDate(String iso) {
+  static String _formatDate(String iso, String languageCode) {
     final d = DateTime.tryParse(iso);
-    return d == null ? iso : DateFormat('dd/MM/yyyy', 'fr_FR').format(d);
+    if (d == null) return iso;
+    return languageCode == 'en'
+        ? DateFormat('MMM d, yyyy', 'en_US').format(d)
+        : DateFormat('dd/MM/yyyy', 'fr_FR').format(d);
   }
 }

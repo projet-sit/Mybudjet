@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../l10n/ui_copy.dart';
 import '../../providers/currency_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/currency_service.dart';
@@ -66,7 +67,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
       if (!mounted) return;
     } catch (e) {
       if (!mounted) return;
-      _snack(WalletController.messageFrom(e));
+      _snack(uiCopy(context, WalletController.messageFrom(e)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -76,24 +77,22 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
     final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return;
     if (wallet.savingsAmount <= 0) {
-      _snack('Ton épargne est déjà vide');
+      _snack(uiCopy(context, 'Ton épargne est déjà vide'));
       return;
     }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Tout récupérer ?'),
-        content: Text(
-          'Les ${formatMoneyCurrent(wallet.savingsAmount)} épargnés reviennent dans ton Reste.',
-        ),
+        title: Text(uiCopy(dialogContext, 'Tout récupérer ?')),
+        content: Text(uiCopy(dialogContext, 'Les ${formatMoneyCurrent(wallet.savingsAmount)} épargnés reviennent dans ton Reste.', english: 'The ${formatMoneyCurrent(wallet.savingsAmount)} you saved will be added back to your available balance.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialogContext, 'Annuler')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Tout récupérer'),
+            child: Text(uiCopy(dialogContext, 'Tout récupérer')),
           ),
         ],
       ),
@@ -103,7 +102,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
   }
 
   void _snack(String message) {
-    showErrorSnackBar(context, message);
+    showErrorSnackBar(context, uiCopy(context, message));
   }
 
   /// Suggestions de montants ronds, exprimées en XOF (base), selon la devise active.
@@ -136,8 +135,8 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
 
     if (wallet == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Mon épargne')),
-        body: const Center(child: Text('Crée d’abord ton budget.')),
+        appBar: AppBar(title: Text(uiCopy(context, 'Mon épargne'))),
+        body: Center(child: Text(uiCopy(context, 'Crée d’abord ton budget.'))),
       );
     }
 
@@ -151,7 +150,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
         : (balance - pending).clamp(0, balance);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Mon épargne')),
+      appBar: AppBar(title: Text(uiCopy(context, 'Mon épargne'))),
       body: RefreshIndicator(
         onRefresh: () => ref.read(walletControllerProvider.notifier).refresh(),
         child: ListView(
@@ -170,8 +169,8 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Épargne totale',
+                  Text(
+                    uiCopy(context, 'Épargne totale'),
                     style: TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                   const SizedBox(height: 4),
@@ -190,7 +189,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Reste à dépenser : ${formatMoneyCurrent(reste)}',
+                    '${uiCopy(context, 'Reste à dépenser')} : ${formatMoneyCurrent(reste)}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -199,7 +198,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Solde total : ${formatMoneyCurrent(balance)}',
+                    '${uiCopy(context, 'Solde total')} : ${formatMoneyCurrent(balance)}',
                     style: const TextStyle(color: Colors.white60, fontSize: 11),
                   ),
                 ],
@@ -207,7 +206,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
             ),
             const SizedBox(height: 22),
             Text(
-              'Montant à mettre de côté',
+              uiCopy(context, 'Montant à mettre de côté'),
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: scheme.onSurface),
             ),
             const SizedBox(height: 8),
@@ -297,10 +296,10 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
             const SizedBox(height: 10),
             Text(
               pending == null
-                  ? 'Montant invalide'
+                  ? uiCopy(context, 'Montant invalide')
                   : invalid
-                      ? 'Montant trop élevé — tu as ${formatMoneyCurrent(balance)}'
-                      : 'Reste après épargne : ${formatMoneyCurrent(after)}',
+                      ? uiCopy(context, 'Montant trop élevé — tu as ${formatMoneyCurrent(balance)}', english: 'Amount is too high — your balance is ${formatMoneyCurrent(balance)}')
+                      : uiCopy(context, 'Reste après épargne : ${formatMoneyCurrent(after)}', english: 'Available after saving: ${formatMoneyCurrent(after)}'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: invalid ? scheme.error : scheme.onSurfaceVariant,
@@ -316,7 +315,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                       width: 22,
                       child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                     )
-                  : const Text('Enregistrer l’épargne'),
+                  : Text(uiCopy(context, 'Enregistrer l’épargne')),
             ),
             const SizedBox(height: 10),
             Row(
@@ -324,14 +323,14 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _saving ? null : _withdrawAll,
-                    child: const Text('Tout récupérer'),
+                    child: Text(uiCopy(context, 'Tout récupérer')),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _saving ? null : () => _setAmount(balance),
-                    child: const Text('Tout épargner'),
+                    child: Text(uiCopy(context, 'Tout épargner')),
                   ),
                 ),
               ],

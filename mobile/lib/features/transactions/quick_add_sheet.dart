@@ -11,6 +11,7 @@ import '../../core/utils/category_names.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../l10n/app_localizations.dart';
+import '../../l10n/ui_copy.dart';
 import '../../models/categories.dart';
 import '../../models/category.dart';
 import '../../models/transaction.dart';
@@ -172,7 +173,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         name: '',
         categoryId: null,
         createdId: null,
-        errorMessage: check.error ?? 'Nom de catégorie obligatoire',
+        errorMessage: uiCopy(context, check.error ?? 'Nom de catégorie obligatoire'),
       );
     }
     // Réutilise la catégorie existante (insensible casse/accents) — aucune création.
@@ -263,14 +264,14 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final amount = enteredToXof(_amount, code);
     if (amount == null || amount <= 0) {
       setState(() => _shakeCount++);
-      _snack('Entre un montant');
+      _snack(uiCopy(context, 'Entre un montant'));
       _saving = false;
       return;
     }
     final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) {
       setState(() => _shakeCount++);
-      _snack("Aucun portefeuille — créez-le d'abord");
+      _snack(uiCopy(context, "Aucun portefeuille — créez-le d'abord"));
       _saving = false;
       return;
     }
@@ -292,7 +293,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         if (remaining != null && amount > remaining) {
           setState(() => _shakeCount++);
           _snack(
-            'Montant supérieur au budget restant (${formatMoneyCurrent(remaining)})',
+            uiCopy(context, 'Montant supérieur au budget restant (${formatMoneyCurrent(remaining)})', english: 'Amount exceeds the remaining budget (${formatMoneyCurrent(remaining)})'),
           );
           _saving = false;
           return;
@@ -337,6 +338,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     }
     final messenger = ScaffoldMessenger.of(context);
     final successMessage = AppLocalizations.of(context)!.success;
+    // Copie localisée prise avant tout await : le contexte n'est plus garanti
+    // lorsque l'enregistrement en arrière-plan se termine.
+    final saveErrorMessage = uiCopy(context, 'Enregistrement impossible');
     final renderTimer = Stopwatch()..start();
     Navigator.of(context).pop();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -353,6 +357,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       txN: txN,
       messenger: messenger,
       successMessage: successMessage,
+      saveErrorMessage: saveErrorMessage,
       onSaved: widget.onSaved,
     );
   }
@@ -368,6 +373,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     required TransactionsController txN,
     required ScaffoldMessengerState messenger,
     required String successMessage,
+    required String saveErrorMessage,
     required Future<void> Function()? onSaved,
   }) async {
     try {
@@ -418,7 +424,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Enregistrement impossible : ${TransactionsController.messageFrom(e)}',
+                  '$saveErrorMessage : ${TransactionsController.messageFrom(e)}',
                 ),
               ),
             ],
@@ -430,7 +436,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
   void _snack(String message) {
     // Cohérence des messages d'erreur — même présentation partout.
-    showErrorSnackBar(context, message);
+    showErrorSnackBar(context, uiCopy(context, message));
   }
 
   @override
@@ -488,8 +494,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ),
                 child: Row(
                   children: [
-                    _segment('Dépense', 'expense', scheme, fieldBg),
-                    _segment('Revenu', 'income', scheme, fieldBg),
+                    _segment(uiCopy(context, 'Dépense'), 'expense', scheme, fieldBg),
+                    _segment(uiCopy(context, 'Revenu'), 'income', scheme, fieldBg),
                   ],
                 ),
               ),
@@ -533,7 +539,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          'Montant supérieur au budget restant (${formatMoneyCurrent(budgetRemaining)})',
+                          uiCopy(context, 'Montant supérieur au budget restant (${formatMoneyCurrent(budgetRemaining)})', english: 'Amount exceeds the remaining budget (${formatMoneyCurrent(budgetRemaining)})'),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12,
@@ -598,7 +604,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Nom de la catégorie',
+                        uiCopy(context, 'Nom de la catégorie'),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -624,7 +630,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                           isDense: true,
                           border: InputBorder.none,
                           counterText: '',
-                          hintText: 'Ex. Essence',
+                          hintText: uiCopy(context, 'Ex. Essence'),
                           hintStyle: TextStyle(
                             color: scheme.onSurfaceVariant.withValues(
                               alpha: 0.65,
@@ -772,8 +778,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                                 )
                               : Text(
                                   widget.editing == null
-                                      ? 'Enregistrer'
-                                      : 'Mettre à jour',
+                                      ? uiCopy(context, 'Enregistrer')
+                                      : uiCopy(context, 'Mettre à jour'),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 15,

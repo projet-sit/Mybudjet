@@ -7,6 +7,8 @@ import 'package:mybudget/features/notifications/notifications_screen.dart';
 import 'package:mybudget/models/notification.dart';
 import 'package:mybudget/providers/notification_provider.dart';
 
+import 'helpers/localized_app.dart';
+
 class _FakeNotificationController extends NotificationController {
   _FakeNotificationController(this.inbox);
 
@@ -61,7 +63,10 @@ FinancialNotification _notification() => FinancialNotification(
 
 Widget _harness(ProviderContainer container) => UncontrolledProviderScope(
   container: container,
-  child: MaterialApp(theme: AppTheme.light, home: const NotificationsScreen()),
+  child: localizedApp(
+    theme: AppTheme.light,
+    home: const NotificationsScreen(),
+  ),
 );
 
 void main() {

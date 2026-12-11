@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_provider.dart';
+import '../services/api_client.dart';
 
 String _preferenceKey(String base, String? userId) =>
     userId == null ? base : '${base}_$userId';
@@ -87,7 +88,11 @@ class LocaleController extends AsyncNotifier<Locale> {
       if (saved != null) await prefs.setString(accountKey!, saved);
       await prefs.remove(_key);
     }
-    return Locale(saved == 'en' ? 'en' : 'fr');
+    final language = saved == 'en' ? 'en' : 'fr';
+    // Les messages d'erreur du serveur suivent la langue de l'application.
+    // Appel statique : ne crée pas le client HTTP (ni la lecture de .env).
+    ApiClient.setLanguage(language);
+    return Locale(language);
   }
 
   Future<void> setLanguage(String languageCode) async {
@@ -95,6 +100,7 @@ class LocaleController extends AsyncNotifier<Locale> {
     final prefs = await SharedPreferences.getInstance();
     final userId = ref.read(authControllerProvider).value?.user.id;
     await prefs.setString(_preferenceKey(_key, userId), language);
+    ApiClient.setLanguage(language);
     state = AsyncData(Locale(language));
   }
 }

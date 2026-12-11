@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_logo.dart';
+import '../../l10n/ui_copy.dart';
 import '../../providers/onboarding_provider.dart';
 import 'onboarding_art.dart' show panelGradient;
 
@@ -150,15 +151,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _headerRow(scheme, padded: true),
+        _headerRow(context, scheme, padded: true),
         _illustrationPanel(height: panelH),
         SizedBox(height: g(12)),
-        _textBlock(scheme, scale),
+        _textBlock(context, scheme, scale),
         SizedBox(height: g(12)),
         _dots(scheme),
         SizedBox(height: g(12)),
-        _mainButton(scheme),
-        if (_isLast) _accountLink(scheme),
+        _mainButton(context, scheme),
+        if (_isLast) _accountLink(context, scheme),
         SizedBox(height: g(10)),
       ],
     );
@@ -183,17 +184,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _headerRow(scheme, padded: false, height: 44),
+                _headerRow(context, scheme, padded: false, height: 44),
                 SizedBox(height: g(2)),
-                _textBlock(scheme, textScale, alignEnd: true),
+                _textBlock(context, scheme, textScale, alignEnd: true),
                 SizedBox(height: g(12)),
                 _dots(scheme, alignEnd: true),
                 SizedBox(height: g(12)),
-                _mainButton(scheme, padded: false),
+                _mainButton(context, scheme, padded: false),
                 if (_isLast)
                   Padding(
                     padding: EdgeInsets.only(top: g(4)),
-                    child: _accountLink(scheme, alignEnd: true),
+                    child: _accountLink(context, scheme, alignEnd: true),
                   ),
               ],
             ),
@@ -205,6 +206,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Widget _headerRow(
+    BuildContext context,
     ColorScheme scheme, {
     required bool padded,
     double height = 56,
@@ -242,7 +244,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              child: const Text('Passer'),
+              child: Text(uiCopy(context, 'Passer')),
             ),
         ],
       ),
@@ -285,7 +287,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   /// Titre + corps, synchronisés avec la page courante. Mise à l'échelle
   /// selon la largeur (`scale`) pour ne jamais déborder, même à 320 px.
-  Widget _textBlock(ColorScheme scheme, double scale, {bool alignEnd = false}) {
+  Widget _textBlock(BuildContext context, ColorScheme scheme, double scale, {bool alignEnd = false}) {
     final titleSize = (30 * scale).clamp(22.0, 30.0);
     final bodySize = (16 * scale).clamp(13.0, 16.0);
 
@@ -301,7 +303,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               : CrossAxisAlignment.center,
           children: [
             Text(
-              _pages[_page].title,
+              uiCopy(context, _pages[_page].title),
               textAlign: alignEnd ? TextAlign.left : TextAlign.center,
               style: TextStyle(
                 fontSize: titleSize,
@@ -313,7 +315,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ),
             SizedBox(height: 8 * scale),
             Text(
-              _pages[_page].body,
+              uiCopy(context, _pages[_page].body),
               textAlign: alignEnd ? TextAlign.left : TextAlign.center,
               style: TextStyle(
                 fontSize: bodySize,
@@ -330,7 +332,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// Points de progression (page active allongée), tactiles (≥ 36 px).
   Widget _dots(ColorScheme scheme, {bool alignEnd = false}) {
     return Semantics(
-      label: 'Page ${_page + 1} sur ${_pages.length}',
+      label: uiCopy(context, 'Page ${_page + 1} sur ${_pages.length}', english: 'Page ${_page + 1} of ${_pages.length}'),
       child: Row(
         mainAxisAlignment: alignEnd
             ? MainAxisAlignment.start
@@ -362,7 +364,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Bouton principal (hauteur 56, rayon 18, largeur selon le conteneur).
-  Widget _mainButton(ColorScheme scheme, {bool padded = true}) {
+  Widget _mainButton(BuildContext context, ColorScheme scheme, {bool padded = true}) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: padded ? 20 : 0),
       child: Material(
@@ -377,7 +379,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             width: double.infinity,
             child: Center(
               child: Text(
-                _isLast ? 'Commencer' : 'Suivant',
+                _isLast ? uiCopy(context, 'Commencer') : uiCopy(context, 'Suivant'),
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -393,7 +395,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Lien « J'ai déjà un compte » (page 3 uniquement).
-  Widget _accountLink(ColorScheme scheme, {bool alignEnd = false}) {
+  Widget _accountLink(BuildContext context, ColorScheme scheme, {bool alignEnd = false}) {
     return Align(
       alignment: alignEnd ? Alignment.centerLeft : Alignment.center,
       child: TextButton(
@@ -402,7 +404,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           minimumSize: const Size(200, 44),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
-        child: const Text("J'ai déjà un compte"),
+        child: Text(uiCopy(context, "J'ai déjà un compte")),
       ),
     );
   }
@@ -440,7 +442,8 @@ class _OnboardingIllustration extends StatelessWidget {
       builder: (context, opacity, child) =>
           Opacity(opacity: opacity, child: child),
       child: Semantics(
-        label: data.description,
+        image: true,
+        label: uiCopy(context, data.description),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Image.asset(data.asset, fit: BoxFit.contain),

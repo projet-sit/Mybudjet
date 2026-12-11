@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/app_feedback.dart';
+import '../../l10n/ui_copy.dart';
 import '../../models/personal_finance.dart';
 import '../../models/wallet.dart';
 import '../../providers/currency_provider.dart';
@@ -49,16 +50,16 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
     final wallet = ref.watch(walletControllerProvider).value;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Opérations récurrentes')),
+      appBar: AppBar(title: Text(uiCopy(context, 'Opérations récurrentes'))),
       floatingActionButton: wallet == null
           ? null
           : FloatingActionButton.extended(
               onPressed: () => _showCreate(context, wallet),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Ajouter'),
+              label: Text(uiCopy(context, 'Ajouter')),
             ),
       body: wallet == null
-          ? const Center(child: Text('Crée d’abord un compte.'))
+          ? Center(child: Text(uiCopy(context, 'Crée d’abord un compte.')))
           : RefreshIndicator(
               onRefresh: () async {
                 _reload();
@@ -75,13 +76,13 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                       padding: const EdgeInsets.all(24),
                       children: [
                         Text(
-                          _messageFrom(snapshot.error),
+                          uiCopy(context, _messageFrom(snapshot.error)),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: _reload,
-                          child: const Text('Réessayer'),
+                          child: Text(uiCopy(context, 'Réessayer')),
                         ),
                       ],
                     );
@@ -97,11 +98,11 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                           color: scheme.primary,
                         ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Aucune opération récurrente.\n'
+                        Text(
+                          uiCopy(context, 'Aucune opération récurrente.\n'
                           'Ajoute ton salaire, ton loyer ou un abonnement : '
                           'MyBudjet te rappellera chaque échéance sans jamais '
-                          'créer de dépense à ton insu.',
+                          'créer de dépense à ton insu.', english: 'No recurring transactions yet.\nAdd your salary, rent, or a subscription. MyBudjet will remind you about each due item without ever creating an expense without your consent.'),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -113,7 +114,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
                     children: [
                       if (due.isNotEmpty) ...[
-                        _sectionLabel(context, 'À confirmer'),
+                        _sectionLabel(context, uiCopy(context, 'À confirmer')),
                         const SizedBox(height: 8),
                         for (final operation in due)
                           _RecurringCard(
@@ -125,7 +126,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                         const SizedBox(height: 18),
                       ],
                       if (upcoming.isNotEmpty) ...[
-                        _sectionLabel(context, 'À venir'),
+                        _sectionLabel(context, uiCopy(context, 'À venir')),
                         const SizedBox(height: 8),
                         for (final operation in upcoming)
                           _RecurringCard(
@@ -158,21 +159,21 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Enregistrer cette échéance ?'),
+        title: Text(uiCopy(dialogContext, 'Enregistrer cette échéance ?')),
         content: Text(
-          '${operation.isExpense ? 'Dépense' : 'Revenu'} de '
+          '${uiCopy(dialogContext, operation.isExpense ? 'Dépense' : 'Revenu')} '
           '${formatMoneyCurrent(operation.amount)} · ${operation.category}\n'
-          'Date : ${formatDateFr(operation.nextRunDate)}\n\n'
-          'Une vraie opération sera créée dans ton historique.',
+          '${uiCopy(dialogContext, 'Date')} : ${formatDateFr(operation.nextRunDate)}\n\n'
+          '${uiCopy(dialogContext, 'Une vraie opération sera créée dans ton historique.')}',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Plus tard'),
+            child: Text(uiCopy(dialogContext, 'Plus tard')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Confirmer'),
+            child: Text(uiCopy(dialogContext, 'Confirmer')),
           ),
         ],
       ),
@@ -189,11 +190,11 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
       ref.invalidate(dashboardControllerProvider);
       ref.invalidate(statsControllerProvider);
       if (!mounted) return;
-      showSuccessSnackBar(context, 'Opération enregistrée');
+      showSuccessSnackBar(context, uiCopy(context, 'Opération enregistrée'));
       _reload();
     } catch (e) {
       if (!mounted) return;
-      showErrorSnackBar(context, _messageFrom(e));
+      showErrorSnackBar(context, uiCopy(context, _messageFrom(e)));
     }
   }
 
@@ -201,22 +202,21 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Supprimer cette opération récurrente ?'),
-        content: const Text(
-          'Les opérations déjà enregistrées dans ton historique sont '
-          'conservées. Seul le rappel sera supprimé.',
+        title: Text(uiCopy(dialogContext, 'Supprimer cette opération récurrente ?')),
+        content: Text(
+          uiCopy(dialogContext, 'Les opérations déjà enregistrées dans ton historique sont conservées. Seul le rappel sera supprimé.', english: 'Transactions already recorded in your history will be kept. Only the reminder will be deleted.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
+            child: Text(uiCopy(dialogContext, 'Annuler')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(dialogContext).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Supprimer'),
+            child: Text(uiCopy(dialogContext, 'Supprimer')),
           ),
         ],
       ),
@@ -230,11 +230,11 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
         operation.id,
       );
       if (!mounted) return;
-      showSuccessSnackBar(context, 'Rappel supprimé');
+      showSuccessSnackBar(context, uiCopy(context, 'Rappel supprimé'));
       _reload();
     } catch (e) {
       if (!mounted) return;
-      showErrorSnackBar(context, _messageFrom(e));
+      showErrorSnackBar(context, uiCopy(context, _messageFrom(e)));
     }
   }
 
@@ -268,7 +268,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Nouvelle opération récurrente',
+                    uiCopy(sheetContext, 'Nouvelle opération récurrente'),
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -277,8 +277,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Sert de rappel : chaque échéance sera confirmée avant '
-                    'd’être enregistrée.',
+                    uiCopy(sheetContext, 'Sert de rappel : chaque échéance sera confirmée avant d’être enregistrée.', english: 'This is a reminder: each due item must be confirmed before it is recorded.'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: scheme.onSurfaceVariant,
@@ -289,12 +288,12 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                     spacing: 8,
                     children: [
                       ChoiceChip(
-                        label: const Text('Dépense'),
+                        label: Text(uiCopy(sheetContext, 'Dépense')),
                         selected: type == 'expense',
                         onSelected: (_) => setState(() => type = 'expense'),
                       ),
                       ChoiceChip(
-                        label: const Text('Revenu'),
+                        label: Text(uiCopy(sheetContext, 'Revenu')),
                         selected: type == 'income',
                         onSelected: (_) => setState(() => type = 'income'),
                       ),
@@ -307,7 +306,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                       decimal: !usesWholeCurrencyUnits(code),
                     ),
                     decoration: InputDecoration(
-                      labelText: 'Montant',
+                      labelText: uiCopy(sheetContext, 'Montant'),
                       suffixText: currencySymbol(code),
                     ),
                   ),
@@ -315,8 +314,8 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                   TextField(
                     controller: categoryController,
                     maxLength: 40,
-                    decoration: const InputDecoration(
-                      labelText: 'Catégorie',
+                    decoration: InputDecoration(
+                      labelText: uiCopy(sheetContext, 'Catégorie'),
                       counterText: '',
                     ),
                   ),
@@ -324,31 +323,31 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                   TextField(
                     controller: descriptionController,
                     maxLength: 120,
-                    decoration: const InputDecoration(
-                      labelText: 'Description (optionnel)',
+                    decoration: InputDecoration(
+                      labelText: uiCopy(sheetContext, 'Description (optionnel)'),
                       counterText: '',
                     ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: frequency,
-                    decoration: const InputDecoration(labelText: 'Fréquence'),
-                    items: const [
+                    decoration: InputDecoration(labelText: uiCopy(sheetContext, 'Fréquence')),
+                    items: [
                       DropdownMenuItem(
                         value: 'daily',
-                        child: Text('Chaque jour'),
+                        child: Text(uiCopy(sheetContext, 'Chaque jour')),
                       ),
                       DropdownMenuItem(
                         value: 'weekly',
-                        child: Text('Chaque semaine'),
+                        child: Text(uiCopy(sheetContext, 'Chaque semaine')),
                       ),
                       DropdownMenuItem(
                         value: 'monthly',
-                        child: Text('Chaque mois'),
+                        child: Text(uiCopy(sheetContext, 'Chaque mois')),
                       ),
                       DropdownMenuItem(
                         value: 'yearly',
-                        child: Text('Chaque année'),
+                        child: Text(uiCopy(sheetContext, 'Chaque année')),
                       ),
                     ],
                     onChanged: (value) {
@@ -359,7 +358,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(Icons.event_outlined, color: scheme.primary),
-                    title: const Text('Prochaine échéance'),
+                    title: Text(uiCopy(sheetContext, 'Prochaine échéance')),
                     subtitle: Text(formatDateFr(_iso(nextRunDate))),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
@@ -378,22 +377,22 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                   ),
                   DropdownButtonFormField<String>(
                     initialValue: paymentMethod,
-                    decoration: const InputDecoration(
-                      labelText: 'Mode de paiement',
+                    decoration: InputDecoration(
+                      labelText: uiCopy(sheetContext, 'Mode de paiement'),
                     ),
-                    items: const [
+                    items: [
                       DropdownMenuItem(
                         value: 'Espèces',
-                        child: Text('Espèces'),
+                        child: Text(uiCopy(sheetContext, 'Espèces')),
                       ),
                       DropdownMenuItem(
                         value: 'Mobile Money',
-                        child: Text('Mobile Money'),
+                        child: Text(uiCopy(sheetContext, 'Mobile Money')),
                       ),
-                      DropdownMenuItem(value: 'Carte', child: Text('Carte')),
+                    DropdownMenuItem(value: 'Carte', child: Text(uiCopy(sheetContext, 'Carte'))),
                       DropdownMenuItem(
                         value: 'Virement',
-                        child: Text('Virement'),
+                        child: Text(uiCopy(sheetContext, 'Virement')),
                       ),
                     ],
                     onChanged: (value) {
@@ -418,12 +417,12 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                             );
                             final category = categoryController.text.trim();
                             if (amount == null || amount <= 0) {
-                              setState(() => error = 'Entre un montant valide');
+                              setState(() => error = uiCopy(sheetContext, 'Entre un montant valide'));
                               return;
                             }
                             if (category.length < 2) {
                               setState(
-                                () => error = 'Indique une catégorie',
+                                () => error = uiCopy(sheetContext, 'Indique une catégorie'),
                               );
                               return;
                             }
@@ -451,7 +450,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                               if (context.mounted) {
                                 showSuccessSnackBar(
                                   context,
-                                  'Opération récurrente ajoutée',
+                                  uiCopy(context, 'Opération récurrente ajoutée'),
                                 );
                               }
                               _reload();
@@ -470,7 +469,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2.2),
                           )
-                        : const Text('Ajouter'),
+                        : Text(uiCopy(sheetContext, 'Ajouter')),
                   ),
                 ],
               ),
@@ -609,7 +608,7 @@ class _RecurringCard extends StatelessWidget {
           if (onRun != null)
             TextButton(
               onPressed: onRun,
-              child: const Text('Enregistrer'),
+              child: Text(uiCopy(context, 'Enregistrer')),
             ),
           IconButton(
             tooltip: 'Supprimer',

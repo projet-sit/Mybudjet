@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Activity, ArrowRight, Building2, ChartNoAxesCombined, CreditCard, Fingerprint, LayoutDashboard, LogOut, Moon, Receipt, Sun, Users } from 'lucide-react';
+import { Activity, ArrowRight, Building2, ChartNoAxesCombined, CreditCard, Fingerprint, LayoutDashboard, LogOut, Menu, Moon, Receipt, Sun, Users, X } from 'lucide-react';
 import { type AdminAccount } from './api';
 import { useAuth } from './auth';
 import { useI18n } from './i18n';
@@ -132,29 +132,49 @@ function AdminShell({ admin, theme, changeTheme }: { admin: AdminAccount; theme:
   const visibleMenu = menu.filter(({ key }) => menuByRole[admin.role].includes(key));
   const activeKey = menuByRole[admin.role].includes(active) ? active : 'dashboard';
   const titleKey = visibleMenu.find((item) => item.key === activeKey)?.key ?? 'dashboard';
-  return <div className="shell">
-    <aside className="sidebar">
-      <Brand />
-      <div className="side-caption">{t('overview')}</div>
-      <nav aria-label={t('overview')}>
-        {visibleMenu.map(({ key, icon: Icon }) => <button key={key} className={`nav-item ${activeKey === key ? 'active' : ''}`} onClick={() => setActive(key)} type="button"><Icon size={17} />{t(key)}</button>)}
-      </nav>
-      <div className="sidebar-bottom"><div className="user-mini"><span className="avatar">{admin.email.slice(0, 1).toUpperCase()}</span><span className="user-label"><strong>{admin.email}</strong><small>{t(roleKey[admin.role])}</small></span></div><button className="nav-item signout" type="button" disabled={busy} onClick={() => void logout()}><LogOut size={17} />{busy ? t('logoutPending') : t('logout')}</button></div>
-    </aside>
-    <main className="workspace">
-      <header className="topbar"><div className="crumb"><span>{t('brand')}</span><b>/</b><strong>{t(titleKey)}</strong></div><div className="top-actions"><LanguageTheme theme={theme} changeTheme={changeTheme} /><span className="avatar top-avatar">{admin.email.slice(0, 1).toUpperCase()}</span></div></header>
-      <div className="content-area">
-        {activeKey === 'dashboard' ? <DashboardModule /> : activeKey === 'users' ? <UsersModule role={admin.role} /> : activeKey === 'companies' ? <CompaniesModule role={admin.role} /> : activeKey === 'plans' ? <PlansModule /> : activeKey === 'payments' ? <PaymentsModule /> : <SystemModule />}
-      </div>
-      <footer className="workspace-footer"><span>{t('signedInAs')} {admin.email}</span><span>{t('brand')}</span></footer>
-    </main>
-    {backupCodes.length > 0 && <div className="modal-scrim"><section className="backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-title">
-      <div className="section-icon"><Fingerprint size={18} /></div>
-      <h1 id="backup-title">{t('backupCodesTitle')}</h1>
-      <p className="muted">{t('backupCodesBody')}</p>
-      <ul className="backup-code-list">{backupCodes.map((code) => <li key={code}>{code}</li>)}</ul>
-      <button className="primary-button" type="button" onClick={finishShowingBackupCodes}>{t('backupCodesSaved')}</button>
-    </section></div>}
-  </div>;
+  const [open, setOpen] = useState(false);
+  const toggle = () => setOpen((current) => !current);
+  const close = () => setOpen(false);
+  const select = (key: string) => { setActive(key); close(); };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <div className="shell" data-drawer={open ? 'open' : 'closed'}>
+      <div className="scrim" onClick={close} />
+      <aside className="sidebar" aria-label={t('overview')} aria-modal={open} data-state={open ? 'open' : 'closed'}>
+        <Brand />
+        <div className="side-caption">{t('overview')}</div>
+        <nav aria-label={t('overview')}>
+          {visibleMenu.map(({ key, icon: Icon }) => <button key={key} className={`nav-item ${activeKey === key ? 'active' : ''}`} onClick={() => select(key)} type="button"><Icon size={17} />{t(key)}</button>)}
+        </nav>
+        <button className="sidebar-close" type="button" onClick={close} aria-label={t('menuClose')}>
+          <X size={17} /> {t('menuClose')}
+        </button>
+        <div className="sidebar-bottom"><div className="user-mini"><span className="avatar">{admin.email.slice(0, 1).toUpperCase()}</span><span className="user-label"><strong>{admin.email}</strong><small>{t(roleKey[admin.role])}</small></span></div><button className="nav-item signout" type="button" disabled={busy} onClick={() => void logout()}><LogOut size={17} />{busy ? t('logoutPending') : t('logout')}</button></div>
+      </aside>
+      <main className="workspace" aria-hidden={open}>
+        <header className="topbar">
+          <button className="menu-button" aria-label={open ? t('menuClose') : t('menu')} aria-expanded={open} onClick={toggle} type="button">{open ? <X size={17} /> : <Menu size={17} />}</button>
+          <div className="crumb"><span>{t('brand')}</span><b>/</b><strong>{t(titleKey)}</strong></div>
+          <div className="top-actions"><LanguageTheme theme={theme} changeTheme={changeTheme} /><span className="avatar top-avatar">{admin.email.slice(0, 1).toUpperCase()}</span></div>
+        </header>
+        <div className="content-area">
+          {activeKey === 'dashboard' ? <DashboardModule /> : activeKey === 'users' ? <UsersModule role={admin.role} /> : activeKey === 'companies' ? <CompaniesModule role={admin.role} /> : activeKey === 'plans' ? <PlansModule /> : activeKey === 'payments' ? <PaymentsModule /> : <SystemModule />}
+        </div>
+        <footer className="workspace-footer"><span>{t('signedInAs')} {admin.email}</span><span>{t('brand')}</span></footer>
+      </main>
+      {backupCodes.length > 0 && <div className="modal-scrim"><section className="backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+        <div className="section-icon"><Fingerprint size={18} /></div>
+        <h1 id="backup-title">{t('backupCodesTitle')}</h1>
+        <p className="muted">{t('backupCodesBody')}</p>
+        <ul className="backup-code-list">{backupCodes.map((code) => <li key={code}>{code}</li>)}</ul>
+        <button className="primary-button" type="button" onClick={finishShowingBackupCodes}>{t('backupCodesSaved')}</button>
+      </section></div>}
+    </div>
+  );
 }
 

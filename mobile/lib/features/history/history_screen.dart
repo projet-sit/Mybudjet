@@ -9,11 +9,13 @@ import '../../core/widgets/app_feedback.dart';
 import '../../l10n/ui_copy.dart';
 import '../../models/transaction.dart';
 import '../../providers/transaction_provider.dart';
+import '../../providers/period_filter_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/cache_service.dart';
 import '../../services/data_repository.dart';
 import '../../services/outbox.dart';
 import '../../widgets/transaction_tile.dart';
+import '../../widgets/period_selector_bar.dart';
 import '../transactions/transaction_detail_sheet.dart';
 
 /// Opérations : recherche instantanée sur TOUT l'historique (cache local),
@@ -62,7 +64,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       if (mounted) setState(() => _hidden.remove(tx.id));
       messenger.hideCurrentSnackBar();
       if (!mounted) return;
-            // Restauration possible pendant quelques secondes via un bouton Annuler.
+      // Restauration possible pendant quelques secondes via un bouton Annuler.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -95,7 +97,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       await ref.read(transactionsProvider.notifier).refreshAll();
       if (_isSearching) await _runSearch();
       if (!mounted) return;
-          } catch (e) {
+    } catch (e) {
       if (mounted) {
         showErrorSnackBar(
           context,
@@ -133,7 +135,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   Future<void> _runSearch() async {
     final q = _query.trim();
-    final typeFilter = ref.read(transactionsProvider).value?.typeFilter ?? 'all';
+    final typeFilter =
+        ref.read(transactionsProvider).value?.typeFilter ?? 'all';
+    final selectedPeriod = ref.read(periodFilterProvider);
     if (q.isEmpty) {
       if (mounted) {
         setState(() {
@@ -182,9 +186,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         );
       }
       final visible = results.where((t) => !_hidden.contains(t.id)).toList();
+      final periodResults = visible
+          .where((tx) => selectedPeriod.containsDate(tx.date))
+          .toList();
       if (!mounted) return;
+      final currentPeriod = ref.read(periodFilterProvider);
+      if (_query.trim() != q ||
+          currentPeriod.startIso != selectedPeriod.startIso ||
+          currentPeriod.endIso != selectedPeriod.endIso ||
+          currentPeriod.mode != selectedPeriod.mode) {
+        return;
+      }
       setState(() {
-        _searchResults = visible;
+        _searchResults = periodResults;
         _searching = false;
       });
     } catch (_) {
@@ -206,6 +220,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final state = ref.watch(transactionsProvider);
+    final selectedPeriod = ref.watch(periodFilterProvider);
+    ref.listen(periodFilterProvider, (_, _) {
+      if (_isSearching) unawaited(_runSearch());
+    });
 
     return SafeArea(
       bottom: false,
@@ -216,8 +234,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Text(
               uiCopy(context, 'Opérations'),
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: scheme.onSurface),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: scheme.onSurface,
+              ),
             ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: PeriodSelectorBar(),
           ),
           const SizedBox(height: 10),
           Padding(
@@ -251,13 +277,29 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
-                  _chip(uiCopy(context, 'Tout'), s.typeFilter == 'all', () => _setFilter('all')),
+                  _chip(
+                    uiCopy(context, 'Tout'),
+                    s.typeFilter == 'all',
+                    () => _setFilter('all'),
+                  ),
                   const SizedBox(width: 8),
-                  _chip(uiCopy(context, 'Dépenses'), s.typeFilter == 'expense', () => _setFilter('expense')),
+                  _chip(
+                    uiCopy(context, 'Dépenses'),
+                    s.typeFilter == 'expense',
+                    () => _setFilter('expense'),
+                  ),
                   const SizedBox(width: 8),
-                  _chip(uiCopy(context, 'Revenus'), s.typeFilter == 'income', () => _setFilter('income')),
+                  _chip(
+                    uiCopy(context, 'Revenus'),
+                    s.typeFilter == 'income',
+                    () => _setFilter('income'),
+                  ),
                   const SizedBox(width: 8),
-                  _chip(uiCopy(context, 'Épargne'), s.typeFilter == 'savings', () => _setFilter('savings')),
+                  _chip(
+                    uiCopy(context, 'Épargne'),
+                    s.typeFilter == 'savings',
+                    () => _setFilter('savings'),
+                  ),
                 ],
               ),
             ),
@@ -269,7 +311,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 : state.when(
                     skipLoadingOnReload: true,
                     skipLoadingOnRefresh: true,
-                    loading: () => const Center(child: CircularProgressIndicator()),
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
                     error: (error, _) => Center(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -277,13 +320,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              uiCopy(context, TransactionsController.messageFrom(error)),
+                              uiCopy(
+                                context,
+                                TransactionsController.messageFrom(error),
+                              ),
                               textAlign: TextAlign.center,
                               style: TextStyle(color: scheme.error),
                             ),
                             const SizedBox(height: 12),
                             FilledButton(
-                              onPressed: () => ref.read(transactionsProvider.notifier).refresh(),
+                              onPressed: () => ref
+                                  .read(transactionsProvider.notifier)
+                                  .refresh(),
                               child: Text(uiCopy(context, 'Réessayer')),
                             ),
                           ],
@@ -293,12 +341,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     data: (s) {
                       final visible = s.items
                           .where((tx) => !_hidden.contains(tx.id))
+                          .where((tx) => selectedPeriod.containsDate(tx.date))
                           .toList(growable: false);
                       return _transactionList(
                         scheme,
                         visible,
                         emptyTitle: uiCopy(context, 'Aucune opération'),
-                        emptySubtitle: uiCopy(context, 'Ajoute ta première dépense ou ton premier revenu.'),
+                        emptySubtitle: uiCopy(
+                          context,
+                          'Ajoute ta première dépense ou ton premier revenu.',
+                        ),
                         emptyIcon: Icons.receipt_long_outlined,
                         hasMore: s.hasMore,
                         isLoadingMore: s.isLoadingMore,
@@ -327,10 +379,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.search_off_rounded, size: 48, color: scheme.onSurfaceVariant),
+              Icon(
+                Icons.search_off_rounded,
+                size: 48,
+                color: scheme.onSurfaceVariant,
+              ),
               const SizedBox(height: 10),
               Text(
-                uiCopy(context, 'Aucune opération trouvée pour “${_query.trim()}”', english: 'No transactions found for “${_query.trim()}”'),
+                uiCopy(
+                  context,
+                  'Aucune opération trouvée pour “${_query.trim()}”',
+                  english: 'No transactions found for “${_query.trim()}”',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
@@ -411,7 +471,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     // construits que lorsqu'ils entrent dans la zone visible.
     final rows = <Widget>[
       Text(
-        uiCopy(context, '$footerCount opération${footerCount > 1 ? 's' : ''}', english: '$footerCount transaction${footerCount > 1 ? 's' : ''}'),
+        uiCopy(
+          context,
+          '$footerCount opération${footerCount > 1 ? 's' : ''}',
+          english: '$footerCount transaction${footerCount > 1 ? 's' : ''}',
+        ),
         style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
       ),
       const SizedBox(height: 8),
@@ -421,7 +485,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           child: Row(
             children: [
               Text(
-              uiCopy(context, relativeDateLabel(entry.key)),
+                uiCopy(context, relativeDateLabel(entry.key)),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -434,7 +498,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   formatMoneyCurrent(
                     entry.value.fold<int>(
                       0,
-                      (sum, tx) => sum + (tx.isExpense ? -tx.amount : (tx.isIncome ? tx.amount : 0)),
+                      (sum, tx) =>
+                          sum +
+                          (tx.isExpense
+                              ? -tx.amount
+                              : (tx.isIncome ? tx.amount : 0)),
                     ),
                     withCurrency: false,
                   ),

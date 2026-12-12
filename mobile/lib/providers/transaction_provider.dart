@@ -122,12 +122,20 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     String walletId,
     TransactionsState s, {
     required bool firstPage,
+    PeriodFilterState? selectedPeriod,
   }) {
+    final PeriodFilterState period =
+        selectedPeriod ?? ref.read(periodFilterProvider);
     final q = <String, String>{
       'page': firstPage ? '1' : '${s.page}',
       'limit': '30',
       'sortBy': 'date',
       'sortDir': 'desc',
+      // L'historique traverse les périodes archivées; les dates restent
+      // toujours bornées à la période choisie côté serveur.
+      'all': '1',
+      'dateFrom': period.startIso,
+      'dateTo': period.endIso,
     };
     if (s.typeFilter != 'all') q['type'] = s.typeFilter;
     if (s.categoryFilter != null) q['category'] = s.categoryFilter!;
@@ -139,6 +147,7 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
 
   @override
   Future<TransactionsState> build() async {
+    final selectedPeriod = ref.watch(periodFilterProvider);
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) {
       return const TransactionsState();
@@ -148,15 +157,22 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     final online = await _isOnline();
     if (!online) {
       // Pas de réseau : repli direct sur le cache, sans spinner ni requête.
-      return _fromCacheAndOverlay(wallet.id);
+      return _fromCacheAndOverlay(wallet.id, selectedPeriod);
     }
     try {
       final page = await TransactionRepository.instance.list(
         wallet.id,
-        query: _query(wallet.id, const TransactionsState(), firstPage: true),
+        query: _query(
+          wallet.id,
+          const TransactionsState(),
+          firstPage: true,
+          selectedPeriod: selectedPeriod,
+        ),
       );
       unawaited(_refreshFullCache(wallet.id));
-      final merged = await Outbox.instance.applyOverlay(page.transactions);
+      final merged = (await Outbox.instance.applyOverlay(
+        page.transactions,
+      )).where((tx) => selectedPeriod.containsDate(tx.date)).toList();
       return TransactionsState(
         items: merged,
         total: page.total + (merged.length - page.transactions.length),
@@ -169,16 +185,21 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     } catch (e) {
       // Backend injoignable : repli sur le cache local complet (jamais bloquant).
       try {
-        return await _fromCacheAndOverlay(wallet.id);
+        return await _fromCacheAndOverlay(wallet.id, selectedPeriod);
       } catch (_) {
         rethrow;
       }
     }
   }
 
-  Future<TransactionsState> _fromCacheAndOverlay(String walletId) async {
+  Future<TransactionsState> _fromCacheAndOverlay(
+    String walletId,
+    PeriodFilterState period,
+  ) async {
     final cached = await CacheService.instance.loadTransactions(walletId);
-    final merged = await Outbox.instance.applyOverlay(cached);
+    final merged = (await Outbox.instance.applyOverlay(
+      cached,
+    )).where((tx) => period.containsDate(tx.date)).toList();
     if (merged.isEmpty && cached.isEmpty) {
       throw StateError(
         'Synchronisation indisponible et aucune donnée enregistrée',
@@ -415,7 +436,11 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     final previous = index >= 0 ? items[index] : null;
     var inserted = false;
     if (index >= 0) {
-      items[index] = tx;
+      if (_matchesCurrentFilter(current, tx)) {
+        items[index] = tx;
+      } else {
+        items.removeAt(index);
+      }
     } else if (!replace && _matchesCurrentFilter(current, tx)) {
       items.insert(0, tx);
       inserted = true;
@@ -426,16 +451,18 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     });
     final oldExpenses = previous?.isExpense == true ? previous!.amount : 0;
     final oldIncomes = previous?.isIncome == true ? previous!.amount : 0;
-    final newExpenses = tx.isExpense && (previous != null || inserted)
+    final newExpenses = tx.isExpense && _matchesCurrentFilter(current, tx)
         ? tx.amount
         : 0;
-    final newIncomes = tx.isIncome && (previous != null || inserted)
+    final newIncomes = tx.isIncome && _matchesCurrentFilter(current, tx)
         ? tx.amount
         : 0;
+    final removedFromPeriod =
+        previous != null && !_matchesCurrentFilter(current, tx);
     state = AsyncData(
       current.copyWith(
         items: items.take(30).toList(),
-        total: current.total + (inserted ? 1 : 0),
+        total: current.total + (inserted ? 1 : 0) - (removedFromPeriod ? 1 : 0),
         totalExpenses: current.totalExpenses - oldExpenses + newExpenses,
         totalIncomes: current.totalIncomes - oldIncomes + newIncomes,
       ),
@@ -443,6 +470,7 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
   }
 
   bool _matchesCurrentFilter(TransactionsState current, Transaction tx) {
+    if (!ref.read(periodFilterProvider).containsDate(tx.date)) return false;
     if (current.typeFilter == 'expense' && !tx.isExpense) return false;
     if (current.typeFilter == 'income' && !tx.isIncome) return false;
     if (current.typeFilter == 'savings' && !tx.isSavings) return false;
@@ -531,8 +559,14 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     try {
       final cached = await CacheService.instance.loadTransactions(walletId);
       final merged = await Outbox.instance.applyOverlay(cached);
+      final selectedPeriod = ref.read(periodFilterProvider);
+      final periodItems = merged
+          .where((tx) => selectedPeriod.containsDate(tx.date))
+          .toList();
       final previous = state.value ?? const TransactionsState();
-      state = AsyncData(previous.copyWith(items: merged, total: merged.length));
+      state = AsyncData(
+        previous.copyWith(items: periodItems, total: periodItems.length),
+      );
       final wallet = await CacheService.instance.loadWallet();
       if (wallet?.id == walletId) {
         ref.read(walletControllerProvider.notifier).setWallet(wallet!);
@@ -599,7 +633,10 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
         wallet.id,
         query: q,
       );
-      final merged = await Outbox.instance.applyOverlay(page.transactions);
+      final period = ref.read(periodFilterProvider);
+      final merged = (await Outbox.instance.applyOverlay(
+        page.transactions,
+      )).where((tx) => period.containsDate(tx.date)).toList();
       state = AsyncData(
         base.copyWith(
           items: merged,
@@ -632,7 +669,10 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     String? typeFilter,
   }) async {
     final cached = await CacheService.instance.loadTransactions(walletId);
-    var merged = await Outbox.instance.applyOverlay(cached);
+    final period = ref.read(periodFilterProvider);
+    var merged = (await Outbox.instance.applyOverlay(
+      cached,
+    )).where((tx) => period.containsDate(tx.date)).toList();
     final filter = typeFilter ?? previous.typeFilter;
     if (filter == 'expense') merged = merged.where((t) => t.isExpense).toList();
     if (filter == 'income') merged = merged.where((t) => t.isIncome).toList();
@@ -654,7 +694,10 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     // La recherche est instantanée/local : on remplace les données sans écran de chargement.
     final base = previous.copyWith(clearSearch: true, search: search);
     final cached = await CacheService.instance.loadTransactions(wallet.id);
-    final mergedAll = await Outbox.instance.applyOverlay(cached);
+    final period = ref.read(periodFilterProvider);
+    final mergedAll = (await Outbox.instance.applyOverlay(
+      cached,
+    )).where((tx) => period.containsDate(tx.date)).toList();
     // Recherche dans tout l'historique local (instantanée, fonctionne hors-ligne).
     final filtered = q.isEmpty
         ? mergedAll
@@ -681,7 +724,10 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
         wallet.id,
         query: q,
       );
-      final merged = await Outbox.instance.applyOverlay(page.transactions);
+      final period = ref.read(periodFilterProvider);
+      final merged = (await Outbox.instance.applyOverlay(
+        page.transactions,
+      )).where((tx) => period.containsDate(tx.date)).toList();
       // Les opérations pending n'apparaissent qu'en première page : on déduplique.
       final existingIds = s.items.map((t) => t.id).toSet();
       final fresh = merged.where((t) => !existingIds.contains(t.id)).toList();

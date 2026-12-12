@@ -19,6 +19,7 @@ import '../../providers/category_provider.dart';
 import '../../providers/currency_provider.dart';
 import '../../services/currency_service.dart';
 import '../../providers/transaction_provider.dart';
+import '../../providers/period_filter_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/outbox.dart';
 import '../../services/category_repository.dart';
@@ -51,6 +52,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   bool _saving = false;
   int _shakeCount = 0;
   bool _addingCustom = false;
+  late DateTime _selectedDate;
   final _customNameController = TextEditingController();
   final _customFocus = FocusNode();
 
@@ -58,6 +60,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   void initState() {
     super.initState();
     final tx = widget.editing;
+    final period = ref.read(periodFilterProvider);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    _selectedDate = tx == null
+        ? (period.containsDate(_isoDate(today)) ? today : period.startDate)
+        : (DateTime.tryParse(tx.date) ?? today);
     if (tx != null) {
       _mode = tx.type == 'income' ? 'income' : 'expense';
       _amount = _editableAmount(tx.amount);
@@ -173,7 +181,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         name: '',
         categoryId: null,
         createdId: null,
-        errorMessage: uiCopy(context, check.error ?? 'Nom de catégorie obligatoire'),
+        errorMessage: uiCopy(
+          context,
+          check.error ?? 'Nom de catégorie obligatoire',
+        ),
       );
     }
     // Réutilise la catégorie existante (insensible casse/accents) — aucune création.
@@ -278,7 +289,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
     // Contrôle du budget côté UI (miroir du contrôle serveur) : une dépense ne
     // doit jamais dépasser le reste du « Budget du mois ».
-    if (_mode == 'expense') {
+    final selectedPeriod = ref.read(periodFilterProvider);
+    if (_mode == 'expense' && selectedPeriod.isCurrentPeriod) {
       final dashboard = ref.read(dashboardControllerProvider).value;
       if (dashboard != null) {
         final oldAmount = (widget.editing != null && widget.editing!.isExpense)
@@ -293,7 +305,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         if (remaining != null && amount > remaining) {
           setState(() => _shakeCount++);
           _snack(
-            uiCopy(context, 'Montant supérieur au budget restant (${formatMoneyCurrent(remaining)})', english: 'Amount exceeds the remaining budget (${formatMoneyCurrent(remaining)})'),
+            uiCopy(
+              context,
+              'Montant supérieur au budget restant (${formatMoneyCurrent(remaining)})',
+              english:
+                  'Amount exceeds the remaining budget (${formatMoneyCurrent(remaining)})',
+            ),
           );
           _saving = false;
           return;
@@ -318,9 +335,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       amount: amount,
       category: custom.name,
       categoryId: custom.categoryId ?? widget.editing?.categoryId,
-      date:
-          widget.editing?.date ??
-          DateFormat('yyyy-MM-dd').format(DateTime.now()),
+      date: _isoDate(_selectedDate),
       time: widget.editing?.time ?? DateFormat('HH:mm').format(DateTime.now()),
       paymentMethod: _mode == 'expense'
           ? (widget.editing?.paymentMethod ?? 'Espèces')
@@ -439,6 +454,21 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     showErrorSnackBar(context, uiCopy(context, message));
   }
 
+  String _isoDate(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _pickOperationDate() async {
+    final period = ref.read(periodFilterProvider);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: period.startDate,
+      lastDate: period.endDate,
+      locale: Localizations.localeOf(context),
+    );
+    if (picked != null && mounted) setState(() => _selectedDate = picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -463,7 +493,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         ? widget.editing!.amount
         : 0;
     int? budgetRemaining;
-    if (_mode == 'expense' && wallet != null && dashboard != null) {
+    if (_mode == 'expense' &&
+        wallet != null &&
+        dashboard != null &&
+        ref.watch(periodFilterProvider).isCurrentPeriod) {
       budgetRemaining = budgetRemainingXof(
         initialAmount: dashboard.initialAmount,
         totalIncomes: dashboard.totalIncomes,
@@ -494,8 +527,18 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ),
                 child: Row(
                   children: [
-                    _segment(uiCopy(context, 'Dépense'), 'expense', scheme, fieldBg),
-                    _segment(uiCopy(context, 'Revenu'), 'income', scheme, fieldBg),
+                    _segment(
+                      uiCopy(context, 'Dépense'),
+                      'expense',
+                      scheme,
+                      fieldBg,
+                    ),
+                    _segment(
+                      uiCopy(context, 'Revenu'),
+                      'income',
+                      scheme,
+                      fieldBg,
+                    ),
                   ],
                 ),
               ),
@@ -539,7 +582,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          uiCopy(context, 'Montant supérieur au budget restant (${formatMoneyCurrent(budgetRemaining)})', english: 'Amount exceeds the remaining budget (${formatMoneyCurrent(budgetRemaining)})'),
+                          uiCopy(
+                            context,
+                            'Montant supérieur au budget restant (${formatMoneyCurrent(budgetRemaining)})',
+                            english:
+                                'Amount exceeds the remaining budget (${formatMoneyCurrent(budgetRemaining)})',
+                          ),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12,
@@ -551,6 +599,16 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                     ],
                   ),
                 ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _pickOperationDate,
+                  icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                  label: Text(
+                    '${uiCopy(context, 'Date de l’opération', english: 'Transaction date')} · ${DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(_selectedDate)}',
+                  ),
+                ),
+              ),
               const SizedBox(height: 8),
               SizedBox(
                 height: 44,

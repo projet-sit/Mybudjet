@@ -32,6 +32,12 @@ class PeriodFilterState {
   String get startIso => _iso(startDate);
   String get endIso => _iso(endDate);
 
+  bool containsDate(String isoDate) {
+    if (isoDate.length < 10) return false;
+    final date = isoDate.substring(0, 10);
+    return date.compareTo(startIso) >= 0 && date.compareTo(endIso) <= 0;
+  }
+
   String get periodTypeApi => switch (mode) {
     PeriodMode.weekly => 'weekly',
     PeriodMode.monthly => 'monthly',

@@ -18,6 +18,10 @@ void main() {
     expect(state.endIso, '2024-02-29');
     expect(state.periodTypeApi, 'monthly');
     expect(state.labelFor('en'), 'February 2024');
+    expect(state.containsDate('2024-02-01'), isTrue);
+    expect(state.containsDate('2024-02-29'), isTrue);
+    expect(state.containsDate('2024-03-01'), isFalse);
+    expect(state.containsDate('invalid'), isFalse);
 
     periods.nextPeriod();
     state = container.read(periodFilterProvider);
@@ -37,6 +41,14 @@ void main() {
     expect(state.endDate.weekday, DateTime.sunday);
     expect(state.endDate.difference(state.startDate).inDays, 6);
     expect(state.periodTypeApi, 'weekly');
+    expect(state.containsDate(state.startIso), isTrue);
+    expect(state.containsDate(state.endIso), isTrue);
+    expect(
+      state.containsDate(
+        state.endDate.add(const Duration(days: 1)).toIso8601String(),
+      ),
+      isFalse,
+    );
   });
 
   testWidgets('period selector follows the selected app language', (

@@ -2,6 +2,8 @@ const express = require('express');
 const { z } = require('zod');
 const db = require('../config/db');
 const { writeAudit } = require('./audit');
+const { sendTelegram } = require('./alerts');
+const { readAdminConfig } = require('./config');
 const { adminReady, authenticateAdmin, requireAdminRole, requireRecentTotp, sendError } = require('./middleware');
 const { getDashboardSummary } = require('../controllers/adminDashboardController');
 const { getPaymentsSupervision, getPaymentStatistics } = require('../controllers/adminPaymentsController');
@@ -240,6 +242,58 @@ router.get('/tech/health', requireAdminRole('super_admin'), async (req, res) => 
 
 router.get('/tech/usage', requireAdminRole('super_admin'), async (req, res) => {
   try { res.json(await getSystemUsage()); } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+async function generateUserReport() {
+  const [users, newUsers, companies, suspendedUsers, suspendedCompanies, recent] = await Promise.all([
+    db.query('SELECT count(*)::int AS count FROM users'),
+    db.query("SELECT count(*)::int AS count FROM users WHERE created_at >= now() - interval '30 days'"),
+    db.query('SELECT count(*)::int AS count FROM enterprise_profiles'),
+    db.query("SELECT count(*)::int AS count FROM users WHERE admin_status='suspendu'"),
+    db.query("SELECT count(*)::int AS count FROM enterprise_profiles WHERE admin_status='suspendu'"),
+    db.query("SELECT u.display_name AS name, u.email, u.country_code AS country, u.created_at FROM users u ORDER BY u.created_at DESC LIMIT 5"),
+  ]);
+  const totalUsers = Number(users.rows[0].count);
+  const totalCompanies = Number(companies.rows[0].count);
+  const suspendedUsersN = Number(suspendedUsers.rows[0].count);
+  const suspendedCompaniesN = Number(suspendedCompanies.rows[0].count);
+  const now = new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const recentList = recent.rows.map((r, i) => {
+    const d = new Date(r.created_at).toLocaleDateString('fr-FR', { year: 'numeric', month: 'numeric', day: 'numeric' });
+    return `• ${i + 1}. ${r.name} — ${r.email} (${r.country || '—'}) — ${d}`;
+  }).join('\n');
+  return [
+    `📊 Rapport utilisateurs MyBudget — ${now}`,
+    '',
+    `👥 Utilisateurs`,
+    `• Total : ${totalUsers}`,
+    `• Nouveaux (30 j) : ${Number(newUsers.rows[0].count)}`,
+    `• Suspendus : ${suspendedUsersN}`,
+    `• Actifs : ${totalUsers - suspendedUsersN}`,
+    '',
+    `🏢 Entreprises`,
+    `• Total : ${totalCompanies}`,
+    `• Suspendues : ${suspendedCompaniesN}`,
+    `• Actives : ${totalCompanies - suspendedCompaniesN}`,
+    '',
+    `🆕 Dernières inscriptions`,
+    recentList || '• Aucune',
+    '',
+    '— MyBudget Admin',
+  ].join('\n');
+}
+
+router.post('/telegram/report', requireAdminRole('super_admin'), requireRecentTotp(), async (req, res) => {
+  try {
+    const config = readAdminConfig();
+    if (!config.telegramBotToken || !config.telegramAdminChatId) {
+      return sendError(res, 400, 'TELEGRAM_NOT_CONFIGURED');
+    }
+    const message = await generateUserReport();
+    await sendTelegram(config, message);
+    await writeAudit({ adminId: req.admin.id, action: 'telegram.user.report', targetType: 'system', after: { sent: true }, ...peer(req) });
+    res.json({ ok: true, sent: true });
+  } catch (_) { sendError(res, 500, 'TELEGRAM_REPORT_FAILED'); }
 });
 
 module.exports = router;

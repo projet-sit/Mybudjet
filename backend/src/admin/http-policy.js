@@ -1,3 +1,5 @@
+const { writeAudit } = require('./audit');
+const { sendAdminAccessAlert, isBot } = require('./telegramAlerts');
 const { readAdminConfig } = require('./config');
 
 function isAdminApiPath(path) {
@@ -25,10 +27,24 @@ function applyAdminHttpPolicy(req, res, next) {
   }
 
   if (!config.enabled) {
+    void sendAdminAccessAlert(config, {
+      reason: 'Admin non configuré',
+      path: req.originalUrl,
+      ip: normalizeIp(req.ip),
+      userAgent: String(req.get('user-agent') || ''),
+      isBot: isBot(String(req.get('user-agent') || '')),
+    }).catch(() => {});
     return res.status(503).json({ success: false, error: { code: 'ADMIN_NOT_CONFIGURED', message: 'Service indisponible' } });
   }
 
   if (config.ipAllowlist.length && !config.ipAllowlist.includes(normalizeIp(req.ip))) {
+    void sendAdminAccessAlert(config, {
+      reason: 'IP non autorisée (allowlist)',
+      path: req.originalUrl,
+      ip: normalizeIp(req.ip),
+      userAgent: String(req.get('user-agent') || ''),
+      isBot: isBot(String(req.get('user-agent') || '')),
+    }).catch(() => {});
     return res.status(403).json({ success: false, error: { code: 'ADMIN_NETWORK_DENIED', message: 'Accès refusé' } });
   }
   return next();

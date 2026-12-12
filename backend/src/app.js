@@ -33,6 +33,7 @@ const subscriptionAdmin = require('./admin/subscriptionAdmin');
 const { isAdminApiPath, applyAdminHttpPolicy } = require('./admin/http-policy');
 const adminAuthRoutes = require('./admin/authRoutes');
 const adminPlatformRoutes = require('./admin/platformRoutes');
+const { securityMonitor, recordAuthFailure } = require('./middlewares/securityMonitor');
 
 const app = express();
 
@@ -86,6 +87,10 @@ if (env.nodeEnv !== 'test') {
 const { requestLogger } = require('./middlewares/requestLogger');
 app.use(requestLogger);
 
+// Surveillance de sécurité : détection d’attaques en temps réel (force brute,
+// injections, volume anormal, accès admin non autorisé).
+app.use(securityMonitor);
+
 app.use(
   rateLimit({
     windowMs: env.rateLimit.windowMs,
@@ -109,7 +114,9 @@ app.use('/api/v1', cielRoutes);
 
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/client-errors', require('./routes/clientErrors'));
-app.use('/api/v1/auth', authRoutes);
+
+// Détection des échecs d'authentification (force brute, comptes inconnus)
+app.use('/api/v1/auth', recordAuthFailure, authRoutes);
 app.use('/api/v1/me', meRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/categories', categoryRoutes);

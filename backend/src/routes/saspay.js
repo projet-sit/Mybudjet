@@ -7,6 +7,7 @@ const { success } = require('../utils/response');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
 const { resolveLanguage, translateMessage } = require('../utils/localizedMessages');
+const { sendSecurityAlert, isBot } = require('../admin/telegramAlerts');
 
 const router = express.Router();
 
@@ -32,6 +33,16 @@ router.post('/webhook', async (req, res, next) => {
 
     const valid = verifyWebhookSignature({ signature, timestamp, rawBody });
     if (!valid) {
+      void sendSecurityAlert({
+        type: 'Webhook SasPay signature invalide',
+        details: 'Tentative de webhook avec signature HMAC invalide',
+        account: '—',
+        ip: String(req.ip || '').replace(/^::ffff:/, ''),
+        userAgent: String(req.get('user-agent') || ''),
+        isBot: isBot(String(req.get('user-agent') || '')),
+        location: '—',
+        date: new Date().toISOString(),
+      }).catch(() => {});
       return res.status(401).json({
         success: false,
         error: {

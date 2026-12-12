@@ -6,7 +6,7 @@ import { adminApi, type PaymentFilters, type PaymentRow, type SubscriptionPlanRo
 import { useI18n } from '../i18n';
 import { msg } from './messages';
 import { ServerTable } from './ServerTable';
-import type { AdminCompanyRow, AdminRole, AdminUserRow, CompanyFilters, UserFilters } from './contracts';
+import type { AdminCompanyRow, AdminRole, AdminUserRow, AlertRow, CompanyFilters, UserFilters } from './contracts';
 
 const userRoles: readonly AdminRole[] = ['support'];
 const companyRoles: readonly AdminRole[] = ['support', 'finance'];
@@ -261,5 +261,77 @@ export function SystemModule() {
       <article className="summary-card"><span>{locale === 'fr' ? 'Abonnements actifs' : 'Active subscriptions'}</span><strong>{status?.subscriptions?.activeCount ?? 0}</strong></article>
       <article className="summary-card"><span>{locale === 'fr' ? 'Entrées audit (24h)' : 'Audit entries (24h)'}</span><strong>{status?.audit?.entries24h ?? 0}</strong></article>
     </div>
+  </section>;
+}
+
+export function AlertsModule({ role: _role }: { role: AdminRole }) {
+  const { locale } = useI18n();
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState<{ row: AlertRow; kind: 'suspend' | 'reactivate' } | null>(null);
+  const [code, setCode] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState(false);
+  const t = (key: string) => msg(locale, key as Parameters<typeof msg>[1]);
+  const dateLocale = locale === 'fr' ? 'fr-FR' : 'en-US';
+
+  const query = useQuery({
+    queryKey: ['admin-alerts'],
+    queryFn: () => adminApi.alerts({ page: 1, pageSize: 50, search: '', sortBy: 'createdAt', sortOrder: 'desc', filters: {}, signal: undefined }),
+    retry: false,
+    staleTime: 30_000,
+  });
+
+  if (query.isPending) return <section className="module-state" role="status"><span className="module-spinner" />{t('loading')}</section>;
+  if (query.isError) return <section className="module-state module-error" role="alert"><strong>{t('errorTitle')}</strong><p>{t('errorBody')}</p><button className="module-secondary-button" onClick={() => void query.refetch()}>{t('retry')}</button></section>;
+
+  const rows = query.data?.rows ?? [];
+
+  async function submitAction(event: React.FormEvent) {
+    event.preventDefault(); if (!pending) return;
+    setActionBusy(true); setActionError(false);
+    try {
+      await adminApi.reauthTotp(code);
+      if (pending.kind === 'suspend') {
+        await adminApi.suspendAlert(pending.row.targetType as 'user' | 'company', pending.row.targetId ?? '', undefined);
+      } else {
+        await adminApi.setUserStatus(pending.row.targetId ?? '', 'actif');
+      }
+      await queryClient.invalidateQueries({ queryKey: ['admin-alerts'] });
+      setPending(null); setCode('');
+    } catch { setActionError(true); }
+    finally { setActionBusy(false); }
+  }
+
+  return <section className="platform-module">
+    <header className="module-heading"><div><p className="eyebrow">{t('alertsSubtitle')}</p><h2><ShieldAlert size={20} />{t('alertsTitle')}</h2></div></header>
+    <div className="table-scroll">
+      <table className="module-table">
+        <thead>
+          <tr>
+            <th>{t('alertDate')}</th><th>{t('alertAction')}</th><th>{t('alertTarget')}</th><th>{t('alertTargetId')}</th><th>{t('alertAdmin')}</th><th>{t('alertIP')}</th><th style={{ width: 120 }}>{t('actions')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? <tr><td colSpan={7} className="module-state" style={{ textAlign: 'center', padding: 40 }}>{t('noDataBody')}</td></tr> : rows.map((row) => (
+            <tr key={row.id}>
+              <td>{new Intl.DateTimeFormat(dateLocale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(row.createdAt))}</td>
+              <td>{row.action}</td>
+              <td>{row.targetType}</td>
+              <td>{row.targetId ?? '—'}</td>
+              <td>{row.adminEmail ?? '—'}</td>
+              <td>{row.ipAddress}</td>
+              <td className="row-actions-container">
+                {(row.targetType === 'user' || row.targetType === 'company') && (
+                  <button type="button" onClick={() => { setCode(''); setActionError(false); setPending({ row, kind: (row.afterData as any)?.status === 'suspended' ? 'reactivate' : 'suspend' }); }}><ShieldAlert size={13} /></button>
+                )}
+                <button type="button" onClick={() => alert(JSON.stringify(row.afterData ?? row.beforeData, null, 2))} title={t('alertDetails')}>ℹ</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p className="module-privacy">{t('modulePrivacy')}</p>
+    {pending && <ActionDialog name={pending.row.targetId ?? ''} code={code} setCode={setCode} busy={actionBusy} failed={actionError} onClose={() => setPending(null)} onSubmit={submitAction} />}
   </section>;
 }

@@ -56,3 +56,17 @@ export type AdminCompanyRow = {
 };
 export type UserFilters = { status: 'all' | UserStatus; country: string };
 export type CompanyFilters = { status: 'all' | CompanyStatus; country: string };
+
+export type AlertRow = {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  beforeData: any;
+  afterData: any;
+  ipAddress: string;
+  userAgent: string;
+  createdAt: string;
+  adminEmail: string;
+};
+export type AlertFilters = { action?: string; targetType?: string; since?: string };

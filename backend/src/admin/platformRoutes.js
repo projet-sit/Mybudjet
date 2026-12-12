@@ -311,4 +311,102 @@ router.post('/telegram/test', requireAdminRole('super_admin'), requireRecentTotp
   } catch (_) { sendError(res, 500, 'TELEGRAM_TEST_FAILED'); }
 });
 
+// ---------------------------------------------------------------- alertes
+const alertSchema = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  action: z.string().trim().max(100).optional(),
+  targetType: z.string().trim().max(80).optional(),
+  since: z.string().trim().optional(), // ISO date
+}).strict();
+
+router.get('/alerts', requireAdminRole('support'), async (req, res) => {
+  const args = alertSchema.safeParse(req.query);
+  if (!args.success) { sendError(res, 400, 'INVALID_QUERY'); return; }
+  const { page, pageSize, action, targetType, since } = args.data;
+  const values = [];
+  const filters = [];
+  if (action) { values.push(action); filters.push(`action=$${values.length}`); }
+  if (targetType) { values.push(targetType); filters.push(`target_type=$${values.length}`); }
+  if (since) { values.push(since); filters.push(`created_at >= $${values.length}`); }
+  const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+  try {
+    const countRes = await db.query(`SELECT count(*)::int AS count FROM admin_audit_log ${where}`, values);
+    const total = countRes.rows[0].count;
+    const pageValues = [...values, pageSize, (page - 1) * pageSize];
+    const result = await db.query(
+      `SELECT id, action, target_type AS targetType, target_id AS targetId,
+              before_data AS beforeData, after_data AS afterData,
+              ip_address AS ipAddress, user_agent AS userAgent, created_at
+       FROM admin_audit_log ${where}
+       ORDER BY created_at DESC
+       LIMIT $${pageValues.length - 1} OFFSET $${pageValues.length}`,
+      pageValues
+    );
+    // Récupérer les emails des admins pour affichage lisible
+    const adminIds = [...new Set(result.rows.map((r) => r.admin_id).filter(Boolean))];
+    let adminNames = {};
+    if (adminIds.length) {
+      const adminRes = await db.query(
+        `SELECT id, email FROM admins WHERE id = ANY($1)`, [adminIds]
+      );
+      for (const row of adminRes.rows) adminNames[row.id] = row.email;
+    }
+    const rows = result.rows.map((r) => ({
+      ...r,
+      adminEmail: adminNames[r.admin_id] || 'inconnu',
+    }));
+    res.json({ rows, total, page, pageSize });
+  } catch (_) { sendError(res, 500, 'ADMIN_DATA_UNAVAILABLE'); }
+});
+
+const suspendSchema = z.object({
+  targetType: z.enum(['user', 'company']),
+  targetId: z.string().uuid(),
+  reason: z.string().trim().max(500).optional(),
+}).strict();
+
+router.post('/alerts/suspend', requireAdminRole('support'), requireRecentTotp(), async (req, res) => {
+  const body = suspendSchema.safeParse(req.body);
+  if (!body.success) { sendError(res, 400, 'INVALID_INPUT'); return; }
+  const { targetType, targetId, reason } = body.data;
+  try {
+    if (targetType === 'user') {
+      const result = await db.withTransaction(async (tx) => {
+        const updated = await tx.query(
+          'UPDATE users SET admin_status=\'suspendu\', updated_at=now() WHERE id=$1 RETURNING id,admin_status',
+          [targetId]
+        );
+        if (!updated.rows[0]) return null;
+        await tx.query(
+          'UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL',
+          [targetId]
+        );
+        await writeAudit({
+          adminId: req.admin.id, action: 'alerts.user.suspended', targetType: 'user', targetId,
+          after: { status: 'suspended', reason }, ...peer(req),
+        });
+        return { id: targetId, status: 'suspended' };
+      });
+      if (!result) return sendError(res, 404, 'USER_NOT_FOUND');
+      res.json({ user: result });
+    } else {
+      const result = await db.withTransaction(async (tx) => {
+        const updated = await tx.query(
+          'UPDATE enterprise_profiles SET admin_status=\'suspendu\', suspended_at=now(), updated_at=now() WHERE id=$1 RETURNING id,admin_status',
+          [targetId]
+        );
+        if (!updated.rows[0]) return null;
+        await writeAudit({
+          adminId: req.admin.id, action: 'alerts.company.suspended', targetType: 'company', targetId,
+          after: { status: 'suspended', reason }, ...peer(req),
+        });
+        return { id: targetId, status: 'suspended' };
+      });
+      if (!result) return sendError(res, 404, 'COMPANY_NOT_FOUND');
+      res.json({ company: result });
+    }
+  } catch (_) { sendError(res, 500, 'ADMIN_ACTION_FAILED'); }
+});
+
 module.exports = router;

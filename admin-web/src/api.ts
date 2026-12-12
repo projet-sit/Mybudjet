@@ -1,5 +1,5 @@
 const apiBase = ((import.meta.env.VITE_ADMIN_API_BASE_URL as string | undefined) ?? '/admin/api/v1').replace(/\/$/, '');
-import type { AdminCompanyRow, AdminUserRow, ListQuery, PageResult } from './modules/contracts';
+import type { AdminCompanyRow, AdminUserRow, AlertFilters, AlertRow, ListQuery, PageResult } from './modules/contracts';
 let accessToken: string | null = null;
 let csrfToken: string | null = null;
 let refreshInFlight: Promise<AdminSession & { csrfToken: string }> | null = null;
@@ -240,6 +240,19 @@ export const adminApi = {
   },
   techStatus() {
     return request<TechStatus>('/tech/status');
+  },
+  alerts(query: Omit<ListQuery, 'signal'> & { filters?: AlertFilters; signal?: AbortSignal }) {
+    const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder });
+    if (query.filters?.action) params.set('action', query.filters.action);
+    if (query.filters?.targetType) params.set('targetType', query.filters.targetType);
+    if (query.filters?.since) params.set('since', query.filters.since);
+    return request<PageResult<AlertRow>>(`/alerts?${params.toString()}`, { signal: query.signal });
+  },
+  suspendAlert(targetType: 'user' | 'company', targetId: string, reason?: string) {
+    return request<{ ok: boolean; sent: boolean }>('/alerts/suspend', {
+      method: 'POST',
+      body: JSON.stringify({ targetType, targetId, reason }),
+    });
   },
 };
 

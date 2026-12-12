@@ -290,10 +290,25 @@ router.post('/telegram/report', requireAdminRole('super_admin'), requireRecentTo
       return sendError(res, 400, 'TELEGRAM_NOT_CONFIGURED');
     }
     const message = await generateUserReport();
-    await sendTelegram(config, message);
-    await writeAudit({ adminId: req.admin.id, action: 'telegram.user.report', targetType: 'system', after: { sent: true }, ...peer(req) });
-    res.json({ ok: true, sent: true });
+    const ok = await sendTelegram(config, message);
+    await writeAudit({ adminId: req.admin.id, action: 'telegram.user.report', targetType: 'system', after: { sent: ok }, ...peer(req) });
+    res.json({ ok, sent: ok });
   } catch (_) { sendError(res, 500, 'TELEGRAM_REPORT_FAILED'); }
+});
+
+router.post('/telegram/test', requireAdminRole('super_admin'), requireRecentTotp(), async (req, res) => {
+  try {
+    const config = readAdminConfig();
+    if (!config.telegramBotToken || !config.telegramAdminChatId) {
+      return sendError(res, 400, 'TELEGRAM_NOT_CONFIGURED');
+    }
+    const ok = await sendTelegram(
+      config,
+      '🧪 Test Telegram MyBudget — les alertes sont bien configurées sur ce bot.'
+    );
+    await writeAudit({ adminId: req.admin.id, action: 'telegram.test', targetType: 'system', after: { sent: ok }, ...peer(req) });
+    res.json({ ok, sent: ok });
+  } catch (_) { sendError(res, 500, 'TELEGRAM_TEST_FAILED'); }
 });
 
 module.exports = router;

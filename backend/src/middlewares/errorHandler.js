@@ -1,6 +1,7 @@
 const env = require('../config/env');
 const logger = require('../utils/logger');
 const { resolveLanguage, translateMessage } = require('../utils/localizedMessages');
+const { sendErrorAlert } = require('../admin/telegramAlerts');
 
 function notFoundHandler(req, res) {
   const language = resolveLanguage(req);
@@ -27,6 +28,13 @@ function errorHandler(err, req, res, _next) {
       code,
       err: (err && err.stack) || String(err),
     });
+    void sendErrorAlert({
+      type: code,
+      message: err.message || 'Erreur interne du serveur',
+      ip: String(req.ip || '').replace(/^::ffff:/, ''),
+      location: '—',
+      date: new Date().toISOString(),
+    }).catch(() => {});
     if (err.code === 'auth/id-token-expired') {
       return res.status(401).json({
         success: false,

@@ -8,6 +8,7 @@ const subscriptionService = require('./subscriptionService');
 const userRepository = require('../repositories/userRepository');
 const { readAdminConfig } = require('../admin/config');
 const { sendTelegram } = require('../admin/alerts');
+const { sendPaymentAlert } = require('../admin/telegramAlerts');
 
 /**
  * Paiements d'abonnement et activation.
@@ -198,6 +199,18 @@ async function activatePayment(row, { transactionId = null, providerStatus = nul
         JSON.stringify(rawPayload || {}),
       ],
     );
+
+    void sendPaymentAlert({
+      account: profile.name || '—',
+      amount: payment.amount_xof,
+      currency: payment.currency,
+      reference: payment.transaction_reference || payment.provider_reference || '—',
+      status: 'paid',
+      ip: '—',
+      location: '—',
+      device: 'App mobile / Web',
+      date: new Date().toISOString(),
+    }).catch(() => {});
 
     await client.query(
       `UPDATE enterprise_profiles

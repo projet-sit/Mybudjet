@@ -10,6 +10,7 @@ const { query, withTransaction } = require('../config/db');
 const emailDeliveryService = require('./emailDeliveryService');
 const { readAdminConfig } = require('../admin/config');
 const { sendTelegram } = require('../admin/alerts');
+const { sendRegistrationAlert, sendConnectionAlert, sendSecurityAlert } = require('../admin/telegramAlerts');
 
 function notifyAdminNewUser(user) {
   try {
@@ -215,7 +216,17 @@ async function requestRegistrationCode(input) {
     throw error;
   }
   try {
-    return await deliverRegistrationCode({ challengeId, name, email: mail, code, expiresAt });
+    const result = await deliverRegistrationCode({ challengeId, name, email: mail, code, expiresAt });
+    void sendRegistrationAlert({
+      account: name,
+      school: '—',
+      method: 'email',
+      ip: '—',
+      location: '—',
+      device: 'App mobile / Web',
+      date: new Date().toISOString(),
+    }).catch(() => {});
+    return result;
   } catch (error) {
     await query('UPDATE registration_otp_challenges SET consumed_at = now() WHERE id = $1', [challengeId]);
     throw error;
@@ -380,11 +391,27 @@ async function login({ email, phone, password }) {
 
   const user = await userRepository.findByIdentifier(identifier);
   if (!user) {
+    void sendSecurityAlert({
+      type: 'Connexion échouée (compte inconnu)',
+      details: `Tentative de connexion avec ${identifier}`,
+      account: identifier,
+      ip: '—',
+      location: '—',
+      date: new Date().toISOString(),
+    }).catch(() => {});
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
 
   const match = await bcrypt.compare(pass, user.password_hash);
   if (!match) {
+    void sendSecurityAlert({
+      type: 'Connexion échouée (mot de passe invalide)',
+      details: `Tentative de connexion pour le compte ${identifier}`,
+      account: user.display_name || identifier,
+      ip: '—',
+      location: '—',
+      date: new Date().toISOString(),
+    }).catch(() => {});
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
 
@@ -396,6 +423,15 @@ async function login({ email, phone, password }) {
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
   const tokens = await issueTokens(user.id, { recordLogin: true });
+  void sendConnectionAlert({
+    account: user.display_name || identifier,
+    school: '—',
+    method: phone ? 'phone_password' : 'email_password',
+    ip: '—',
+    location: '—',
+    device: 'App mobile / Web',
+    date: new Date().toISOString(),
+  }).catch(() => {});
   return { user: userRepository.toPublicUser(user), tokens };
 }
 

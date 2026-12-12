@@ -246,6 +246,7 @@ export function PlansModule() {
   </section>;
 }
 
+export { UserManagementModule } from './UserManagementModule';
 export function SystemModule() {
   const { locale } = useI18n();
   const t = (key: Parameters<typeof msg>[1]) => msg(locale, key);

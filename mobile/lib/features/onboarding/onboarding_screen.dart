@@ -24,7 +24,7 @@ const _onboardingIllustrations = [
   ),
 ];
 
-/// Onboarding (3 écrans) — affiché UNE SEULE FOIS après installation,
+/// Onboarding (3 écrans) — affiché une fois par version publiée,
 /// avant la connexion. Dégradé panneau deepGreenLight → deepGreenDark,
 /// rayon 32, bouton principal unique. Responsive : téléphone portrait,
 /// téléphone paysage (mise en page côte à côte) et tablettes/grands écrans
@@ -287,7 +287,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   /// Titre + corps, synchronisés avec la page courante. Mise à l'échelle
   /// selon la largeur (`scale`) pour ne jamais déborder, même à 320 px.
-  Widget _textBlock(BuildContext context, ColorScheme scheme, double scale, {bool alignEnd = false}) {
+  Widget _textBlock(
+    BuildContext context,
+    ColorScheme scheme,
+    double scale, {
+    bool alignEnd = false,
+  }) {
     final titleSize = (30 * scale).clamp(22.0, 30.0);
     final bodySize = (16 * scale).clamp(13.0, 16.0);
 
@@ -332,7 +337,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   /// Points de progression (page active allongée), tactiles (≥ 36 px).
   Widget _dots(ColorScheme scheme, {bool alignEnd = false}) {
     return Semantics(
-      label: uiCopy(context, 'Page ${_page + 1} sur ${_pages.length}', english: 'Page ${_page + 1} of ${_pages.length}'),
+      label: uiCopy(
+        context,
+        'Page ${_page + 1} sur ${_pages.length}',
+        english: 'Page ${_page + 1} of ${_pages.length}',
+      ),
       child: Row(
         mainAxisAlignment: alignEnd
             ? MainAxisAlignment.start
@@ -364,7 +373,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Bouton principal (hauteur 56, rayon 18, largeur selon le conteneur).
-  Widget _mainButton(BuildContext context, ColorScheme scheme, {bool padded = true}) {
+  Widget _mainButton(
+    BuildContext context,
+    ColorScheme scheme, {
+    bool padded = true,
+  }) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: padded ? 20 : 0),
       child: Material(
@@ -379,7 +392,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             width: double.infinity,
             child: Center(
               child: Text(
-                _isLast ? uiCopy(context, 'Commencer') : uiCopy(context, 'Suivant'),
+                _isLast
+                    ? uiCopy(context, 'Commencer')
+                    : uiCopy(context, 'Suivant'),
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -395,7 +410,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Lien « J'ai déjà un compte » (page 3 uniquement).
-  Widget _accountLink(BuildContext context, ColorScheme scheme, {bool alignEnd = false}) {
+  Widget _accountLink(
+    BuildContext context,
+    ColorScheme scheme, {
+    bool alignEnd = false,
+  }) {
     return Align(
       alignment: alignEnd ? Alignment.centerLeft : Alignment.center,
       child: TextButton(

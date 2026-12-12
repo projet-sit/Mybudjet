@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 
 import '../../core/widgets/app_feedback.dart';
-import '../../core/widgets/app_logo.dart';
 import '../../providers/auth_provider.dart';
 import '../../l10n/ui_copy.dart';
 import '../../services/auth_repository.dart';
@@ -44,10 +43,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    await ref.read(authControllerProvider.notifier).login(
-          phone: _identifier.text.trim(),
-          password: _password.text,
-        );
+    await ref
+        .read(authControllerProvider.notifier)
+        .login(phone: _identifier.text.trim(), password: _password.text);
     if (!mounted) return;
     final result = ref.read(authControllerProvider);
     if (!result.hasError && result.hasValue) {
@@ -59,7 +57,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final error = ref.read(authControllerProvider).error;
     if (error is! DioException) return false;
     final data = error.response?.data;
-    return data is Map && data['error'] is Map &&
+    return data is Map &&
+        data['error'] is Map &&
         (data['error'] as Map)['code'] == 'EMAIL_NOT_VERIFIED';
   }
 
@@ -67,12 +66,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final email = _identifier.text.trim();
     if (!email.contains('@') || _password.text.isEmpty) return;
     try {
-      final challenge = await ref.read(authControllerProvider.notifier)
+      final challenge = await ref
+          .read(authControllerProvider.notifier)
           .resendVerificationForAccount(email: email, password: _password.text);
       if (mounted) await context.push('/verify-email', extra: challenge);
     } catch (error) {
       if (mounted) {
-        showErrorSnackBar(context, uiCopy(context, AuthController.messageFrom(error)));
+        showErrorSnackBar(
+          context,
+          uiCopy(context, AuthController.messageFrom(error)),
+        );
       }
     }
   }
@@ -81,7 +84,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final state = ref.watch(authControllerProvider);
-    final message = state.hasError ? AuthController.messageFrom(state.error!) : '';
+    final message = state.hasError
+        ? AuthController.messageFrom(state.error!)
+        : '';
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -95,18 +100,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Center(child: AppLogo(size: 72)),
-                      const SizedBox(height: 22),
-                      Text(uiCopy(context, 'Bon retour !'), textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+                      Text(
+                        uiCopy(context, 'Bon retour !'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
                       const SizedBox(height: 8),
-                      Text(uiCopy(context, 'Connecte-toi pour retrouver ton budget.'), textAlign: TextAlign.center,
-                          style: TextStyle(color: scheme.onSurfaceVariant)),
+                      Text(
+                        uiCopy(
+                          context,
+                          'Connecte-toi pour retrouver ton budget.',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
                       const SizedBox(height: 30),
                       TextFormField(
                         controller: _identifier,
                         keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.username, AutofillHints.email],
+                        autofillHints: const [
+                          AutofillHints.username,
+                          AutofillHints.email,
+                        ],
                         textInputAction: TextInputAction.next,
                         autocorrect: false,
                         key: const ValueKey('auth_identifier_field'),
@@ -115,7 +131,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           prefixIcon: Icon(Icons.person_outline),
                         ),
                         validator: (value) => (value ?? '').trim().isEmpty
-                            ? uiCopy(context, 'Saisis ton e-mail ou ton téléphone')
+                            ? uiCopy(
+                                context,
+                                'Saisis ton e-mail ou ton téléphone',
+                              )
                             : null,
                       ),
                       const SizedBox(height: 14),
@@ -125,33 +144,55 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         autofillHints: const [AutofillHints.password],
                         key: const ValueKey('auth_password_field'),
                         textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => state.isLoading ? null : _submit(),
+                        onFieldSubmitted: (_) =>
+                            state.isLoading ? null : _submit(),
                         decoration: InputDecoration(
                           labelText: uiCopy(context, 'Mot de passe'),
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
-                            tooltip: _obscure ? uiCopy(context, 'Afficher le mot de passe') : uiCopy(context, 'Masquer le mot de passe'),
-                            onPressed: () => setState(() => _obscure = !_obscure),
-                            icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                            tooltip: _obscure
+                                ? uiCopy(context, 'Afficher le mot de passe')
+                                : uiCopy(context, 'Masquer le mot de passe'),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
-                        validator: (value) => (value ?? '').isEmpty ? uiCopy(context, 'Saisis ton mot de passe') : null,
+                        validator: (value) => (value ?? '').isEmpty
+                            ? uiCopy(context, 'Saisis ton mot de passe')
+                            : null,
                       ),
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: state.isLoading ? null : () => context.go('/forgot-password'),
+                          onPressed: state.isLoading
+                              ? null
+                              : () => context.go('/forgot-password'),
                           child: Text(uiCopy(context, 'Mot de passe oublié ?')),
                         ),
                       ),
                       if (message.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text(uiCopy(context, message), textAlign: TextAlign.center,
-                            style: TextStyle(color: scheme.error)),
+                        Text(
+                          uiCopy(context, message),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: scheme.error),
+                        ),
                         if (_emailNeedsVerification)
                           TextButton(
-                            onPressed: state.isLoading ? null : _resendVerification,
-                            child: Text(uiCopy(context, 'Renvoyer le code de vérification')),
+                            onPressed: state.isLoading
+                                ? null
+                                : _resendVerification,
+                            child: Text(
+                              uiCopy(
+                                context,
+                                'Renvoyer le code de vérification',
+                              ),
+                            ),
                           ),
                       ],
                       const SizedBox(height: 8),
@@ -160,13 +201,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         child: FilledButton(
                           onPressed: state.isLoading ? null : _submit,
                           child: state.isLoading
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
                               : Text(uiCopy(context, 'Se connecter')),
                         ),
                       ),
                       const SizedBox(height: 16),
                       TextButton(
-                        onPressed: state.isLoading ? null : () => context.go('/register'),
+                        onPressed: state.isLoading
+                            ? null
+                            : () => context.go('/register'),
                         child: Text(uiCopy(context, 'Créer un compte')),
                       ),
                     ],

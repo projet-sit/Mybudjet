@@ -48,7 +48,9 @@ Future<void> _bootstrap() async {
     SharedPreferences.getInstance(),
   ]);
   final prefs = results[3] as SharedPreferences;
-  final onboardingSeen = prefs.getBool(OnboardingSeenNotifier.key) ?? false;
+  // Existing installs stored only `onboarding_seen`. A changed onboarding
+  // version gets one fresh presentation without replaying it on every update.
+  final onboardingSeen = OnboardingSeenNotifier.hasSeenCurrentVersion(prefs);
   // Espace déjà choisi, lu AVANT runApp : la sélection ne réapparaît jamais et
   // l'utilisateur entre directement dans son espace (personnel / entreprise).
   final activeSpace = prefs.getString(ActiveSpaceNotifier.key);
@@ -59,7 +61,7 @@ Future<void> _bootstrap() async {
   runApp(
     ProviderScope(
       overrides: [
-        // L'onboarding est lu ici : jamais d'affichage au-delà de la 1re ouverture.
+        // L'onboarding n'est affiché qu'une fois par version publiée.
         onboardingSeenProvider.overrideWith(
           () => OnboardingSeenNotifier(onboardingSeen),
         ),

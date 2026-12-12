@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/widgets/app_logo.dart';
 import '../../l10n/ui_copy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_repository.dart';
@@ -28,6 +27,7 @@ class _EmailVerificationScreenState
   Timer? _ticker;
   bool _busy = false;
   String? _error;
+
   /// `_error` porte un message informatif (code renvoyé) et non une erreur.
   bool _errorIsInfo = false;
   int _secondsLeft = 60;
@@ -166,8 +166,7 @@ class _EmailVerificationScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: AppLogo(size: 72)),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   Text(
                     uiCopy(context, 'Vérifiez votre adresse e-mail'),
                     textAlign: TextAlign.center,
@@ -180,7 +179,8 @@ class _EmailVerificationScreenState
                     uiCopy(
                       context,
                       'Nous avons envoyé un code à 6 chiffres à ${_challenge.destination}.',
-                      english: 'We sent a 6-digit code to ${_challenge.destination}.',
+                      english:
+                          'We sent a 6-digit code to ${_challenge.destination}.',
                     ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -241,7 +241,9 @@ class _EmailVerificationScreenState
                               height: 22,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Text(uiCopy(context, 'Vérifier mon adresse e-mail')),
+                          : Text(
+                              uiCopy(context, 'Vérifier mon adresse e-mail'),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -249,12 +251,21 @@ class _EmailVerificationScreenState
                     onPressed: _busy || _secondsLeft > 0 ? null : _resend,
                     child: Text(
                       _secondsLeft > 0
-                          ? uiCopy(context, 'Renvoyer le code dans ${_secondsLeft}s', english: 'Resend code in ${_secondsLeft}s')
+                          ? uiCopy(
+                              context,
+                              'Renvoyer le code dans ${_secondsLeft}s',
+                              english: 'Resend code in ${_secondsLeft}s',
+                            )
                           : uiCopy(context, 'Renvoyer le code'),
                     ),
                   ),
                   Text(
-                    uiCopy(context, 'Le code est valable 10 minutes. Ne le partagez avec personne.', english: 'The code is valid for 10 minutes. Do not share it with anyone.'),
+                    uiCopy(
+                      context,
+                      'Le code est valable 10 minutes. Ne le partagez avec personne.',
+                      english:
+                          'The code is valid for 10 minutes. Do not share it with anyone.',
+                    ),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,

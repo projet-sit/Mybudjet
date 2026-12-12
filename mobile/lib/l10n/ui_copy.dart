@@ -3,8 +3,11 @@ import 'package:flutter/widgets.dart';
 /// Translates legacy French UI copy while screens migrate to generated ARB
 /// messages. Do not pass user-provided values or server data to this helper.
 String uiCopy(BuildContext context, String french, {String? english}) =>
-    uiCopyLang(french, Localizations.localeOf(context).languageCode,
-        english: english);
+    uiCopyLang(
+      french,
+      Localizations.localeOf(context).languageCode,
+      english: english,
+    );
 
 /// Variante sans [BuildContext] du même dictionnaire (export PDF, appels
 /// réseau), pour le code qui ne dispose pas d'un contexte localisé.
@@ -44,29 +47,38 @@ final _frenchToEnglish = <String, String>{
   'À quoi sert un portefeuille ?': 'What is a wallet for?',
   'Opérations': 'Transactions',
   'Tout': 'All',
+  'Tes informations': 'Your details',
+  'Sécurise ton compte': 'Secure your account',
   'Épargne': 'Savings',
   'Restaurer l’opération supprimée ?': 'Restore deleted transaction?',
   'Aucune opération trouvée': 'No transactions found',
   'Aucune opération trouvée pour': 'No transactions found for',
-  'Ajoute ta première dépense ou ton premier revenu.': 'Add your first expense or income.',
+  'Ajoute ta première dépense ou ton premier revenu.':
+      'Add your first expense or income.',
   'Aujourd\'hui': 'Today',
   'Hier': 'Yesterday',
   'Nouvelle opération récurrente': 'New recurring transaction',
   'Aucune opération récurrente.': 'No recurring transactions yet.',
   'Enregistrer cette échéance ?': 'Record this due item?',
   'Prochaine échéance': 'Next due item',
-  'Une vraie opération sera créée dans ton historique.': 'A real transaction will be added to your history.',
+  'Une vraie opération sera créée dans ton historique.':
+      'A real transaction will be added to your history.',
   'Opération enregistrée': 'Transaction saved',
   'Opération récurrente ajoutée': 'Recurring transaction added',
   'Rappel supprimé': 'Reminder deleted',
-  'Les opérations déjà enregistrées dans ton historique sont conservées. Seul le rappel sera supprimé.': 'Transactions already recorded in your history will be kept. Only the reminder will be deleted.',
-  'Sert de rappel : chaque échéance sera confirmée avant d’être enregistrée.': 'This is a reminder: each due item must be confirmed before it is recorded.',
+  'Les opérations déjà enregistrées dans ton historique sont conservées. Seul le rappel sera supprimé.':
+      'Transactions already recorded in your history will be kept. Only the reminder will be deleted.',
+  'Sert de rappel : chaque échéance sera confirmée avant d’être enregistrée.':
+      'This is a reminder: each due item must be confirmed before it is recorded.',
   'Indique une catégorie': 'Enter a category',
   'Échéance': 'Due',
   'Prochaine :': 'Next:',
-  'La suppression efface définitivement le compte et les données associées.': 'Deleting your account permanently removes it and its associated data.',
-  'Tes données resteront enregistrées sur le serveur.': 'Your data will remain saved on the server.',
-  'Ces informations proviennent de ton compte de connexion.': 'This information comes from your sign-in account.',
+  'La suppression efface définitivement le compte et les données associées.':
+      'Deleting your account permanently removes it and its associated data.',
+  'Tes données resteront enregistrées sur le serveur.':
+      'Your data will remain saved on the server.',
+  'Ces informations proviennent de ton compte de connexion.':
+      'This information comes from your sign-in account.',
   'Utilisateur MYBUDGET': 'MYBUDGET user',
   'Compte Personnel': 'Personal account',
   'Type de compte': 'Account type',
@@ -76,7 +88,8 @@ final _frenchToEnglish = <String, String>{
   'Modifier le mot de passe': 'Change password',
   'Confirmer le nouveau mot de passe': 'Confirm new password',
   'Supprimer définitivement le compte ?': 'Permanently delete account?',
-  'Cette action supprimera le compte et ses données. Elle est irréversible.': 'This will delete the account and its data. This cannot be undone.',
+  'Cette action supprimera le compte et ses données. Elle est irréversible.':
+      'This will delete the account and its data. This cannot be undone.',
   'Montant invalide': 'Invalid amount',
   'Montant trop élevé — tu as': 'Amount is too high — your balance is',
   'Épargne totale': 'Total savings',
@@ -88,7 +101,8 @@ final _frenchToEnglish = <String, String>{
   'Aucun budget défini': 'No budget set',
   'Aucun budget défini pour cette période': 'No budget set for this period',
   'Aucun portefeuille actif.': 'No active wallet.',
-  'Aucun compte créé\nCrée votre premier compte pour commencer': 'No account yet\nCreate your first account to get started',
+  'Aucun compte créé\nCrée votre premier compte pour commencer':
+      'No account yet\nCreate your first account to get started',
   'Aucun collaborateur pour le moment.': 'No collaborators yet.',
   'Aucun devis ou facture': 'No quotes or invoices',
   'Aucun paiement pour le moment.': 'No payments yet.',
@@ -102,7 +116,8 @@ final _frenchToEnglish = <String, String>{
   'Budget de la semaine': 'Weekly budget',
   'Budget du mois': 'Monthly budget',
   'Budget hebdomadaire': 'Weekly budget',
-  'Budget indisponible pour cette période.': 'Budget unavailable for this period.',
+  'Budget indisponible pour cette période.':
+      'Budget unavailable for this period.',
   'Budget mensuel': 'Monthly budget',
   'Budgets': 'Budgets',
   'Carte': 'Card',
@@ -165,15 +180,19 @@ final _frenchToEnglish = <String, String>{
   'Chaque semaine': 'Weekly',
   'Heure': 'Time',
   'Historique des alertes financières': 'Financial alert history',
-  'Historique des notifications indisponible.': 'Notification history is unavailable.',
+  'Historique des notifications indisponible.':
+      'Notification history is unavailable.',
   'Ignorer': 'Dismiss',
   'Langue': 'Language',
-  'Le code est valable 10 minutes. Ne le partagez avec personne.': 'The code is valid for 10 minutes. Do not share it with anyone.',
+  'Le code est valable 10 minutes. Ne le partagez avec personne.':
+      'The code is valid for 10 minutes. Do not share it with anyone.',
   'Le nom est obligatoire': 'Name is required',
   'Le nom est trop long': 'The name is too long',
-  'Le nom doit faire entre 2 et 30 caractères': 'The name must be between 2 and 30 characters',
+  'Le nom doit faire entre 2 et 30 caractères':
+      'The name must be between 2 and 30 characters',
   'Les mots de passe ne correspondent pas': 'Passwords do not match',
-  'Lettres, chiffres, espaces, apostrophes et tirets uniquement': 'Use only letters, numbers, spaces, apostrophes, and hyphens',
+  'Lettres, chiffres, espaces, apostrophes et tirets uniquement':
+      'Use only letters, numbers, spaces, apostrophes, and hyphens',
   'Limite': 'Limit',
   'Marquer comme lue': 'Mark as read',
   'Mettre à jour': 'Update',
@@ -246,18 +265,23 @@ final _frenchToEnglish = <String, String>{
   'Renommer': 'Rename',
   'Renommer la catégorie': 'Rename category',
   'Cette action est définitive.': 'This action is permanent.',
-  'Les opérations existantes seront conservées et réaffectées à « Autres ».': 'Existing transactions will be kept and moved to “Other”.',
+  'Les opérations existantes seront conservées et réaffectées à « Autres ».':
+      'Existing transactions will be kept and moved to “Other”.',
   'Donne un nom au compte': 'Give the account a name',
   'Montant d’ouverture invalide': 'Invalid opening balance',
-  'Le solde d’ouverture est le montant déjà présent sur ce compte.': 'The opening balance is the amount already in this account.',
+  'Le solde d’ouverture est le montant déjà présent sur ce compte.':
+      'The opening balance is the amount already in this account.',
   'Disponible': 'Available',
-  'Tu pourras le recréer à tout moment.': 'You can create it again at any time.',
+  'Tu pourras le recréer à tout moment.':
+      'You can create it again at any time.',
   'Créer mon portefeuille': 'Create my wallet',
   'Supprimer cette notification ?': 'Delete this notification?',
-  'Les alertes de budget apparaîtront ici et se mettront à jour en temps réel.': 'Budget alerts will appear here and update in real time.',
+  'Les alertes de budget apparaîtront ici et se mettront à jour en temps réel.':
+      'Budget alerts will appear here and update in real time.',
   'Une erreur est survenue': 'Something went wrong',
   'Supprimer cette opération ?': 'Delete this transaction?',
-  'Tes données restent enregistrées sur ton compte.': 'Your data stays saved to your account.',
+  'Tes données restent enregistrées sur ton compte.':
+      'Your data stays saved to your account.',
   'Nom du portefeuille (Mon budget)': 'Wallet name (My budget)',
   'Changer de devise': 'Change currency',
   'Nom de catégorie obligatoire': 'Category name is required',
@@ -265,22 +289,28 @@ final _frenchToEnglish = <String, String>{
   'Renvoyer le code': 'Resend code',
   'Vérifiez votre adresse e-mail': 'Verify your email address',
   'Lire la politique de confidentialité': 'Read the privacy policy',
-  'J\'accepte les conditions d\'utilisation et la politique de confidentialité': 'I agree to the terms of use and privacy policy',
+  'J\'accepte les conditions d\'utilisation et la politique de confidentialité':
+      'I agree to the terms of use and privacy policy',
   'Afficher le mot de passe': 'Show password',
   'Masquer le mot de passe': 'Hide password',
   'Afficher la confirmation du mot de passe': 'Show password confirmation',
   'Masquer la confirmation du mot de passe': 'Hide password confirmation',
   'À renforcer': 'Fair',
   'Correct': 'Good',
-  '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).': 'At least 10 characters, including an uppercase letter, a lowercase letter and a number (72 bytes maximum).',
+  '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).':
+      'At least 10 characters, including an uppercase letter, a lowercase letter and a number (72 bytes maximum).',
   'Quelques informations pour commencer.': 'A few details to get started.',
   'Disponible même sans internet': 'Available offline',
-  'Notez vos opérations hors-ligne : tout se synchronise dès que le réseau revient, et vos données restent privées.': 'Record transactions offline. They sync when you reconnect, and your data stays private.',
+  'Notez vos opérations hors-ligne : tout se synchronise dès que le réseau revient, et vos données restent privées.':
+      'Record transactions offline. They sync when you reconnect, and your data stays private.',
   'Gardez le contrôle de votre budget': 'Stay in control of your budget',
-  "Fixez des budgets par catégorie, suivez vos objectifs d'épargne et repartez à zéro chaque mois.": 'Set category budgets, track savings goals, and start fresh each month.',
+  "Fixez des budgets par catégorie, suivez vos objectifs d'épargne et repartez à zéro chaque mois.":
+      'Set category budgets, track savings goals, and start fresh each month.',
   'Notez vos dépenses en quelques secondes': 'Record expenses in seconds',
-  'Ajoutez une dépense ou un revenu, et voyez tout de suite combien il vous reste.': 'Add an expense or income and immediately see how much you have left.',
-  'Illustration disponible même sans internet': 'Illustration: available offline',
+  'Ajoutez une dépense ou un revenu, et voyez tout de suite combien il vous reste.':
+      'Add an expense or income and immediately see how much you have left.',
+  'Illustration disponible même sans internet':
+      'Illustration: available offline',
   'Illustration budget et contrôle': 'Illustration: budget tracking',
   'Illustration note de dépenses': 'Illustration: record expenses',
   'Commencer': 'Get started',
@@ -289,7 +319,8 @@ final _frenchToEnglish = <String, String>{
   'Sombre': 'Dark',
   'Supprimer': 'Delete',
   'Supprimer cette catégorie ?': 'Delete this category?',
-  'Supprimer cette opération récurrente ?': 'Delete this recurring transaction?',
+  'Supprimer cette opération récurrente ?':
+      'Delete this recurring transaction?',
   'Supprimer définitivement': 'Delete permanently',
   'Supprimer définitivement ?': 'Delete permanently?',
   'Supprimer sans télécharger': 'Delete without downloading',
@@ -301,7 +332,8 @@ final _frenchToEnglish = <String, String>{
   'Tout récupérer ?': 'Withdraw everything?',
   'Tout voir': 'See all',
   'Type': 'Type',
-  'Un budget existe déjà pour chaque catégorie.': 'There is already a budget for every category.',
+  'Un budget existe déjà pour chaque catégorie.':
+      'There is already a budget for every category.',
   'Un budget utilise cette catégorie': 'A budget uses this category',
   'Vérification e-mail': 'Email verification',
   'Vérifier mon adresse e-mail': 'Verify my email address',
@@ -310,15 +342,21 @@ final _frenchToEnglish = <String, String>{
   'Bienvenue sur MyBudget': 'Welcome to MyBudget',
   'English': 'English',
   'Commençons par ton budget': 'Let’s start with your budget',
-  'Touche le bouton + en haut pour créer ton premier budget.': 'Tap + above to create your first budget.',
+  'Touche le bouton + en haut pour créer ton premier budget.':
+      'Tap + above to create your first budget.',
   'Ajustement enregistré hors-ligne': 'Adjustment saved offline',
   'Enregistrement impossible': 'Could not save',
-  'Suppression enregistrée hors-ligne — synchronisation dès le retour du réseau': 'Deletion saved offline — it will sync when you are back online',
-  'Budget enregistré hors-ligne — synchronisation dès le retour du réseau': 'Budget saved offline — it will sync when you are back online',
-  'Limite enregistrée hors-ligne — synchronisation dès le retour du réseau': 'Limit saved offline — it will sync when you are back online',
+  'Suppression enregistrée hors-ligne — synchronisation dès le retour du réseau':
+      'Deletion saved offline — it will sync when you are back online',
+  'Budget enregistré hors-ligne — synchronisation dès le retour du réseau':
+      'Budget saved offline — it will sync when you are back online',
+  'Limite enregistrée hors-ligne — synchronisation dès le retour du réseau':
+      'Limit saved offline — it will sync when you are back online',
   'Synchronisation indisponible — réessayez': 'Sync unavailable — try again',
-  'Envoi impossible. Réessaie dans un instant.': 'Could not send. Try again in a moment.',
-  'Code incorrect ou expiré. Vérifie le code reçu et réessaie.': 'The code is incorrect or expired. Check the code and try again.',
+  'Envoi impossible. Réessaie dans un instant.':
+      'Could not send. Try again in a moment.',
+  'Code incorrect ou expiré. Vérifie le code reçu et réessaie.':
+      'The code is incorrect or expired. Check the code and try again.',
   'Champ obligatoire': 'Required field',
   'Créer mon espace entreprise': 'Create my business space',
   'Créer une facture': 'Create an invoice',

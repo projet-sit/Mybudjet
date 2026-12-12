@@ -16,14 +16,14 @@ void main() {
     expect(find.text('Full name'), findsOneWidget);
     expect(find.text('Email address'), findsOneWidget);
     expect(find.text('Confirm password'), findsOneWidget);
+    expect(find.byIcon(Icons.person_add_alt_1_rounded), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
   });
 
   testWidgets('refuse en ligne les mots de passe dépassant 72 octets', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      localizedApp(home: const RegisterScreen()),
-    );
+    await tester.pumpWidget(localizedApp(home: const RegisterScreen()));
 
     await tester.enterText(
       find.byKey(const ValueKey('auth_password_field')),

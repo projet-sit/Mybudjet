@@ -33,32 +33,34 @@ bool _isInAutofillGroup(Finder field) {
 void main() {
   setUpAll(setUpEnv);
 
-  testWidgets('connexion : identifiant et mot de passe participent à l’autofill', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      ProviderScope(child: localizedApp(home: const LoginScreen())),
-    );
-    // L'état d'authentification peut rester « en cours » (aucune session) et
-    // faire tourner un indicateur en boucle : on borne les frames.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+  testWidgets(
+    'connexion : identifiant et mot de passe participent à l’autofill',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        ProviderScope(child: localizedApp(home: const LoginScreen())),
+      );
+      // L'état d'authentification peut rester « en cours » (aucune session) et
+      // faire tourner un indicateur en boucle : on borne les frames.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-    final identifier = find.byKey(const ValueKey('auth_identifier_field'));
-    final password = find.byKey(const ValueKey('auth_password_field'));
+      final identifier = find.byKey(const ValueKey('auth_identifier_field'));
+      final password = find.byKey(const ValueKey('auth_password_field'));
 
-    expect(
-      _textField(tester, identifier).autofillHints,
-      containsAll(<String>[AutofillHints.username, AutofillHints.email]),
-    );
-    expect(
-      _textField(tester, password).autofillHints,
-      contains(AutofillHints.password),
-    );
-    expect(_isInAutofillGroup(identifier), isTrue);
-    expect(_isInAutofillGroup(password), isTrue);
-  });
+      expect(
+        _textField(tester, identifier).autofillHints,
+        containsAll(<String>[AutofillHints.username, AutofillHints.email]),
+      );
+      expect(
+        _textField(tester, password).autofillHints,
+        contains(AutofillHints.password),
+      );
+      expect(_isInAutofillGroup(identifier), isTrue);
+      expect(_isInAutofillGroup(password), isTrue);
+      expect(find.byType(Image), findsNothing);
+    },
+  );
 
   testWidgets('inscription : les quatre champs participent à l’autofill', (
     tester,
@@ -73,9 +75,10 @@ void main() {
         'auth_password_field',
         'auth_confirmation_field',
       ])
-        key: _textField(tester, find.byKey(ValueKey(key)))
-            .autofillHints
-            ?.join(','),
+        key: _textField(
+          tester,
+          find.byKey(ValueKey(key)),
+        ).autofillHints?.join(','),
     };
 
     expect(fields['auth_name_field'], contains(AutofillHints.name));
@@ -91,17 +94,18 @@ void main() {
     );
   });
 
-  testWidgets('mot de passe oublié : e-mail et nouveau mot de passe autofillables', (
-    tester,
-  ) async {
-    await tester.pumpWidget(localizedApp(home: const ForgotPasswordScreen()));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'mot de passe oublié : e-mail et nouveau mot de passe autofillables',
+    (tester) async {
+      await tester.pumpWidget(localizedApp(home: const ForgotPasswordScreen()));
+      await tester.pumpAndSettle();
 
-    final email = find.byType(TextFormField).first;
-    expect(
-      _textField(tester, email).autofillHints,
-      contains(AutofillHints.email),
-    );
-    expect(_isInAutofillGroup(email), isTrue);
-  });
+      final email = find.byType(TextFormField).first;
+      expect(
+        _textField(tester, email).autofillHints,
+        contains(AutofillHints.email),
+      );
+      expect(_isInAutofillGroup(email), isTrue);
+    },
+  );
 }

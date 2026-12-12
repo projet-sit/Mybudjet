@@ -239,6 +239,25 @@ void main() {
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(OnboardingSeenNotifier.key), isTrue);
+      expect(
+        prefs.getInt(OnboardingSeenNotifier.versionKey),
+        OnboardingSeenNotifier.currentVersion,
+      );
+    });
+
+    test('legacy installs see the new onboarding once after upgrade', () async {
+      SharedPreferences.setMockInitialValues({
+        OnboardingSeenNotifier.key: true,
+      });
+      var prefs = await SharedPreferences.getInstance();
+      expect(OnboardingSeenNotifier.hasSeenCurrentVersion(prefs), isFalse);
+
+      await prefs.setInt(
+        OnboardingSeenNotifier.versionKey,
+        OnboardingSeenNotifier.currentVersion,
+      );
+      prefs = await SharedPreferences.getInstance();
+      expect(OnboardingSeenNotifier.hasSeenCurrentVersion(prefs), isTrue);
     });
   });
 
@@ -714,10 +733,7 @@ class _IntegrationApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
-    return localizedRouterApp(
-      routerConfig: router,
-      themeMode: ThemeMode.light,
-    );
+    return localizedRouterApp(routerConfig: router, themeMode: ThemeMode.light);
   }
 }
 

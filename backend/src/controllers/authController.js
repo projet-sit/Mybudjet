@@ -82,7 +82,16 @@ async function verifyRegistrationCode(req, res, next) {
 async function login(req, res, next) {
   try {
     const { email, phone, password } = parseBody(req.body, ['email', 'phone', 'password']);
-    const { user, tokens } = await authService.login({ email, phone, password });
+    const { user, tokens } = await authService.login({
+      email,
+      phone,
+      password,
+      requestInfo: {
+        ip: req.ip || req.socket?.remoteAddress || '',
+        country: req.get('cf-ipcountry') || '',
+        userAgent: req.get('user-agent') || '',
+      },
+    });
     return success(res, { user, tokens });
   } catch (err) {
     return next(err);

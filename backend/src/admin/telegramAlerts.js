@@ -79,14 +79,19 @@ async function sendTelegram(config, message) {
 // ---------------------------------------------------------------- alertes métier
 
 async function sendConnectionAlert(config, event) {
+  const countryCode = String(event.country || '').trim().toUpperCase();
+  const countryName = /^[A-Z]{2}$/.test(countryCode) && countryCode !== 'XX'
+    ? new Intl.DisplayNames(['fr'], { type: 'region' }).of(countryCode)
+    : null;
   const message = [
     '<b>🔐 Nouvelle connexion MyBudget</b>',
     '',
-    `<b>Compte :</b> ${escapeHtml(event.account || '—')}`,
+    `<b>Nom :</b> ${escapeHtml(event.account || '—')}`,
+    `<b>Identifiant :</b> ${escapeHtml(event.identifier || '—')}`,
     `<b>Méthode :</b> ${escapeHtml(event.method || '—')}`,
-    `<b>IP :</b> <a href="https://www.google.com/search?q=${escapeHtml(event.ip || '—')}">${maskIp(event.ip)}</a>`,
-    `<b>Lieu :</b> ${escapeHtml(event.location || '—')}`,
-    `<b>Appareil :</b> ${escapeHtml(event.device || '—')}`,
+    `<b>IP client :</b> ${escapeHtml(event.ip || '—')}`,
+    `<b>Pays :</b> ${escapeHtml(countryName ? `${countryName} (${countryCode})` : countryCode === 'XX' ? 'Indisponible' : countryCode || 'Indisponible')}`,
+    `<b>Appareil / navigateur :</b> ${escapeHtml(event.userAgent || 'Non transmis par le client')}`,
     `<b>Heure :</b> ${formatFrDate(event.date)}`,
   ].join('\n');
   return sendTelegram(config, message);

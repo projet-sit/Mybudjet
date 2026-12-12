@@ -380,7 +380,7 @@ async function verifyRegistrationCode({ challengeId, code }) {
   return { user: result.user, tokens };
 }
 
-async function login({ email, phone, password }) {
+async function login({ email, phone, password, requestInfo = {} }) {
   // Connexion par téléphone (nouveau) ou e-mail (anciens comptes).
   const identifier = String(phone || email || '').trim();
   const pass = String(password || '');
@@ -425,11 +425,12 @@ async function login({ email, phone, password }) {
   const tokens = await issueTokens(user.id, { recordLogin: true });
   void sendConnectionAlert({
     account: user.display_name || identifier,
+    identifier: user.email || user.phone || identifier,
     school: '—',
     method: phone ? 'phone_password' : 'email_password',
-    ip: '—',
-    location: '—',
-    device: 'App mobile / Web',
+    ip: requestInfo.ip || '—',
+    country: requestInfo.country || '—',
+    userAgent: requestInfo.userAgent || '—',
     date: new Date().toISOString(),
   }).catch(() => {});
   return { user: userRepository.toPublicUser(user), tokens };

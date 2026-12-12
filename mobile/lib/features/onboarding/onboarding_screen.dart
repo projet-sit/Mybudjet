@@ -116,17 +116,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             // Densité verticale (petits écrans : réduit les espacements).
             final vScale = (height / 620).clamp(0.75, 1.0);
 
-            return SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: height),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxWidth),
-                    child: isLandscape
-                        ? _landscapeLayout(scheme, height)
-                        : _portraitLayout(scheme, height, scale, vScale),
-                  ),
-                ),
+            return Center(
+              child: SizedBox(
+                width: width >= 720 ? maxWidth : width,
+                height: height,
+                child: isLandscape
+                    ? _landscapeLayout(scheme, height)
+                    : _portraitLayout(scheme, height, scale, vScale),
               ),
             );
           },
@@ -146,55 +142,72 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   ) {
     double g(double value) => value * vScale;
 
-    final panelH = (height * 0.32).clamp(150.0, 340.0);
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _headerRow(context, scheme, padded: true),
-        _illustrationPanel(height: panelH),
-        SizedBox(height: g(12)),
-        _textBlock(context, scheme, scale),
-        SizedBox(height: g(12)),
-        _dots(scheme),
-        SizedBox(height: g(12)),
-        _mainButton(context, scheme),
-        if (_isLast) _accountLink(context, scheme),
-        SizedBox(height: g(10)),
-      ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: Column(
+        children: [
+          _headerRow(context, scheme, padded: true),
+          Expanded(
+            flex: 5,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: _illustrationPanel(),
+            ),
+          ),
+          SizedBox(height: g(16)),
+          _textBlock(context, scheme, scale),
+          SizedBox(height: g(12)),
+          _dots(scheme),
+          SizedBox(height: g(8)),
+          _mainButton(context, scheme),
+          if (_isLast) _accountLink(context, scheme),
+          SizedBox(height: g(4)),
+        ],
+      ),
     );
   }
 
   /// Paysage (téléphone peu haut) : illustration à gauche, textes et action à droite.
   /// Les textes et l'en-tête se mettent à l'échelle selon la hauteur disponible.
   Widget _landscapeLayout(ColorScheme scheme, double height) {
-    final panelH = (height * 0.76).clamp(190.0, 372.0);
-    final textScale = (height / 470).clamp(0.78, 1.0);
+    final compact = height < 400;
+    final textScale = (height / 470).clamp(0.68, 1.0);
     double g(double value) => value * ((height / 420).clamp(0.72, 1.0));
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const SizedBox(width: 16),
-        _illustrationPanel(width: panelH * 0.92, height: panelH),
+        Expanded(flex: 5, child: _illustrationPanel()),
         Expanded(
+          flex: 5,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _headerRow(context, scheme, padded: false, height: 44),
+                _headerRow(
+                  context,
+                  scheme,
+                  padded: false,
+                  height: compact ? 36 : 44,
+                ),
                 SizedBox(height: g(2)),
                 _textBlock(context, scheme, textScale, alignEnd: true),
-                SizedBox(height: g(12)),
-                _dots(scheme, alignEnd: true),
-                SizedBox(height: g(12)),
-                _mainButton(context, scheme, padded: false),
+                SizedBox(height: g(compact ? 3 : 12)),
+                _dots(scheme, alignEnd: true, compact: compact),
+                SizedBox(height: g(compact ? 3 : 12)),
+                _mainButton(context, scheme, padded: false, compact: compact),
                 if (_isLast)
                   Padding(
-                    padding: EdgeInsets.only(top: g(4)),
-                    child: _accountLink(context, scheme, alignEnd: true),
+                    padding: EdgeInsets.only(top: g(compact ? 0 : 4)),
+                    child: _accountLink(
+                      context,
+                      scheme,
+                      alignEnd: true,
+                      compact: compact,
+                    ),
                   ),
               ],
             ),
@@ -253,7 +266,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   /// Panneau d'illustration (dégradé, rayon 32). S'adapte au cadre obtenu :
   /// sa largeur/hauteur est passée par le parent.
-  Widget _illustrationPanel({double? width, required double height}) {
+  Widget _illustrationPanel({double? width, double? height}) {
     return Container(
       width: width,
       height: height,
@@ -293,8 +306,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     double scale, {
     bool alignEnd = false,
   }) {
-    final titleSize = (30 * scale).clamp(22.0, 30.0);
-    final bodySize = (16 * scale).clamp(13.0, 16.0);
+    final titleSize = (30 * scale).clamp(18.0, 30.0);
+    final bodySize = (16 * scale).clamp(11.0, 16.0);
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
@@ -335,7 +348,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   /// Points de progression (page active allongée), tactiles (≥ 36 px).
-  Widget _dots(ColorScheme scheme, {bool alignEnd = false}) {
+  Widget _dots(
+    ColorScheme scheme, {
+    bool alignEnd = false,
+    bool compact = false,
+  }) {
     return Semantics(
       label: uiCopy(
         context,
@@ -353,7 +370,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               behavior: HitTestBehavior.opaque,
               child: Container(
                 width: 36,
-                height: 32,
+                height: compact ? 24 : 32,
                 alignment: Alignment.center,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 260),
@@ -377,6 +394,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     BuildContext context,
     ColorScheme scheme, {
     bool padded = true,
+    bool compact = false,
   }) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: padded ? 20 : 0),
@@ -388,7 +406,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           onTap: _isLast ? () => _complete('/register') : _next,
           splashColor: Colors.white24,
           child: SizedBox(
-            height: 56,
+            height: compact ? 46 : 56,
             width: double.infinity,
             child: Center(
               child: Text(
@@ -414,14 +432,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     BuildContext context,
     ColorScheme scheme, {
     bool alignEnd = false,
+    bool compact = false,
   }) {
     return Align(
       alignment: alignEnd ? Alignment.centerLeft : Alignment.center,
       child: TextButton(
         onPressed: () => _complete('/login'),
         style: TextButton.styleFrom(
-          minimumSize: const Size(200, 44),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          minimumSize: Size(200, compact ? 34 : 44),
+          textStyle: TextStyle(
+            fontSize: compact ? 12 : 14,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         child: Text(uiCopy(context, "J'ai déjà un compte")),
       ),

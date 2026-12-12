@@ -9,29 +9,22 @@ import '../../core/utils/category_names.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/dashboard.dart';
 import '../../providers/transaction_provider.dart';
-import '../../providers/wallet_provider.dart';
+import '../../widgets/period_selector_bar.dart';
 
 /// Statistiques (maquette « MyBudget ») : période, totaux, histogramme,
 /// répartition par catégorie, épargne du mois.
 class StatsScreen extends ConsumerWidget {
   const StatsScreen({super.key});
 
-  static const _periods = [
-    ('Semaine', 'week'),
-    ('Mois', 'month'),
-    ('Année', 'year'),
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final state = ref.watch(statsControllerProvider);
-    final wallet = ref.watch(walletControllerProvider).value;
 
     return Scaffold(
       appBar: AppBar(title: Text(uiCopy(context, 'Statistiques'))),
       body: state.when(
-        skipLoadingOnReload: true,
+        skipLoadingOnReload: false,
         skipLoadingOnRefresh: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -46,11 +39,8 @@ class StatsScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: () => ref
-                      .read(statsControllerProvider.notifier)
-                      .setPeriod(
-                        ref.read(statsControllerProvider.notifier).period,
-                      ),
+                  onPressed: () =>
+                      ref.read(statsControllerProvider.notifier).refresh(),
                   child: Text(uiCopy(context, 'Réessayer')),
                 ),
               ],
@@ -69,29 +59,12 @@ class StatsScreen extends ConsumerWidget {
 
           return RefreshIndicator(
             onRefresh: () async {
-              await ref
-                  .read(statsControllerProvider.notifier)
-                  .setPeriod(ref.read(statsControllerProvider.notifier).period);
+              await ref.read(statsControllerProvider.notifier).refresh();
             },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
-                Row(
-                  children: [
-                    for (final (label, value) in _periods)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: _chip(
-                          context,
-                      uiCopy(context, label),
-                          stats.period == value,
-                          () => ref
-                              .read(statsControllerProvider.notifier)
-                              .setPeriod(value),
-                        ),
-                      ),
-                  ],
-                ),
+                const PeriodSelectorBar(),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -133,7 +106,14 @@ class StatsScreen extends ConsumerWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          uiCopy(context, 'Moyenne : {amount} / jour', english: 'Average: {amount} / day').replaceAll('{amount}', formatMoneyCurrent(stats.averageDaily)),
+                          uiCopy(
+                            context,
+                            'Moyenne : {amount} / jour',
+                            english: 'Average: {amount} / day',
+                          ).replaceAll(
+                            '{amount}',
+                            formatMoneyCurrent(stats.averageDaily),
+                          ),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -165,10 +145,12 @@ class StatsScreen extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: scheme.outline),
                   ),
-                  child: buckets.isEmpty
+                  child:
+                      buckets.isEmpty ||
+                          buckets.every((bucket) => bucket.value == 0)
                       ? Center(
                           child: Text(
-                            uiCopy(context, 'Pas encore de dépenses sur la période'),
+                            uiCopy(context, 'Aucune donnée disponible'),
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,
@@ -318,7 +300,7 @@ class StatsScreen extends ConsumerWidget {
                               ),
                             ),
                             Text(
-                              formatMoneyCurrent(wallet?.savingsAmount ?? 0),
+                              formatMoneyCurrent(stats.periodSavings),
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w900,
@@ -327,26 +309,6 @@ class StatsScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            uiCopy(context, 'Reste à dépenser'),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Text(
-                            formatMoneyCurrent(wallet?.available ?? 0),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),
@@ -372,7 +334,9 @@ class StatsScreen extends ConsumerWidget {
       final date = chunk.first.date;
       final parsed = DateTime.tryParse(date);
       final label = parsed != null
-          ? DateFormatUtil.formatDayMonth(parsed.toLocal())
+          ? DateFormatUtil.formatDayMonth(
+              DateTime(parsed.year, parsed.month, parsed.day),
+            )
           : date;
       result.add((label: label, value: total));
     }
@@ -386,36 +350,6 @@ class StatsScreen extends ConsumerWidget {
         fontSize: 14,
         fontWeight: FontWeight.w800,
         color: Theme.of(context).colorScheme.onSurface,
-      ),
-    );
-  }
-
-  Widget _chip(
-    BuildContext context,
-    String label,
-    bool selected,
-    VoidCallback onTap,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: selected ? scheme.primary : scheme.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? scheme.primary : scheme.outline),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-          ),
-        ),
       ),
     );
   }

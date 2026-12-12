@@ -20,7 +20,11 @@ const requireWalletId = (req) => {
 // Phase 6 — tableau de bord
 router.get('/:walletId/dashboard', async (req, res, next) => {
   try {
-    const data = await statsService.dashboard(req.uid, requireWalletId(req));
+    const data = await statsService.dashboard(
+      req.uid,
+      requireWalletId(req),
+      req.query || {},
+    );
     return success(res, data);
   } catch (err) {
     return next(err);

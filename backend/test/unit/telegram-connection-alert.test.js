@@ -2,11 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const https = require('node:https');
 const { EventEmitter } = require('node:events');
-const { sendConnectionAlert } = require('../../src/admin/telegramAlerts');
+const { sendConnectionAlert, sendRegistrationAlert, parseUserAgent, isPublicIp } = require('../../src/admin/telegramAlerts');
 const authService = require('../../src/services/authService');
 const authController = require('../../src/controllers/authController');
 
-test('connection alert includes the account and available client location and device details', async (t) => {
+test('connection alert includes structured account and parsed device details', async (t) => {
   const originalRequest = https.request;
   let sentMessage = '';
 
@@ -34,7 +34,7 @@ test('connection alert includes the account and available client location and de
     method: 'email_password',
     ip: '203.0.113.42',
     country: 'BJ',
-    device: 'iPhone 15',
+    device: 'iPhone',
     userAgent: 'MyBudget/1.0 (iOS 18; iPhone 15)',
     date: '2026-12-12T12:00:00.000Z',
   });
@@ -42,13 +42,64 @@ test('connection alert includes the account and available client location and de
   assert.equal(delivered, true);
   assert.match(sentMessage, /Amina Test/);
   assert.match(sentMessage, /amina@example\.test/);
-  assert.match(sentMessage, /203\.0\.113\.42/);
-  assert.match(sentMessage, /BJ/);
-  assert.match(sentMessage, /iPhone 15/);
-  assert.match(sentMessage, /MyBudget\/1\.0 \(iOS 18; iPhone 15\)/);
+  assert.match(sentMessage, /Indisponible \(IP locale ou non publique\)/);
+  assert.match(sentMessage, /Bénin \(estimation IP\)/);
+  assert.match(sentMessage, /iPhone/);
+  assert.match(sentMessage, /Application Mes Budgets/);
+  assert.match(sentMessage, /Africa\/Porto-Novo/);
+  assert.doesNotMatch(sentMessage, /access-secret-123|refresh-secret-123|password-secret-123|cookie-secret-123|otp-secret-123/i);
 });
 
-test('login controller forwards the client IP, country, and user agent to the auth service', async (t) => {
+test('registration notification is sent to the configured admin and never invents device or location data', async (t) => {
+  const originalRequest = https.request;
+  let requestBody;
+  https.request = (options, onResponse) => {
+    const request = new EventEmitter();
+    request.end = (body) => {
+      requestBody = { options, message: JSON.parse(body.toString()) };
+      const response = new EventEmitter();
+      response.statusCode = 200;
+      onResponse(response);
+      response.emit('data', Buffer.from('{"ok":true}'));
+      response.emit('end');
+    };
+    request.destroy = () => {};
+    return request;
+  };
+  t.after(() => { https.request = originalRequest; });
+
+  const delivered = await sendRegistrationAlert({
+    telegramBotToken: 'test-token',
+    telegramAdminChatId: 'private-admin-chat',
+  }, {
+    account: 'Amina Test', email: 'amina@example.test', userId: 'user-42',
+    method: 'E-mail + mot de passe', ip: '8.8.8.8',
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+    date: '2026-12-12T12:00:00.000Z',
+  });
+
+  assert.equal(delivered, true);
+  assert.equal(requestBody.message.chat_id, 'private-admin-chat');
+  assert.match(requestBody.message.text, /NOUVELLE INSCRIPTION/);
+  assert.match(requestBody.message.text, /amina@example\.test/);
+  assert.match(requestBody.message.text, /user-42/);
+  assert.match(requestBody.message.text, /Pixel 8/);
+  assert.match(requestBody.message.text, /Chrome/);
+  assert.match(requestBody.message.text, /Android/);
+  assert.match(requestBody.message.text, /Inscription réussie/);
+  assert.doesNotMatch(requestBody.message.text, /passwordHash|token|secret|cookie|OTP/);
+});
+
+test('user-agent parsing reports only detectable details and identifies non-public IPs', () => {
+  assert.deepEqual(parseUserAgent('MyBudget/1.0 (iOS 18; iPhone 15)'), {
+    os: 'iOS', browser: 'Application Mes Budgets', platform: 'Mobile', model: 'iPhone 15',
+  });
+  assert.equal(isPublicIp('8.8.8.8'), true);
+  assert.equal(isPublicIp('10.0.0.2'), false);
+  assert.equal(isPublicIp('203.0.113.42'), false);
+});
+
+test('login controller forwards the client IP and user agent but ignores an untrusted country header', async (t) => {
   const originalLogin = authService.login;
   let loginArgs;
   authService.login = async (args) => {
@@ -76,8 +127,9 @@ test('login controller forwards the client IP, country, and user agent to the au
 
   assert.deepEqual(loginArgs.requestInfo, {
     ip: '203.0.113.42',
-    country: 'BJ',
     userAgent: 'MyBudget/1.0 (iOS 18; iPhone 15)',
+    country: '',
+    location: '',
   });
   assert.equal(response.success, true);
 });

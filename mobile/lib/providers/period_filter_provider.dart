@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum PeriodMode { weekly, monthly }
 
@@ -14,8 +15,11 @@ class PeriodFilterState {
         return DateTime(anchorDate.year, anchorDate.month, 1);
       case PeriodMode.weekly:
         final diff = anchorDate.weekday - DateTime.monday;
-        final d = anchorDate.subtract(Duration(days: diff));
-        return DateTime(d.year, d.month, d.day);
+        return DateTime(
+          anchorDate.year,
+          anchorDate.month,
+          anchorDate.day - diff,
+        );
     }
   }
 
@@ -31,6 +35,21 @@ class PeriodFilterState {
 
   String get startIso => _iso(startDate);
   String get endIso => _iso(endDate);
+
+  String toStorageValue() => '${mode.name}|${_iso(anchorDate)}';
+
+  static PeriodFilterState? fromStorageValue(String? value) {
+    if (value == null) return null;
+    final parts = value.split('|');
+    if (parts.length != 2 || parts[1].length != 10) return null;
+    final mode = PeriodMode.values.where((item) => item.name == parts[0]);
+    final anchor = DateTime.tryParse(parts[1]);
+    if (mode.isEmpty || anchor == null) return null;
+    return PeriodFilterState(
+      mode: mode.first,
+      anchorDate: DateTime(anchor.year, anchor.month, anchor.day),
+    );
+  }
 
   bool containsDate(String isoDate) {
     if (isoDate.length < 10) return false;
@@ -136,8 +155,15 @@ class PeriodFilterState {
 }
 
 class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
+  PeriodFilterNotifier([this._initial]);
+
+  static const storageKey = 'selected_period_v1';
+  final PeriodFilterState? _initial;
+  Future<void> _writeQueue = Future<void>.value();
+
   @override
   PeriodFilterState build() {
+    if (_initial case final initial?) return initial;
     final now = DateTime.now();
     return PeriodFilterState(
       mode: PeriodMode.monthly,
@@ -147,6 +173,7 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
 
   void setMode(PeriodMode mode) {
     state = state.copyWith(mode: mode);
+    _persist();
   }
 
   void previousPeriod() {
@@ -159,10 +186,10 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
             1,
           ),
         );
+        _persist();
       case PeriodMode.weekly:
-        state = state.copyWith(
-          anchorDate: state.anchorDate.subtract(const Duration(days: 7)),
-        );
+        state = state.copyWith(anchorDate: _shiftCalendarDays(-7));
+        _persist();
     }
   }
 
@@ -176,16 +203,17 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
             1,
           ),
         );
+        _persist();
       case PeriodMode.weekly:
-        state = state.copyWith(
-          anchorDate: state.anchorDate.add(const Duration(days: 7)),
-        );
+        state = state.copyWith(anchorDate: _shiftCalendarDays(7));
+        _persist();
     }
   }
 
   void goToToday() {
     final now = DateTime.now();
     state = state.copyWith(anchorDate: DateTime(now.year, now.month, now.day));
+    _persist();
   }
 
   void selectMonth(int year, int month) {
@@ -193,6 +221,23 @@ class PeriodFilterNotifier extends Notifier<PeriodFilterState> {
       mode: PeriodMode.monthly,
       anchorDate: DateTime(year, month, 1),
     );
+    _persist();
+  }
+
+  DateTime _shiftCalendarDays(int days) => DateTime(
+    state.anchorDate.year,
+    state.anchorDate.month,
+    state.anchorDate.day + days,
+  );
+
+  void _persist() {
+    final value = state.toStorageValue();
+    _writeQueue = _writeQueue
+        .then((_) async {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(storageKey, value);
+        })
+        .catchError((_) {});
   }
 }
 

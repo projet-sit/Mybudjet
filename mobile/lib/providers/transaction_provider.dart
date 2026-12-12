@@ -812,22 +812,39 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
 
   @override
   Future<DashboardData?> build() async {
+    final period = ref.watch(periodFilterProvider);
+    final periodKey =
+        '_${period.periodTypeApi}_${period.startIso}_${period.endIso}';
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return null;
-    final cachedRaw = await CacheService.instance.loadDashboard(wallet.id);
+    final cachedRaw = await CacheService.instance.loadDashboard(
+      wallet.id,
+      periodKey: periodKey,
+    );
     if (cachedRaw != null) {
       // Cache affiché immédiatement ; revalidation en arrière-plan.
-      unawaited(_refreshFromNetwork(wallet.id, cachedRaw));
+      unawaited(_refreshFromNetwork(wallet.id, cachedRaw, period));
       unawaited(_flushOutboxQuietly());
       final fromCache = _fromCache(wallet.id, cachedRaw);
       return fromCache.withLatest(
-        await Outbox.instance.applyOverlay(fromCache.latestTransactions),
+        (await Outbox.instance.applyOverlay(
+          fromCache.latestTransactions,
+        )).where((tx) => period.containsDate(tx.date)).toList(),
       );
     }
     unawaited(_flushOutboxQuietly());
     try {
-      final data = await DataRepository.instance.dashboard(wallet.id);
-      await CacheService.instance.saveDashboard(wallet.id, data);
+      final data = await DataRepository.instance.dashboard(
+        wallet.id,
+        periodType: period.periodTypeApi,
+        dateFrom: period.startIso,
+        dateTo: period.endIso,
+      );
+      await CacheService.instance.saveDashboard(
+        wallet.id,
+        data,
+        periodKey: periodKey,
+      );
       return data;
     } catch (_) {
       // Aucun cache et backend injoignable : l'écran affiche l'erreur + réessayer.
@@ -838,15 +855,36 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
   Future<void> _refreshFromNetwork(
     String walletId,
     Map<String, dynamic> cachedRaw,
+    PeriodFilterState period,
   ) async {
+    final periodKey =
+        '_${period.periodTypeApi}_${period.startIso}_${period.endIso}';
     try {
-      final data = await DataRepository.instance.dashboard(walletId);
-      await CacheService.instance.saveDashboard(walletId, data);
-      state = AsyncData(data);
+      final data = await DataRepository.instance.dashboard(
+        walletId,
+        periodType: period.periodTypeApi,
+        dateFrom: period.startIso,
+        dateTo: period.endIso,
+      );
+      await CacheService.instance.saveDashboard(
+        walletId,
+        data,
+        periodKey: periodKey,
+      );
+      if (_isCurrentPeriod(period)) state = AsyncData(data);
     } catch (_) {
       // Backend injoignable : le cache déjà affiché reste la donnée de référence.
-      state = AsyncData(_fromCache(walletId, cachedRaw));
+      if (_isCurrentPeriod(period)) {
+        state = AsyncData(_fromCache(walletId, cachedRaw));
+      }
     }
+  }
+
+  bool _isCurrentPeriod(PeriodFilterState period) {
+    final current = ref.read(periodFilterProvider);
+    return current.mode == period.mode &&
+        current.startIso == period.startIso &&
+        current.endIso == period.endIso;
   }
 
   DashboardData _fromCache(String walletId, Map<String, dynamic> cached) {
@@ -879,19 +917,32 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
   }
 
   Future<void> refresh() async {
-    // Pas d'AsyncLoading : les données en cache restent affichées pendant la
-    // revalidation (repli cache instantané). Se termine toujours.
+    final period = ref.read(periodFilterProvider);
+    final periodKey =
+        '_${period.periodTypeApi}_${period.startIso}_${period.endIso}';
     final wallet = ref.read(walletControllerProvider).value;
     state = await AsyncValue.guard(() async {
       if (wallet == null) {
         return build();
       }
       try {
-        final data = await DataRepository.instance.dashboard(wallet.id);
-        await CacheService.instance.saveDashboard(wallet.id, data);
+        final data = await DataRepository.instance.dashboard(
+          wallet.id,
+          periodType: period.periodTypeApi,
+          dateFrom: period.startIso,
+          dateTo: period.endIso,
+        );
+        await CacheService.instance.saveDashboard(
+          wallet.id,
+          data,
+          periodKey: periodKey,
+        );
         return data;
       } catch (_) {
-        final raw = await CacheService.instance.loadDashboard(wallet.id);
+        final raw = await CacheService.instance.loadDashboard(
+          wallet.id,
+          periodKey: periodKey,
+        );
         if (raw != null) return _fromCache(wallet.id, raw);
         rethrow;
       }
@@ -906,27 +957,22 @@ final dashboardControllerProvider =
 
 /// Phase 8 — statistiques.
 class StatsController extends AsyncNotifier<StatsData?> {
-  String period = 'month';
-
   @override
   Future<StatsData?> build() async {
+    final period = ref.watch(periodFilterProvider);
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return null;
-    return DataRepository.instance.stats(wallet.id, period: period);
+    return DataRepository.instance.stats(
+      wallet.id,
+      periodType: period.periodTypeApi,
+      dateFrom: period.startIso,
+      dateTo: period.endIso,
+    );
   }
 
-  Future<void> setPeriod(String p) async {
-    period = p;
-    final previous = state.value;
-    try {
-      state = AsyncData(await build());
-    } catch (_) {
-      if (previous != null) {
-        state = AsyncData(previous);
-      } else {
-        rethrow;
-      }
-    }
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(build);
   }
 }
 
@@ -1033,7 +1079,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
         periodType: period.periodTypeApi,
         startDate: period.startIso,
         endDate: period.endIso,
-        isRecurring: true,
+        isRecurring: false,
         categoryId: categoryId,
       );
     } on DioException catch (e) {
@@ -1068,7 +1114,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
             'periodType': period.periodTypeApi,
             'startDate': period.startIso,
             'endDate': period.endIso,
-            'isRecurring': true,
+            'isRecurring': false,
             'categoryId': ?categoryId,
           },
           createdAt: DateTime.now(),

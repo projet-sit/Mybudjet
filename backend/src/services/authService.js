@@ -9,14 +9,65 @@ const tokenRepository = require('../repositories/tokenRepository');
 const { query, withTransaction } = require('../config/db');
 const emailDeliveryService = require('./emailDeliveryService');
 const { readAdminConfig } = require('../admin/config');
-const { sendTelegram } = require('../admin/alerts');
-const { sendRegistrationAlert, sendConnectionAlert, sendSecurityAlert } = require('../admin/telegramAlerts');
+const { sendRegistrationAlert, sendConnectionAlert, sendSecurityAlert, parseUserAgent } = require('../admin/telegramAlerts');
+let lastLoginFingerprintCleanup = 0;
 
-function notifyAdminNewUser(user) {
-  try {
-    const contact = user.email || user.phone || '—';
-    void sendTelegram(readAdminConfig(), `Nouvelle inscription MyBudget : ${user.displayName || user.display_name || 'Utilisateur'} (${contact}).`).catch(() => {});
-  } catch (_) { /* best-effort notification */ }
+function notifyTelegram(send) {
+  if (env.nodeEnv === 'test') return;
+  try { void send(readAdminConfig()).catch(() => {}); } catch (_) { /* best effort */ }
+}
+
+function registrationEvent(user, requestInfo = {}) {
+  const agent = parseUserAgent(requestInfo.userAgent);
+  return {
+    account: user.displayName || user.display_name || 'Indisponible',
+    email: user.email || 'Indisponible',
+    userId: String(user.id || 'Indisponible'),
+    method: user.email ? 'E-mail + mot de passe' : 'Téléphone + mot de passe',
+    accountType: 'Personnel',
+    status: 'Compte vérifié et actif',
+    ip: requestInfo.ip,
+    country: requestInfo.country,
+    location: requestInfo.location,
+    device: agent.model,
+    browser: agent.browser,
+    os: agent.os,
+    platform: agent.platform,
+    date: new Date().toISOString(),
+  };
+}
+
+async function recordLoginFingerprints(userId, requestInfo) {
+  const secret = env.jwt.secret;
+  if (!secret) return { newIp: false, newDevice: false };
+  if (Date.now() - lastLoginFingerprintCleanup > 24 * 60 * 60 * 1000) {
+    await query('DELETE FROM user_login_fingerprints WHERE expires_at <= now()');
+    lastLoginFingerprintCleanup = Date.now();
+  }
+  const agent = parseUserAgent(requestInfo.userAgent);
+  const values = [
+    ['ip', String(requestInfo.ip || '').trim()],
+    ['device', [agent.os, agent.platform, agent.browser, agent.model || ''].join('|')],
+  ];
+  const result = { newIp: false, newDevice: false };
+  for (const [kind, value] of values) {
+    if (!value || value === 'Indisponible') continue;
+    const fingerprint = crypto.createHmac('sha256', secret).update(`${userId}:${kind}:${value}`).digest('hex');
+    const previous = await query(
+      'SELECT fingerprint_hash, expires_at FROM user_login_fingerprints WHERE user_id = $1 AND fingerprint_type = $2',
+      [userId, kind],
+    );
+    const existed = previous.rows[0] && new Date(previous.rows[0].expires_at) > new Date();
+    result[kind === 'ip' ? 'newIp' : 'newDevice'] = Boolean(existed && previous.rows[0].fingerprint_hash !== fingerprint);
+    await query(
+      `INSERT INTO user_login_fingerprints (user_id, fingerprint_type, fingerprint_hash, observed_at, expires_at)
+       VALUES ($1, $2, $3, now(), now() + interval '90 days')
+       ON CONFLICT (user_id, fingerprint_type) DO UPDATE
+       SET fingerprint_hash = EXCLUDED.fingerprint_hash, observed_at = now(), expires_at = EXCLUDED.expires_at`,
+      [userId, kind, fingerprint],
+    );
+  }
+  return result;
 }
 
 const BCRYPT_ROUNDS = 10;
@@ -49,7 +100,7 @@ function clean(name) {
   return String(name || '').trim().replace(/\s+/g, ' ');
 }
 
-async function register({ displayName, email, phone, password }) {
+async function register({ displayName, email, phone, password, requestInfo = {} }) {
   const name = clean(displayName);
   const mail = String(email || '').trim().toLowerCase() || null;
   const tel = String(phone || '').trim();
@@ -93,7 +144,8 @@ async function register({ displayName, email, phone, password }) {
   const passwordHash = await bcrypt.hash(pass, BCRYPT_ROUNDS);
   const user = await userRepository.create({ displayName: name, email: mail, phone: tel || null, passwordHash });
   const tokens = await issueTokens(user.id, { recordLogin: false });
-  notifyAdminNewUser(user);
+  const event = registrationEvent(user, requestInfo);
+  notifyTelegram((config) => sendRegistrationAlert(config, event));
   return { user, tokens };
 }
 
@@ -217,15 +269,6 @@ async function requestRegistrationCode(input) {
   }
   try {
     const result = await deliverRegistrationCode({ challengeId, name, email: mail, code, expiresAt });
-    void sendRegistrationAlert({
-      account: name,
-      school: '—',
-      method: 'email',
-      ip: '—',
-      location: '—',
-      device: 'App mobile / Web',
-      date: new Date().toISOString(),
-    }).catch(() => {});
     return result;
   } catch (error) {
     await query('UPDATE registration_otp_challenges SET consumed_at = now() WHERE id = $1', [challengeId]);
@@ -315,7 +358,7 @@ async function resendVerificationForAccount({ email, password }) {
   });
 }
 
-async function verifyRegistrationCode({ challengeId, code }) {
+async function verifyRegistrationCode({ challengeId, code, requestInfo = {} }) {
   const id = String(challengeId || '');
   const entered = String(code || '').trim();
   if (!/^[0-9a-f-]{36}$/i.test(id) || !/^\d{6}$/.test(entered)) {
@@ -376,7 +419,8 @@ async function verifyRegistrationCode({ challengeId, code }) {
     throw ApiError.conflict('OTP_INVALID', 'Code incorrect. Vérifie le code reçu et réessaie.');
   }
   const tokens = await issueTokens(result.user.id, { recordLogin: false });
-  notifyAdminNewUser(result.user);
+  const event = registrationEvent(result.user, requestInfo);
+  notifyTelegram((config) => sendRegistrationAlert(config, event));
   return { user: result.user, tokens };
 }
 
@@ -391,27 +435,15 @@ async function login({ email, phone, password, requestInfo = {} }) {
 
   const user = await userRepository.findByIdentifier(identifier);
   if (!user) {
-    void sendSecurityAlert({
-      type: 'Connexion échouée (compte inconnu)',
-      details: `Tentative de connexion avec ${identifier}`,
-      account: identifier,
-      ip: '—',
-      location: '—',
-      date: new Date().toISOString(),
-    }).catch(() => {});
+    const event = { type: 'Échec de connexion', details: 'Identifiant inconnu', account: identifier.slice(0, 120), ip: requestInfo.ip, userAgent: requestInfo.userAgent, date: new Date().toISOString() };
+    notifyTelegram((config) => sendSecurityAlert(config, event));
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
 
   const match = await bcrypt.compare(pass, user.password_hash);
   if (!match) {
-    void sendSecurityAlert({
-      type: 'Connexion échouée (mot de passe invalide)',
-      details: `Tentative de connexion pour le compte ${identifier}`,
-      account: user.display_name || identifier,
-      ip: '—',
-      location: '—',
-      date: new Date().toISOString(),
-    }).catch(() => {});
+    const event = { type: 'Échec de connexion', details: 'Mot de passe incorrect', account: user.display_name || identifier, ip: requestInfo.ip, userAgent: requestInfo.userAgent, date: new Date().toISOString() };
+    notifyTelegram((config) => sendSecurityAlert(config, event));
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
 
@@ -423,16 +455,18 @@ async function login({ email, phone, password, requestInfo = {} }) {
     throw ApiError.unauthorized('Numéro (ou e-mail) ou mot de passe incorrect');
   }
   const tokens = await issueTokens(user.id, { recordLogin: true });
-  void sendConnectionAlert({
-    account: user.display_name || identifier,
-    identifier: user.email || user.phone || identifier,
-    school: '—',
-    method: phone ? 'phone_password' : 'email_password',
-    ip: requestInfo.ip || '—',
-    country: requestInfo.country || '—',
-    userAgent: requestInfo.userAgent || '—',
-    date: new Date().toISOString(),
-  }).catch(() => {});
+  let fingerprintChanges = { newIp: false, newDevice: false };
+  try { fingerprintChanges = await recordLoginFingerprints(user.id, requestInfo); } catch (_) { /* notification must not interrupt login */ }
+  const connectionEvent = {
+    ...registrationEvent(user, requestInfo),
+    eventTitle: 'Nouvelle connexion',
+    eventName: 'Nouvelle connexion',
+    status: 'Connexion réussie',
+    result: 'Réussi',
+    method: phone ? 'Téléphone + mot de passe' : 'E-mail + mot de passe',
+    ...fingerprintChanges,
+  };
+  notifyTelegram((config) => sendConnectionAlert(config, connectionEvent));
   return { user: userRepository.toPublicUser(user), tokens };
 }
 
@@ -522,7 +556,7 @@ async function forgotPassword({ email }) {
   return { delivered: 'accepted' };
 }
 
-async function resetPassword({ email, token, newPassword }) {
+async function resetPassword({ email, token, newPassword, requestInfo = {} }) {
   const pass = String(newPassword || '');
   validatePassword(pass, 'newPassword');
   const mail = String(email || '').trim().toLowerCase();
@@ -547,6 +581,14 @@ async function resetPassword({ email, token, newPassword }) {
   await tokenRepository.markResetTokenUsed(row.token_hash);
   // Sécurité : révoquer toutes les sessions existantes après un changement de mot de passe.
   await tokenRepository.revokeAllRefreshTokens(row.user_id);
+  notifyTelegram((config) => sendSecurityAlert(config, {
+    type: 'Réinitialisation du mot de passe réussie',
+    details: 'Les sessions existantes ont été révoquées.',
+    account: user.display_name || user.email,
+    ip: requestInfo.ip,
+    userAgent: requestInfo.userAgent,
+    date: new Date().toISOString(),
+  }));
   return true;
 }
 

@@ -84,7 +84,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           const SizedBox(height: 14),
           Expanded(
             child: budgetsState.when(
-              skipLoadingOnReload: true,
+              skipLoadingOnReload: false,
               skipLoadingOnRefresh: true,
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Center(
@@ -94,7 +94,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        uiCopy(context, TransactionsController.messageFrom(error)),
+                        uiCopy(
+                          context,
+                          TransactionsController.messageFrom(error),
+                        ),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: scheme.error),
                       ),
@@ -133,12 +136,25 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            uiCopy(context, 'Touche le bouton + en haut pour créer ton premier budget.'),
+                            uiCopy(
+                              context,
+                              'Vous n\'avez pas encore défini votre budget pour ce mois. Commencez par organiser vos finances selon vos besoins.',
+                              english:
+                                  'You have not set a budget for this month yet. Start organizing your finances around your needs.',
+                            ),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,
                             ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: wallet == null
+                                ? null
+                                : _createBudgetDialog,
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text(uiCopy(context, 'Créer mon budget')),
                           ),
                         ],
                       ),
@@ -255,7 +271,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     value: 'edit',
                     child: Text(uiCopy(context, 'Modifier la limite')),
                   ),
-                  PopupMenuItem(value: 'delete', child: Text(uiCopy(context, 'Supprimer'))),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(uiCopy(context, 'Supprimer')),
+                  ),
                 ],
               ),
             ],
@@ -299,7 +318,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         ? '${uiCopy(context, 'Dépassement de')} ${formatMoneyCurrent(b.overage)}'
                         : b.alertLevel >= 100
                         ? uiCopy(context, 'Budget atteint')
-                        : uiCopy(context, 'Attention : ${b.alertLevel}% du budget utilisé', english: 'Warning: ${b.alertLevel}% of the budget used'),
+                        : uiCopy(
+                            context,
+                            'Attention : ${b.alertLevel}% du budget utilisé',
+                            english:
+                                'Warning: ${b.alertLevel}% of the budget used',
+                          ),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -370,7 +394,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(uiCopy(ctx, 'Supprimer le budget ${b.category} ?', english: 'Delete the ${b.category} budget?')),
+        title: Text(
+          uiCopy(
+            ctx,
+            'Supprimer le budget ${b.category} ?',
+            english: 'Delete the ${b.category} budget?',
+          ),
+        ),
         content: Text(uiCopy(ctx, 'Tu pourras le recréer à tout moment.')),
         actions: [
           TextButton(
@@ -396,16 +426,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         if (queued) {
           showInfoSnackBar(
             context,
-            uiCopy(context, 'Suppression enregistrée hors-ligne — synchronisation dès le retour du réseau'),
+            uiCopy(
+              context,
+              'Suppression enregistrée hors-ligne — synchronisation dès le retour du réseau',
+            ),
             icon: Icons.cloud_off_outlined,
           );
         } else {}
       } catch (e) {
         if (!mounted) return;
         showErrorSnackBar(
-        context,
-        uiCopy(context, TransactionsController.messageFrom(e)),
-      );
+          context,
+          uiCopy(context, TransactionsController.messageFrom(e)),
+        );
       }
     }
   }
@@ -424,7 +457,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final categories = ref.read(expenseCategoriesProvider);
     final available = categories.where((c) => !used.contains(c.name)).toList();
     if (available.isEmpty) {
-      showInfoSnackBar(context, uiCopy(context, 'Un budget existe déjà pour chaque catégorie.'));
+      showInfoSnackBar(
+        context,
+        uiCopy(context, 'Un budget existe déjà pour chaque catégorie.'),
+      );
       return;
     }
 
@@ -473,7 +509,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                               ),
                       ],
                       decoration: InputDecoration(
-                        hintText: '${uiCopy(dialogContext, 'Limite')} (${currencySymbol(currencyCode)})',
+                        hintText:
+                            '${uiCopy(dialogContext, 'Limite')} (${currencySymbol(currencyCode)})',
                       ),
                     ),
                   ],
@@ -516,16 +553,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         if (queued) {
           showInfoSnackBar(
             context,
-            uiCopy(context, 'Budget enregistré hors-ligne — synchronisation dès le retour du réseau'),
+            uiCopy(
+              context,
+              'Budget enregistré hors-ligne — synchronisation dès le retour du réseau',
+            ),
             icon: Icons.cloud_off_outlined,
           );
         } else {}
       } catch (e) {
         if (!mounted) return;
         showErrorSnackBar(
-        context,
-        uiCopy(context, TransactionsController.messageFrom(e)),
-      );
+          context,
+          uiCopy(context, TransactionsController.messageFrom(e)),
+        );
       }
     }
   }
@@ -544,7 +584,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(uiCopy(dialogContext, 'Budget ${b.category}', english: '${b.category} budget')),
+        title: Text(
+          uiCopy(
+            dialogContext,
+            'Budget ${b.category}',
+            english: '${b.category} budget',
+          ),
+        ),
         content: TextField(
           controller: controller,
           keyboardType: isXof
@@ -556,7 +602,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
           ],
           decoration: InputDecoration(
-            hintText: '${uiCopy(dialogContext, 'Nouvelle limite')} (${currencySymbol(code)})',
+            hintText:
+                '${uiCopy(dialogContext, 'Nouvelle limite')} (${currencySymbol(code)})',
           ),
         ),
         actions: [
@@ -582,16 +629,19 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           if (queued) {
             showInfoSnackBar(
               context,
-              uiCopy(context, 'Limite enregistrée hors-ligne — synchronisation dès le retour du réseau'),
+              uiCopy(
+                context,
+                'Limite enregistrée hors-ligne — synchronisation dès le retour du réseau',
+              ),
               icon: Icons.cloud_off_outlined,
             );
           } else {}
         } catch (e) {
           if (!mounted) return;
           showErrorSnackBar(
-        context,
-        uiCopy(context, TransactionsController.messageFrom(e)),
-      );
+            context,
+            uiCopy(context, TransactionsController.messageFrom(e)),
+          );
         }
       }
     }

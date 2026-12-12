@@ -37,6 +37,11 @@ final _frenchToEnglish = <String, String>{
   'Apparence': 'Appearance',
   'Aucune catégorie chargée': 'No categories loaded',
   'Aucune donnée': 'No data',
+  'Aucune donnée disponible': 'No data available',
+  'Aucune transaction pour cette période': 'No transactions for this period',
+  'Créer mon budget': 'Create my budget',
+  'Vous n\'avez pas encore défini votre budget pour ce mois. Commencez par organiser vos finances selon vos besoins.':
+      'You have not set a budget for this month yet. Start organizing your finances around your needs.',
   'Aucune dépense catégorisée': 'No categorized expenses',
   'Aucune notification pour le moment': 'No notifications yet',
   'Aucune opération': 'No transactions',

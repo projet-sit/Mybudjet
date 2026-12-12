@@ -409,11 +409,38 @@ test('transactions antidatées et budgets restent isolés par mois civil', async
   );
   assert.equal(previous.json.data.budgetSpent, 3000);
   assert.equal(current.json.data.budgetSpent, 7000);
-  const rolledBudget = current.json.data.budgets.find((budget) => budget.category === 'Transport');
-  assert.ok(rolledBudget, 'un budget récurrent est créé pour le mois suivant');
-  assert.equal(rolledBudget.limitAmount, 12000);
-  assert.equal(rolledBudget.spent, 0);
-  assert.equal(rolledBudget.remaining, 12000);
+  assert.equal(current.json.data.budgets.some((budget) => budget.category === 'Transport'), false,
+    'un budget récurrent ne doit pas être copié automatiquement dans le mois suivant');
+
+  const selectedStats = await api(
+    `/wallets/${walletId}/stats?periodType=monthly&dateFrom=${currentRange.startDate}&dateTo=${currentRange.endDate}`,
+    { token },
+  );
+  assert.equal(selectedStats.json.data.totals.periodExpenses, 7000);
+  assert.equal(selectedStats.json.data.byCategory.reduce((sum, item) => sum + item.total, 0), 7000);
+
+  const selectedDashboard = await api(
+    `/wallets/${walletId}/dashboard?periodType=monthly&dateFrom=${currentRange.startDate}&dateTo=${currentRange.endDate}`,
+    { token },
+  );
+  assert.equal(selectedDashboard.json.data.totals.expenses, 7000);
+  assert.ok(selectedDashboard.json.data.latestTransactions.every((tx) => tx.date >= currentRange.startDate && tx.date <= currentRange.endDate));
+
+  const emptyMonth = { startDate: '2025-02-01', endDate: '2025-02-28' };
+  const emptyStats = await api(
+    `/wallets/${walletId}/stats?periodType=monthly&dateFrom=${emptyMonth.startDate}&dateTo=${emptyMonth.endDate}`,
+    { token },
+  );
+  assert.equal(emptyStats.json.data.totals.periodExpenses, 0);
+  assert.equal(emptyStats.json.data.totals.periodIncomes, 0);
+  assert.deepEqual(emptyStats.json.data.byCategory, []);
+  assert.ok(emptyStats.json.data.dailySeries.every((point) => point.expenses === 0));
+
+  const emptyTransactions = await api(
+    `/wallets/${walletId}/transactions?all=1&dateFrom=${emptyMonth.startDate}&dateTo=${emptyMonth.endDate}`,
+    { token },
+  );
+  assert.equal(emptyTransactions.json.data.total, 0);
 });
 
 test('les statistiques hebdomadaires utilisent la semaine civile du lundi au dimanche', async () => {

@@ -69,6 +69,7 @@ class _EmailVerificationScreenState
           .read(authControllerProvider.notifier)
           .completeRegistration(session);
       if (!mounted) return;
+      // Offers the verified credentials to Android/iOS autofill for next login.
       TextInput.finishAutofillContext(shouldSave: true);
       context.go('/home');
     } catch (error) {

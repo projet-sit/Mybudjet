@@ -220,8 +220,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   Expanded(
                     child: Text(
                       offline
-                          ? uiCopy(context, 'Hors ligne — dernières données connues')
-                          : uiCopy(context, '${sync.pendingCount} opération${sync.pendingCount > 1 ? 's' : ''} en attente de synchronisation', english: '${sync.pendingCount} transaction${sync.pendingCount > 1 ? 's' : ''} waiting to sync'),
+                          ? uiCopy(
+                              context,
+                              'Hors ligne — dernières données connues',
+                            )
+                          : uiCopy(
+                              context,
+                              '${sync.pendingCount} opération${sync.pendingCount > 1 ? 's' : ''} en attente de synchronisation',
+                              english:
+                                  '${sync.pendingCount} transaction${sync.pendingCount > 1 ? 's' : ''} waiting to sync',
+                            ),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -254,7 +262,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           if (wallet != null)
             _HeroCard(
               wallet: wallet,
-              dashboard: dashboardState.value,
+              dashboard: dashboardState.isLoading ? null : dashboardState.value,
               animationTrigger:
                   mutationEvent?.walletId == wallet.id &&
                       mutationEvent?.newAvailable == wallet.available
@@ -268,8 +276,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             )
           else if (walletState.hasError)
             _ErrorCard(
-              message:
-                  uiCopy(context, 'Pas de connexion — impossible de récupérer tes données. Réessaie quand internet sera disponible.', english: 'No connection — your data could not be loaded. Try again when you are online.'),
+              message: uiCopy(
+                context,
+                'Pas de connexion — impossible de récupérer tes données. Réessaie quand internet sera disponible.',
+                english:
+                    'No connection — your data could not be loaded. Try again when you are online.',
+              ),
               onRetry: () =>
                   ref.read(walletControllerProvider.notifier).refresh(),
             )
@@ -335,7 +347,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 border: Border.all(color: scheme.outline),
               ),
               child: dashboardState.when(
-                skipLoadingOnReload: true,
+                skipLoadingOnReload: false,
                 skipLoadingOnRefresh: true,
                 loading: () => const Padding(
                   padding: EdgeInsets.all(24),
@@ -362,7 +374,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            uiCopy(context, 'Aucune opération pour le moment'),
+                            uiCopy(
+                              context,
+                              'Aucune transaction pour cette période',
+                              english: 'No transactions for this period',
+                            ),
                             style: TextStyle(
                               fontSize: 12,
                               color: scheme.onSurfaceVariant,
@@ -660,7 +676,7 @@ class _PeriodBudgetSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => state.when(
-    skipLoadingOnReload: true,
+    skipLoadingOnReload: false,
     skipLoadingOnRefresh: true,
     loading: () => const Padding(
       padding: EdgeInsets.symmetric(vertical: 18),
@@ -676,9 +692,14 @@ class _PeriodBudgetSection extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(uiCopy(context, 'Budget indisponible pour cette période.')),
+            child: Text(
+              uiCopy(context, 'Budget indisponible pour cette période.'),
+            ),
           ),
-          TextButton(onPressed: onRetry, child: Text(uiCopy(context, 'Réessayer'))),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(uiCopy(context, 'Réessayer')),
+          ),
         ],
       ),
     ),
@@ -803,10 +824,21 @@ class _BudgetCard extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(
                   totalBudget == 0
-                      ? uiCopy(context, 'Aucun budget défini pour cette période')
-                      : uiCopy(context, '${formatMoneyCurrent(spent)} dépensés sur ${formatMoneyCurrent(totalBudget)}', english: '${formatMoneyCurrent(spent)} spent out of ${formatMoneyCurrent(totalBudget)}'),
+                      ? uiCopy(
+                          context,
+                          'Vous n’avez pas encore défini votre budget pour ce mois. Commencez par organiser vos finances selon vos besoins.',
+                          english:
+                              'You have not set a budget for this month yet. Start organizing your finances around your needs.',
+                        )
+                      : uiCopy(
+                          context,
+                          '${formatMoneyCurrent(spent)} dépensés sur ${formatMoneyCurrent(totalBudget)}',
+                          english:
+                              '${formatMoneyCurrent(spent)} spent out of ${formatMoneyCurrent(totalBudget)}',
+                        ),
                   style: TextStyle(
                     fontSize: 11.5,
+                    height: 1.35,
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
@@ -822,26 +854,39 @@ class _BudgetCard extends ConsumerWidget {
                     ),
                   ),
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    totalBudget == 0
-                        ? uiCopy(context, 'Crée un budget pour suivre cette période')
-                        : '${uiCopy(context, 'Encore')} ${formatMoneyCurrent(remaining)}',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.primary,
+                if (totalBudget == 0)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () =>
+                          ref.read(shellTabProvider.notifier).set(2),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(uiCopy(context, 'Créer mon budget')),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(48, 40),
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${uiCopy(context, 'Encore')} ${formatMoneyCurrent(remaining)}',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.primary,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -999,7 +1044,10 @@ class _ErrorCard extends StatelessWidget {
         children: [
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: Text(uiCopy(context, 'Réessayer'))),
+          FilledButton(
+            onPressed: onRetry,
+            child: Text(uiCopy(context, 'Réessayer')),
+          ),
         ],
       ),
     );
@@ -1035,7 +1083,10 @@ class _NoWalletCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            uiCopy(context, "Combien d'argent as-tu actuellement à disposition ?"),
+            uiCopy(
+              context,
+              "Combien d'argent as-tu actuellement à disposition ?",
+            ),
             textAlign: TextAlign.center,
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),

@@ -20,10 +20,14 @@ class CacheService {
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
-  Future<void> saveDashboard(String walletId, DashboardData dashboard) async {
+  Future<void> saveDashboard(
+    String walletId,
+    DashboardData dashboard, {
+    String periodKey = '',
+  }) async {
     final prefs = await _prefs;
     await prefs.setString(
-      'cache_dashboard_$walletId',
+      'cache_dashboard_$walletId$periodKey',
       jsonEncode({
         'walletId': dashboard.walletId,
         'walletName': dashboard.walletName,
@@ -46,9 +50,12 @@ class CacheService {
     );
   }
 
-  Future<Map<String, dynamic>?> loadDashboard(String walletId) async {
+  Future<Map<String, dynamic>?> loadDashboard(
+    String walletId, {
+    String periodKey = '',
+  }) async {
     final prefs = await _prefs;
-    final raw = prefs.getString('cache_dashboard_$walletId');
+    final raw = prefs.getString('cache_dashboard_$walletId$periodKey');
     if (raw == null) return null;
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     // Compatibilité avec les anciens caches (champs récents absents).
@@ -205,6 +212,8 @@ class CacheService {
       'theme_mode',
       'language',
       'onboarding_seen',
+      'onboarding_version',
+      'selected_period_v1',
       'mybudget.session',
     };
     const accountPreferencePrefixes = [

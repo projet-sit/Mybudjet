@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -95,9 +94,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             password: _password.text,
             acceptedTerms: _accepted,
           );
-      // Le formulaire d'inscription est encore actif : on propose dès maintenant
-      // au gestionnaire du système d'enregistrer les identifiants saisis.
-      if (mounted) TextInput.finishAutofillContext(shouldSave: true);
+      // Keep the autofill context open through email verification. The system
+      // password manager is asked to save only after the account is activated.
       if (mounted) await context.push('/verify-email', extra: challenge);
     } catch (error) {
       if (mounted) {

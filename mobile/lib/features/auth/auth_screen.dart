@@ -49,6 +49,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (!mounted) return;
     final result = ref.read(authControllerProvider);
     if (!result.hasError && result.hasValue) {
+      // The password is saved by the OS password manager, never by the app.
       TextInput.finishAutofillContext(shouldSave: true);
     }
   }

@@ -29,6 +29,29 @@ void main() {
     expect(state.endIso, '2024-03-31');
   });
 
+  test('period identity and persisted selection include year and month', () {
+    final november = PeriodFilterState.fromStorageValue('monthly|2026-11-01')!;
+    expect(november.startIso, '2026-11-01');
+    expect(november.endIso, '2026-11-30');
+    expect(november.toStorageValue(), 'monthly|2026-11-01');
+
+    final december = PeriodFilterNotifier(november);
+    final container = ProviderContainer(
+      overrides: [periodFilterProvider.overrideWith(() => december)],
+    );
+    addTearDown(container.dispose);
+    container.read(periodFilterProvider.notifier).nextPeriod();
+    expect(container.read(periodFilterProvider).startIso, '2026-12-01');
+    container.read(periodFilterProvider.notifier).nextPeriod();
+    final january = container.read(periodFilterProvider);
+    expect(january.startIso, '2027-01-01');
+    expect(january.endIso, '2027-01-31');
+    expect(
+      PeriodFilterState.fromStorageValue(january.toStorageValue())!.startIso,
+      '2027-01-01',
+    );
+  });
+
   test('weekly periods start Monday and end Sunday', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);

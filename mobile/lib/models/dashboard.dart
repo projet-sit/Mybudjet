@@ -94,6 +94,7 @@ class StatsData {
     required this.dateTo,
     required this.periodExpenses,
     required this.periodIncomes,
+    required this.periodSavings,
     required this.previousPeriodExpenses,
     required this.averageDaily,
     required this.dailySeries,
@@ -105,6 +106,7 @@ class StatsData {
   final String dateTo;
   final int periodExpenses;
   final int periodIncomes;
+  final int periodSavings;
   final int previousPeriodExpenses;
   final int averageDaily;
   final List<DailyPoint> dailySeries;
@@ -128,6 +130,7 @@ class StatsData {
       dateTo: (json['dateTo'] ?? '') as String,
       periodExpenses: Transaction.asInt(totals['periodExpenses']),
       periodIncomes: Transaction.asInt(totals['periodIncomes']),
+      periodSavings: Transaction.asInt(totals['periodSavings']),
       previousPeriodExpenses: Transaction.asInt(totals['previousPeriodExpenses']),
       averageDaily: Transaction.asInt(totals['averageDaily']),
       dailySeries: (json['dailySeries'] as List)

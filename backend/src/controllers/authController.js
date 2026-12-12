@@ -19,7 +19,7 @@ async function register(req, res, next) {
     // isolated test environment; production registration must pass the OTP.
     if (process.env.NODE_ENV === 'test') {
       const { displayName, email, phone, password } = parseBody(req.body, ['displayName', 'email', 'phone', 'password']);
-      const { user, tokens } = await authService.register({ displayName, email, phone, password });
+      const { user, tokens } = await authService.register({ displayName, email, phone, password, requestInfo: requestInfo(req) });
       return success(res, { user, tokens }, 201);
     }
     const error = new ApiError(400, 'OTP_REQUIRED', 'Vérifie ton adresse e-mail avant de créer le compte.');
@@ -72,7 +72,7 @@ async function resendVerificationForAccount(req, res, next) {
 async function verifyRegistrationCode(req, res, next) {
   try {
     const { challengeId, code } = parseBody(req.body, ['challengeId', 'code']);
-    const result = await authService.verifyRegistrationCode({ challengeId, code });
+    const result = await authService.verifyRegistrationCode({ challengeId, code, requestInfo: requestInfo(req) });
     return success(res, result, 201);
   } catch (err) {
     return next(err);
@@ -86,11 +86,7 @@ async function login(req, res, next) {
       email,
       phone,
       password,
-      requestInfo: {
-        ip: req.ip || req.socket?.remoteAddress || '',
-        country: req.get('cf-ipcountry') || '',
-        userAgent: req.get('user-agent') || '',
-      },
+      requestInfo: requestInfo(req),
     });
     return success(res, { user, tokens });
   } catch (err) {
@@ -140,11 +136,22 @@ async function forgotPassword(req, res, next) {
 async function resetPassword(req, res, next) {
   try {
     const { email, token, newPassword } = parseBody(req.body, ['email', 'token', 'newPassword']);
-    await authService.resetPassword({ email, token, newPassword });
+    await authService.resetPassword({ email, token, newPassword, requestInfo: requestInfo(req) });
     return success(res, { passwordReset: true });
   } catch (err) {
     return next(err);
   }
+}
+
+function requestInfo(req) {
+  return {
+    ip: req.ip || req.socket?.remoteAddress || '',
+    userAgent: req.get('user-agent') || '',
+    // No arbitrary geo headers are trusted. A trusted geolocation middleware
+    // may set these values after validating its proxy/provider.
+    country: req.securityContext?.country || '',
+    location: req.securityContext?.location || '',
+  };
 }
 
 async function me(req, res, next) {  try {

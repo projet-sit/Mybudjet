@@ -8,6 +8,7 @@ async function totals(walletId, periodId) {
     `SELECT
        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expenses,
        COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes,
+       COALESCE(SUM(CASE WHEN type = 'savings' THEN amount END), 0) AS savings,
        COUNT(*) AS count
      FROM transactions
      WHERE wallet_id = $1 ${periodId ? 'AND period_id = $2' : ''}`,
@@ -17,6 +18,7 @@ async function totals(walletId, periodId) {
   return {
     expenses: Number(r.expenses),
     incomes: Number(r.incomes),
+    savings: Number(r.savings),
     count: Number(r.count),
   };
 }
@@ -81,16 +83,22 @@ async function byCategory(walletId, { dateFrom, dateTo, type = 'expense' } = {})
 }
 
 /** Dernières transactions (tableau de bord). */
-async function latest(walletId, limit = 5, periodId) {
-  const params = [walletId, limit];
+async function latest(walletId, limit = 5, periodId, range) {
+  const params = [walletId];
+  const conditions = ['wallet_id = $1'];
   let periodClause = '';
   if (periodId) {
     params.push(periodId);
-    periodClause = `AND period_id = $${params.length}`;
+    periodClause = ` AND period_id = $${params.length}`;
   }
+  if (range) {
+    params.push(range.dateFrom, range.dateTo);
+    conditions.push(`date >= $${params.length - 1}::date AND date <= $${params.length}::date`);
+  }
+  params.push(limit);
   const { rows } = await query(
-    `SELECT * FROM transactions WHERE wallet_id = $1 ${periodClause}
-     ORDER BY date DESC, created_at DESC LIMIT $2`,
+    `SELECT * FROM transactions WHERE ${conditions.join(' AND ')} ${periodClause}
+     ORDER BY date DESC, created_at DESC LIMIT $${params.length}`,
     params
   );
   return rows.map(toTransaction);
@@ -147,7 +155,9 @@ async function totalsBetween(walletId, dateFrom, dateTo) {
   const { rows } = await query(
     `SELECT
        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expenses,
-       COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes,
+       COALESCE(SUM(CASE WHEN type = 'savings' THEN amount END), 0) AS savings,
+       COUNT(*) AS count
      FROM transactions
      WHERE wallet_id = $1 AND date >= $2 AND date <= $3`,
     [walletId, dateFrom, dateTo]
@@ -155,6 +165,8 @@ async function totalsBetween(walletId, dateFrom, dateTo) {
   return {
     expenses: Number(rows[0].expenses),
     incomes: Number(rows[0].incomes),
+    savings: Number(rows[0].savings),
+    count: Number(rows[0].count),
   };
 }
 

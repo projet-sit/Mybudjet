@@ -269,7 +269,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           SizedBox(
             height: 48,
             child: state.when(
-              skipLoadingOnReload: true,
+              skipLoadingOnReload: false,
               skipLoadingOnRefresh: true,
               loading: () => const SizedBox.shrink(),
               error: (_, _) => const SizedBox.shrink(),
@@ -309,7 +309,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             child: _isSearching
                 ? _searchList(scheme)
                 : state.when(
-                    skipLoadingOnReload: true,
+                    skipLoadingOnReload: false,
                     skipLoadingOnRefresh: true,
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),

@@ -55,21 +55,32 @@ const _monthLongFr = [
   'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
 ];
 
+const _monthLongEn = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+];
+
 const _monthShortFr = [
   'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
   'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
 ];
 
-/// Type recherchable en français.
+const _monthShortEn = [
+  'jan', 'feb', 'mar', 'apr', 'may', 'jun',
+  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
+];
+
+/// Type recherchable : français ET anglais pour que la recherche fonctionne
+/// quelle que soit la langue d'affichage de l'application.
 String typeSearchLabel(String type) {
   switch (type) {
     case 'expense':
-      return 'depense';
+      return 'depense expense';
     case 'income':
-      return 'revenu';
+      return 'revenu income';
     case 'savings_deposit':
     case 'savings_withdrawal':
-      return 'epargne';
+      return 'epargne savings';
     default:
       return '';
   }
@@ -95,10 +106,14 @@ bool transactionMatches(Transaction tx, String rawQuery, {String? walletName}) {
   ];
   if (d != null) {
     haystack.add('${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}');
-    final monthLong = _monthLongFr[d.month - 1];
-    haystack.add(normalizeSearchText(monthLong));
-    haystack.add(normalizeSearchText('$monthLong ${d.year}'));
+    final monthLongFr = _monthLongFr[d.month - 1];
+    final monthLongEn = _monthLongEn[d.month - 1];
+    haystack.add(normalizeSearchText(monthLongFr));
+    haystack.add(normalizeSearchText('$monthLongFr ${d.year}'));
+    haystack.add(normalizeSearchText(monthLongEn));
+    haystack.add(normalizeSearchText('$monthLongEn ${d.year}'));
     haystack.add(normalizeSearchText(_monthShortFr[d.month - 1]));
+    haystack.add(normalizeSearchText(_monthShortEn[d.month - 1]));
   }
 
   final joined = haystack.join(' ');

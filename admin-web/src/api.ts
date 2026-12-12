@@ -141,10 +141,10 @@ export const adminApi = {
       csrfToken = token;
     });
   },
-  login(email: string, password: string) {
+  login(email: string, password: string, rememberMe = false) {
     return request<LoginChallenge>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, remember_me: rememberMe }),
     }, false);
   },
   setupTotp(challengeToken: string, regenerate = false) {
@@ -173,6 +173,15 @@ export const adminApi = {
       body: '{}',
     }, false).then((session) => {
       csrfToken = session.csrfToken;
+      return session;
+    });
+  },
+  rememberMe() {
+    return request<{ admin: AdminAccount; accessToken: string; expiresIn: number; csrfToken: string }>('/auth/remember-me', {
+      method: 'POST',
+      body: '{}',
+    }, false).then((session) => {
+      setAccessToken(session.accessToken);
       return session;
     });
   },

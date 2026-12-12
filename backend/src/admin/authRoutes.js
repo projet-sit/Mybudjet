@@ -13,7 +13,7 @@ const { adminReady, csrfDoubleSubmit, verifyChallenge, authenticateAdmin, cookie
 const logger = require('../utils/logger');
 
 const router = express.Router();
-const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(1024) }).strict();
+const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(1024), remember_me: z.boolean().optional() }).strict();
 const bootstrapSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(12).max(128) }).strict();
 const verifySchema = z.union([
   z.object({ code: z.string().transform((v) => v.replace(/\s+/g, '')).pipe(z.string().regex(/^\d{6}$/)) }).strict(),
@@ -30,19 +30,20 @@ const setRefreshCookie = (res, config, token) => res.cookie('admin_refresh', tok
 const clearCookies = (res, config) => {
   res.clearCookie('admin_refresh', { ...cookieOptions(config, true), maxAge: undefined });
   res.clearCookie('admin_csrf', { ...cookieOptions(config, true), maxAge: undefined });
+  res.clearCookie('admin_remember', { ...cookieOptions(config, true), maxAge: undefined });
 };
 
-function signChallenge(config, adminId, purpose, jti) {
+function signChallenge(config, adminId, purpose, jti, rememberMe = false) {
   const ttlSeconds = purpose === 'totp_setup' ? 10 * 60 : 5 * 60;
-  return jwt.sign({ purpose }, config.jwtSecret, {
+  return jwt.sign({ purpose, rememberMe }, config.jwtSecret, {
     algorithm: 'HS256', audience: 'admin-challenge', issuer: config.issuer,
     subject: adminId, jwtid: jti, expiresIn: ttlSeconds,
   });
 }
 
-async function createChallenge(config, adminId, purpose, req) {
+async function createChallenge(config, adminId, purpose, req, rememberMe = false) {
   const id = crypto.randomUUID();
-  const token = signChallenge(config, adminId, purpose, id);
+  const token = signChallenge(config, adminId, purpose, id, rememberMe);
   const { ip, userAgent } = peer(req);
   const intervalSql = purpose === 'totp_setup' ? "now()+interval '10 minutes'" : "now()+interval '5 minutes'";
   if (purpose === 'totp_setup') {
@@ -100,18 +101,18 @@ async function recordLoginFailure({ config, req, admin, email, reason }) {
   if (failed.rows[0].n >= 3) await sendTelegram(config, `Alerte MyBudget Admin : ${failed.rows[0].n} échecs de connexion depuis ${ip}.`);
 }
 
-async function issueSession(config, req, res, admin, backupCodes) {
+async function issueSession(config, req, res, admin, backupCodes, expiresInSeconds = config.refreshTtlSeconds) {
   const sessionId = crypto.randomUUID();
   const refreshToken = jwt.sign({ sid: sessionId, typ: 'refresh' }, config.refreshSecret, {
     algorithm: 'HS256', audience: 'admin-refresh', issuer: config.issuer,
-    subject: admin.id, jwtid: crypto.randomUUID(), expiresIn: config.refreshTtlSeconds,
+    subject: admin.id, jwtid: crypto.randomUUID(), expiresIn: expiresInSeconds,
   });
   const csrfToken = crypto.randomBytes(32).toString('base64url');
   const { ip, userAgent } = peer(req);
   await db.withTransaction(async (tx) => {
     await tx.query(
       `INSERT INTO admin_sessions (id, admin_id, refresh_token_hash, csrf_token_hash, ip_address, user_agent, expires_at, last_totp_verified_at)
-       VALUES ($1,$2,$3,$4,$5,$6,now()+interval '8 hours',now())`,
+       VALUES ($1,$2,$3,$4,$5,$6,now()+interval '${expiresInSeconds} seconds',now())`,
       [sessionId, admin.id, hmacHex(config.refreshSecret, refreshToken), hmacHex(config.refreshSecret, csrfToken), ip, userAgent]
     );
     await tx.query('UPDATE admins SET failed_login_count=0, locked_until=NULL, last_login_at=now(),last_login_ip=$2,last_login_user_agent=$3 WHERE id=$1', [admin.id, ip, userAgent]);
@@ -256,7 +257,7 @@ router.post('/login', adminReady, csrfDoubleSubmit, async (req, res) => {
       return sendError(res, 401, 'INVALID_CREDENTIALS');
     }
     const purpose = admin.totp_enabled ? 'totp_login' : 'totp_setup';
-    const challengeToken = await createChallenge(config, admin.id, purpose, req);
+    const challengeToken = await createChallenge(config, admin.id, purpose, req, Boolean(parsed.data.remember_me));
     await db.query('INSERT INTO admin_login_attempts(email,ip_address,user_agent,succeeded) VALUES($1,$2,$3,TRUE)', [admin.email, ip, peer(req).userAgent]);
     await writeAudit({ adminId: admin.id, action: 'auth.password.accepted', targetType: 'admin', targetId: admin.id, after: { nextStep: purpose }, ip, userAgent: peer(req).userAgent });
     res.json({ nextStep: purpose === 'totp_setup' ? 'setup' : 'totp', challengeToken });
@@ -412,7 +413,29 @@ router.post('/verify-totp', adminReady, csrfDoubleSubmit, verifyChallenge, async
     }
     const admin = result.admin;
     const previous = isNewAdminLogin(admin, ip, userAgent);
-    const session = await issueSession(config, req, res, admin, result.backupCodes);
+
+    // Récupérer "remember me" depuis le challenge JWT
+    let rememberMeFromChallenge = false;
+    try {
+      const decoded = jwt.verify(req.adminChallenge.token, config.jwtSecret, { audience: 'admin-challenge', issuer: config.issuer });
+      rememberMeFromChallenge = Boolean(decoded.rememberMe);
+    } catch (_) {}
+
+    const session = await issueSession(config, req, res, admin, result.backupCodes,
+      rememberMeFromChallenge ? 30 * 24 * 60 * 60 : config.refreshTtlSeconds);
+
+    // Cookie "Remember me" : permet de se reconnecter sans refaire le TOTP pendant 30 jours
+    if (rememberMeFromChallenge) {
+      const rememberToken = jwt.sign({ adminId: admin.id, purpose: 'remember' }, config.jwtSecret, {
+        algorithm: 'HS256', audience: 'admin-remember', issuer: config.issuer,
+        jwtid: crypto.randomUUID(), expiresIn: '30d',
+      });
+      res.cookie('admin_remember', rememberToken, {
+        httpOnly: true, secure: config.secureCookies, sameSite: 'strict',
+        path: '/admin/api/v1', maxAge: 30 * 24 * 60 * 60 * 1000,
+      });
+    }
+
     if (result.backupCodes) await sendTelegram(config, `Alerte MyBudget Admin : activation initiale de la 2FA pour ${admin.email}.`);
     if (previous) await sendTelegram(config, `Alerte MyBudget Admin : nouvelle connexion (${ip}, ${userAgent.slice(0, 100)}).`);
     return res.json(session);
@@ -453,6 +476,39 @@ router.post('/refresh', adminReady, csrfDoubleSubmit, async (req, res) => {
     });
     return res.json({ admin: { id: session.admin_id, email: session.email, role: session.role }, accessToken, expiresIn: config.accessTtlSeconds, csrfToken: newCsrf });
   } catch (_) { clearCookies(res, config); return sendError(res, 401, 'SESSION_EXPIRED'); }
+});
+
+router.post('/remember-me', adminReady, csrfDoubleSubmit, async (req, res) => {
+  const config = readAdminConfig();
+  const { ip, userAgent } = peer(req);
+  const rememberToken = cookieValue(req, 'admin_remember');
+  if (!rememberToken) return sendError(res, 401, 'REMEMBER_ME_MISSING');
+  let claims;
+  try {
+    claims = jwt.verify(rememberToken, config.jwtSecret, { audience: 'admin-remember', issuer: config.issuer, algorithms: ['HS256'] });
+  } catch (_) {
+    res.clearCookie('admin_remember', { ...cookieOptions(config, true), maxAge: undefined });
+    return sendError(res, 401, 'REMEMBER_ME_INVALID');
+  }
+  const adminId = claims.adminId;
+  const adminResult = await db.query('SELECT id,email,role,status FROM admins WHERE id=$1 AND status=$2', [adminId, 'actif']);
+  const admin = adminResult.rows[0];
+  if (!admin) {
+    res.clearCookie('admin_remember', { ...cookieOptions(config, true), maxAge: undefined });
+    return sendError(res, 401, 'ADMIN_NOT_FOUND');
+  }
+  const session = await issueSession(config, req, res, admin, undefined, 30 * 24 * 60 * 60);
+  // Renouveler le cookie remember me pour une nouvelle période de 30 jours
+  const newRememberToken = jwt.sign({ adminId: admin.id, purpose: 'remember' }, config.jwtSecret, {
+    algorithm: 'HS256', audience: 'admin-remember', issuer: config.issuer,
+    jwtid: crypto.randomUUID(), expiresIn: '30d',
+  });
+  res.cookie('admin_remember', newRememberToken, {
+    httpOnly: true, secure: config.secureCookies, sameSite: 'strict',
+    path: '/admin/api/v1', maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
+  await writeAudit({ adminId: admin.id, action: 'auth.login.remember_me', targetType: 'admin', targetId: admin.id, after: { role: admin.role }, ip, userAgent });
+  return res.json({ admin: { id: admin.id, email: admin.email, role: admin.role }, accessToken: session.accessToken, expiresIn: session.expiresIn, csrfToken: session.csrfToken });
 });
 
 router.post('/logout', adminReady, authenticateAdmin, csrfDoubleSubmit, async (req, res) => {

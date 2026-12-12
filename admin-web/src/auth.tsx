@@ -19,7 +19,7 @@ type AuthContextValue = {
   busy: boolean;
   error: 'login' | 'code' | 'setup' | 'network' | null;
   errorCode: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   refreshSetupQr: (regenerate?: boolean) => Promise<void>;
   restartSetup: () => void;
   verify: (code: string, backupCode?: boolean) => Promise<void>;
@@ -35,6 +35,12 @@ let bootstrapSessionPromise: Promise<AdminSession> | null = null;
 function getBootstrapSession() {
   if (!bootstrapSessionPromise) {
     bootstrapSessionPromise = adminApi.csrf().then(() => adminApi.refresh()).catch((error) => {
+      // Si la session est expirée, essayer la reconnexion via "Remember me"
+      return adminApi.csrf().then(() => adminApi.rememberMe()).catch((rememberError) => {
+        bootstrapSessionPromise = null;
+        throw rememberError ?? error;
+      });
+    }).catch((error) => {
       bootstrapSessionPromise = null;
       throw error;
     });
@@ -112,13 +118,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [admin, endSession]);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, rememberMe = false) => {
     setBusy(true);
     setError(null);
     setErrorCode(null);
     try {
       await adminApi.csrf();
-      const next = await adminApi.login(email, password);
+      const next = await adminApi.login(email, password, rememberMe);
       setChallenge(next);
       if (next.nextStep === 'setup') {
         const setup = await adminApi.setupTotp(next.challengeToken);

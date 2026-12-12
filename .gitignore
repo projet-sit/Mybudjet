@@ -61,3 +61,12 @@ docs/puppeteer-config.json
 backend/.env.production.example
 
 mobile/.env
+
+# Skills tiers et sauvegardes temporaires - locaux, jamais sur GitHub
+*.zip
+skills-main*
+agent-skills*
+awesome-agent-skills*
+superpowers*
+ui-ux-pro-max*
+mybudget-build/

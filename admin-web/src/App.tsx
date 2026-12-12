@@ -18,6 +18,7 @@ import {
 const loginSchema = z.object({
   email: z.email(),
   password: z.string().min(1),
+  remember_me: z.boolean().optional(),
 });
 const backupSchema = z.object({ code: z.string().min(1) });
 type LoginFields = z.infer<typeof loginSchema>;
@@ -105,13 +106,17 @@ function LoginScreen({ theme, changeTheme }: { theme: 'dark' | 'light'; changeTh
             <p className="eyebrow">{t('brandCaption')}</p>
             <h1 id="auth-title">{t('signInTitle')}</h1>
             <p className="muted lead">{t('signInBody')}</p>
-            <form className="form-stack" onSubmit={form.handleSubmit(async (values) => { clearError(); try { await login(values.email, values.password); } catch { } })}>
+            <form className="form-stack" onSubmit={form.handleSubmit(async (values) => { clearError(); try { await login(values.email, values.password, Boolean(values.remember_me)); } catch { } })}>
               <label htmlFor="email">{t('email')}</label>
               <input id="email" autoComplete="username" type="email" placeholder={t('emailPlaceholder')} {...form.register('email')} aria-invalid={!!form.formState.errors.email} />
               {form.formState.errors.email && <small className="field-error">{t('emailInvalid')}</small>}
               <label htmlFor="password">{t('password')}</label>
               <input id="password" autoComplete="current-password" type="password" placeholder={t('passwordPlaceholder')} {...form.register('password')} aria-invalid={!!form.formState.errors.password} />
               {form.formState.errors.password && <small className="field-error">{t('passwordRequired')}</small>}
+              <label className="remember-me" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 13, cursor: 'pointer' }}>
+                <input type="checkbox" {...form.register('remember_me')} style={{ margin: 0, width: 18, height: 18 }} />
+                <span>{t('rememberMe')}</span>
+              </label>
               {errorText && <div role="alert" className="notice error-notice">{errorText}</div>}
               <button className="primary-button" disabled={busy} type="submit">{busy ? <><span className="spinner small" />{t('authenticating')}</> : <>{t('continue')}<ArrowRight size={17} /></>}</button>
             </form>

@@ -1,12 +1,11 @@
-const { writeAudit } = require('./audit');
 const {
   sendSecurityAlert,
   sendBruteForceAlert,
   sendSuspiciousRequestAlert,
   sendAdminAccessAlert,
   isBot,
-} = require('./telegramAlerts');
-const { readAdminConfig } = require('./config');
+} = require('../admin/telegramAlerts');
+const { readAdminConfig } = require('../admin/config');
 
 // Stores en mémoire pour détecter les attaques en temps réel.
 // En production multi-instance, ces données pourraient venir de Redis.
@@ -30,7 +29,8 @@ function cleanupMaps() {
     if (t - data.windowStart.getTime() > WINDOW_MS) requestsByIp.delete(ip);
   }
 }
-setInterval(cleanupMaps, 60_000);
+const cleanupTimer = setInterval(cleanupMaps, 60_000);
+cleanupTimer.unref?.();
 
 function normalizeIp(value) {
   return String(value || '').replace(/^::ffff:/i, '');

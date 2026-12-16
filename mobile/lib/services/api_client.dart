@@ -6,6 +6,13 @@ import 'package:dio/dio.dart';
 import '../config/app_env.dart';
 import 'api_read_cache.dart';
 
+/// Callback pour renouveler le jeton d'accès à partir du refresh token.
+/// Retourne le nouveau access token (ou null si échec / révocation).
+typedef TokenRefresher = Future<String?> Function(String refreshToken);
+
+/// Callback pour obtenir le refresh token courant depuis le stockage local.
+typedef CurrentRefreshTokenProvider = Future<String?> Function();
+
 /// Client HTTP centralisé (Dio) pour toutes les communications avec le backend.
 ///
 /// Le backend (Render, plan gratuit) dort après inactivité : le premier appel
@@ -37,9 +44,48 @@ class ApiClient {
   /// Langue courante des messages serveur, appliquée dès la construction.
   static String _language = 'fr';
 
+  /// Callback pour renouveler le jeton d'accès à partir du refresh token.
+  /// Retourne le nouveau access token (ou null si échec/revocation).
+  static TokenRefresher? _tokenRefresher;
+
+  /// Callback pour obtenir le refresh token courant (depuis le stockage local).
+  static CurrentRefreshTokenProvider? _currentRefreshTokenProvider;
+
+  /// Configure les callbacks d'authentification (à appeler au démarrage de l'app).
+  static void setAuthProviders({
+    required TokenRefresher tokenRefresher,
+    required CurrentRefreshTokenProvider currentRefreshTokenProvider,
+  }) {
+    _tokenRefresher = tokenRefresher;
+    _currentRefreshTokenProvider = currentRefreshTokenProvider;
+  }
+
   late final Dio _dio;
   String? _accessToken;
   final ApiReadCache _readCache = ApiReadCache();
+
+  /// Requêtes en attente pendant qu'un refresh de token est en cours.
+  final List<_PendingRequest> _pendingQueue = [];
+  bool _isRefreshing = false;
+
+  /// Échec du refresh : invalide le token local et rejette toutes les requêtes en attente.
+  Future<void> _onRefreshFailed() async {
+    setAccessToken(null);
+    for (final pending in _pendingQueue) {
+      pending.completer.completeError(
+        DioException(
+          requestOptions: pending.options,
+          message: 'Session expirée',
+          type: DioExceptionType.badResponse,
+          response: Response(
+            requestOptions: pending.options,
+            statusCode: 401,
+          ),
+        ),
+      );
+    }
+    _pendingQueue.clear();
+  }
 
   /// Appel de réveil discret : réveille le backend endormi sans bloquer l'UI.
   /// L'erreur éventuelle est ignorée — c'est juste un battement de cœur.
@@ -212,12 +258,92 @@ class ApiClient {
         }
         handler.next(options);
       },
-      onError: (error, handler) {
-        // 401 géré globalement (tentative de rafraîchissement du jeton côté AuthController).
-        handler.next(error);
+      onError: (error, handler) async {
+        // Seules les 401 liées à l'expiration du jeton d'accès déclenchent un refresh.
+        if (error.response?.statusCode != 401) {
+          return handler.next(error);
+        }
+
+        final options = error.requestOptions;
+
+        // Éviter les boucles infinies : ne pas retry si on vient déjà de refresh.
+        if (options.extra['_auth_retried'] == true) {
+          await _onRefreshFailed();
+          return handler.next(error);
+        }
+
+        // Si un refresh est déjà en cours, mettre cette requête en attente.
+        if (_isRefreshing) {
+          final completer = Completer<Response<dynamic>>();
+          _pendingQueue.add(_PendingRequest(options, completer));
+          try {
+            final response = await completer.future.timeout(
+              const Duration(seconds: 30),
+              onTimeout: () => throw DioException(
+                requestOptions: options,
+                message: 'Refresh timeout',
+                type: DioExceptionType.receiveTimeout,
+              ),
+            );
+            return handler.resolve(response);
+          } catch (e) {
+            return handler.next(e as DioException);
+          }
+        }
+
+        _isRefreshing = true;
+        try {
+          final currentRefreshToken = await _currentRefreshTokenProvider?.call();
+          if (currentRefreshToken == null || _tokenRefresher == null) {
+            await _onRefreshFailed();
+            return handler.next(error);
+          }
+
+          final newAccessToken = await _tokenRefresher!(currentRefreshToken);
+          if (newAccessToken == null) {
+            await _onRefreshFailed();
+            return handler.next(error);
+          }
+
+          // Mettre à jour le token dans ApiClient.
+          setAccessToken(newAccessToken);
+
+          // Rejouer la requête échouée.
+          options.headers['Authorization'] = 'Bearer $newAccessToken';
+          options.extra['_auth_retried'] = true;
+          final retryResponse = await _dio.fetch(options);
+
+          // Rejouer toutes les requêtes en attente.
+          final pending = List<_PendingRequest>.from(_pendingQueue);
+          _pendingQueue.clear();
+          for (final pendingReq in pending) {
+            try {
+              pendingReq.options.headers['Authorization'] = 'Bearer $newAccessToken';
+              pendingReq.options.extra['_auth_retried'] = true;
+              final response = await _dio.fetch(pendingReq.options);
+              pendingReq.completer.complete(response);
+            } catch (e) {
+              pendingReq.completer.completeError(e as DioException);
+            }
+          }
+
+          return handler.resolve(retryResponse);
+        } catch (_) {
+          await _onRefreshFailed();
+          return handler.next(error);
+        } finally {
+          _isRefreshing = false;
+        }
       },
     );
   }
 
   Dio get dio => _dio;
+}
+
+/// Requête mise en attente pendant le refresh d'un jeton.
+class _PendingRequest {
+  final RequestOptions options;
+  final Completer<Response<dynamic>> completer;
+  _PendingRequest(this.options, this.completer);
 }

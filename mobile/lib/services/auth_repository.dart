@@ -171,6 +171,17 @@ class AuthRepository {
     await clearSession();
   }
 
+  /// Déconnexion de tous les appareils : révoque TOUS les refresh tokens
+  /// de l'utilisateur côté serveur, puis efface la session locale.
+  Future<void> logoutAll() async {
+    try {
+      await _dio.post('/auth/logout-all');
+    } catch (_) {
+      // La déconnexion locale prime sur les erreurs réseau.
+    }
+    await clearSession();
+  }
+
   Future<String> forgotPassword({required String email}) async {
     final response = await _postWithWakeRetry('/auth/forgot-password', {
       'email': email,

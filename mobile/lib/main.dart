@@ -31,6 +31,10 @@ Future<void> main() async {
   await runZonedGuarded(
     () async {
       await _bootstrap();
+      // Configurer le rafraîchissement automatique du jeton d'accès sur ApiClient
+      // avant le premier affichage, pour que les requêtes réseau puissent
+      // renouveler le jeton de façon transparente.
+      AuthController.configureAuthClient();
     },
     (error, stack) =>
         ErrorReporter.reportError(error: error, stack: stack, screen: 'zone'),

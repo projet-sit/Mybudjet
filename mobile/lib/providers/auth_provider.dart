@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/user.dart' show AuthSession;
 import '../services/auth_repository.dart';
+import '../services/api_client.dart';
 import '../services/cache_service.dart';
 import '../services/outbox.dart';
 import 'category_provider.dart';
@@ -202,13 +203,33 @@ class AuthController extends AsyncNotifier<AuthSession?> {
   }
 
   Future<void> logout() async {
-    await AuthRepository.instance.logout();
+    // Déconnexion de tous les appareils (révoque tous les refresh tokens).
+    await AuthRepository.instance.logoutAll();
     ref.invalidate(walletControllerProvider);
     // L'espace choisi ne doit jamais être hérité par un autre compte sur le
     // même appareil : on efface le choix local et l'état serveur mis en cache.
     await ref.read(activeSpaceProvider.notifier).clear();
     ref.invalidate(spacesProvider);
     state = const AsyncData(null);
+  }
+
+  /// Initialise le rafraîchissement automatique du jeton d'accès sur ApiClient.
+  /// Appelé au démarrage de l'app (main.dart) et à chaque création du provider.
+  static void configureAuthClient() {
+    ApiClient.setAuthProviders(
+      tokenRefresher: (refreshToken) async {
+        try {
+          final session = await AuthRepository.instance.refresh(refreshToken);
+          return session.accessToken;
+        } catch (_) {
+          return null;
+        }
+      },
+      currentRefreshTokenProvider: () async {
+        final session = await AuthRepository.instance.restoreSession();
+        return session?.refreshToken;
+      },
+    );
   }
 
   Future<void> changePassword({

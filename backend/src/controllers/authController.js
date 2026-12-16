@@ -114,6 +114,15 @@ async function logout(req, res, next) {
   }
 }
 
+async function logoutAll(req, res, next) {
+  try {
+    await authService.logoutAll(req.uid);
+    return success(res, { loggedOutAll: true });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function changePassword(req, res, next) {
   try {
     const { currentPassword, newPassword } = parseBody(req.body, ['currentPassword', 'newPassword']);
@@ -193,4 +202,4 @@ async function resetMe(req, res, next) {
   }
 }
 
-module.exports = { register, requestRegistrationCode, resendRegistrationCode, cancelRegistrationCode, resendVerificationForAccount, verifyRegistrationCode, login, refresh, logout, forgotPassword, changePassword, resetPassword, me, updateMe, deleteMe, resetMe };
+module.exports = { register, requestRegistrationCode, resendRegistrationCode, cancelRegistrationCode, resendVerificationForAccount, verifyRegistrationCode, login, refresh, logout, logoutAll, forgotPassword, changePassword, resetPassword, me, updateMe, deleteMe, resetMe };

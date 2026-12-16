@@ -515,6 +515,11 @@ async function logout({ refreshToken }) {
   return true;
 }
 
+async function logoutAll(userId) {
+  await tokenRepository.revokeAllRefreshTokens(userId);
+  return true;
+}
+
 async function changePassword({ userId, currentPassword, newPassword }) {
   const current = String(currentPassword || '');
   const next = String(newPassword || '');
@@ -686,6 +691,7 @@ module.exports = {
   login,
   refresh,
   logout,
+  logoutAll,
   forgotPassword,
   changePassword,
   resetPassword,

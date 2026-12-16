@@ -32,8 +32,8 @@ const env = {
   },
   jwt: {
     secret: process.env.JWT_SECRET || null,
-    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1h',
-    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+    accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '10m',
+    refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   },
   // Un token de réinitialisation ne doit jamais être exposé sur un environnement
   // partagé. Cette option existe uniquement pour faciliter les essais locaux.

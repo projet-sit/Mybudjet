@@ -38,7 +38,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final budgetsState = ref.watch(budgetsControllerProvider);
     final summaryState = ref.watch(periodSummaryProvider);
     final wallet = ref.watch(walletControllerProvider).value;
-    ref.watch(periodFilterProvider);
+    final period = ref.watch(periodFilterProvider);
 
     return SafeArea(
       bottom: false,
@@ -89,7 +89,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             child: budgetsState.when(
               skipLoadingOnReload: false,
               skipLoadingOnRefresh: true,
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => Center(
+                key: ValueKey('budgets_loading_${period.startIso}_${period.endIso}'),
+                child: const CircularProgressIndicator(),
+              ),
               error: (error, _) => Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),

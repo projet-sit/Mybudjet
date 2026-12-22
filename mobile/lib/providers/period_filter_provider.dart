@@ -42,12 +42,11 @@ class PeriodFilterState {
     if (value == null) return null;
     final parts = value.split('|');
     if (parts.length != 2 || parts[1].length != 10) return null;
-    final mode = PeriodMode.values.where((item) => item.name == parts[0]);
     final anchor = DateTime.tryParse(parts[1]);
-    if (mode.isEmpty || anchor == null) return null;
+    if (anchor == null) return null;
     return PeriodFilterState(
-      mode: mode.first,
-      anchorDate: DateTime(anchor.year, anchor.month, anchor.day),
+      mode: PeriodMode.monthly,
+      anchorDate: DateTime(anchor.year, anchor.month, 1),
     );
   }
 

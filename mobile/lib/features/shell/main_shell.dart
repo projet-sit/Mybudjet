@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -102,6 +104,13 @@ class _MainShellState extends ConsumerState<MainShell> {
 
     final showQuickAdd = index <= 2;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final userName =
+        ref.watch(authControllerProvider).value?.user.displayName.trim() ?? '';
+    final profileInitial = userName.isNotEmpty
+        ? userName[0].toUpperCase()
+        : null;
+
     return Scaffold(
       extendBody: true,
       body: SafeArea(
@@ -119,73 +128,80 @@ class _MainShellState extends ConsumerState<MainShell> {
       ),
       floatingActionButton: showQuickAdd
           ? Padding(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(bottom: 10),
               child: _AddButton(onTap: () => _openQuickAdd(context)),
             )
           : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-        child: Container(
-          height: 66,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: 0.96),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: scheme.outline.withValues(alpha: 0.7),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: Theme.of(context).brightness == Brightness.dark
-                      ? 0.45
-                      : 0.1,
+        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(36),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              height: 62,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? const Color(0xFF14171A).withValues(alpha: 0.72)
+                    : scheme.surface.withValues(alpha: 0.80),
+                borderRadius: BorderRadius.circular(36),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.14)
+                      : Colors.black.withValues(alpha: 0.08),
                 ),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: Row(
-            children: [
-              _NavItem(
-                icon: Icons.home_outlined,
-                activeIcon: Icons.home_rounded,
-                label: l10n.homeTab,
-                selected: index == 0,
-                onTap: () => selectTab(0),
+              child: Row(
+                children: [
+                  _NavItem(
+                    icon: Icons.home_outlined,
+                    activeIcon: Icons.home_rounded,
+                    label: l10n.homeTab,
+                    selected: index == 0,
+                    onTap: () => selectTab(0),
+                  ),
+                  _NavItem(
+                    icon: Icons.receipt_long_outlined,
+                    activeIcon: Icons.receipt_long_rounded,
+                    label: l10n.transactionsTab,
+                    selected: index == 1,
+                    onTap: () => selectTab(1),
+                  ),
+                  _NavItem(
+                    icon: Icons.account_balance_wallet_outlined,
+                    activeIcon: Icons.account_balance_wallet_rounded,
+                    label: l10n.budgetsTab,
+                    selected: index == 2,
+                    onTap: () => selectTab(2),
+                  ),
+                  _NavItem(
+                    icon: Icons.bar_chart_outlined,
+                    activeIcon: Icons.bar_chart_rounded,
+                    label: uiCopy(context, 'Stats', english: 'Stats'),
+                    selected: index == 3,
+                    onTap: () => selectTab(3),
+                  ),
+                  _NavItem(
+                    icon: Icons.person_outline_rounded,
+                    activeIcon: Icons.person_rounded,
+                    label: l10n.profile,
+                    selected: index == 4,
+                    avatarInitial: profileInitial,
+                    onTap: () => selectTab(4),
+                  ),
+                ],
               ),
-              _NavItem(
-                icon: Icons.receipt_long_outlined,
-                activeIcon: Icons.receipt_long_rounded,
-                label: l10n.transactionsTab,
-                selected: index == 1,
-                onTap: () => selectTab(1),
-              ),
-              _NavItem(
-                icon: Icons.account_balance_wallet_outlined,
-                activeIcon: Icons.account_balance_wallet_rounded,
-                label: l10n.budgetsTab,
-                selected: index == 2,
-                onTap: () => selectTab(2),
-              ),
-              _NavItem(
-                icon: Icons.bar_chart_outlined,
-                activeIcon: Icons.bar_chart_rounded,
-                label: uiCopy(context, 'Stats', english: 'Stats'),
-                selected: index == 3,
-                onTap: () => selectTab(3),
-              ),
-              _NavItem(
-                icon: Icons.person_outline_rounded,
-                activeIcon: Icons.person_rounded,
-                label: l10n.profile,
-                selected: index == 4,
-                onTap: () => selectTab(4),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -259,6 +275,7 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.avatarInitial,
   });
 
   final IconData icon;
@@ -266,67 +283,94 @@ class _NavItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final String? avatarInitial;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activePillColor = isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : scheme.primary.withValues(alpha: 0.14);
+    final activeIconColor = isDark ? Colors.white : scheme.primary;
+    final inactiveIconColor = isDark
+        ? Colors.white.withValues(alpha: 0.78)
+        : scheme.onSurfaceVariant;
+
+    final Widget iconWidget;
+    if (avatarInitial != null) {
+      iconWidget = Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected
+              ? scheme.primary
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.2)
+                    : scheme.primary.withValues(alpha: 0.12)),
+          border: Border.all(
+            color: selected
+                ? (isDark ? Colors.white : scheme.primary)
+                : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Text(
+          avatarInitial!,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: selected
+                ? Colors.white
+                : (isDark ? Colors.white : scheme.primary),
+          ),
+        ),
+      );
+    } else {
+      iconWidget = AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeOutCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.88, end: 1).animate(animation),
+            child: child,
+          ),
+        ),
+        child: Icon(
+          selected ? activeIcon : icon,
+          key: ValueKey(selected),
+          size: 27,
+          color: selected ? activeIconColor : inactiveIconColor,
+        ),
+      );
+    }
 
     return Expanded(
-      child: InkResponse(
-        onTap: onTap,
-        radius: 36,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedContainer(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        child: Tooltip(
+          message: label,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(28),
+            onTap: onTap,
+            child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              height: double.infinity,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: selected
-                    ? scheme.primary.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
+                color: selected ? activePillColor : Colors.transparent,
+                borderRadius: BorderRadius.circular(28),
               ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(
-                      begin: 0.9,
-                      end: 1,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: Icon(
-                  selected ? activeIcon : icon,
-                  key: ValueKey(selected),
-                  size: 22,
-                  color: color,
-                ),
-              ),
+              child: iconWidget,
             ),
-            const SizedBox(height: 2),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOut,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: color,
-              ),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

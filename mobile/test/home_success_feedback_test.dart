@@ -304,7 +304,7 @@ void main() {
         findsOneWidget,
       );
       final ring = tester.widget<CircularProgressIndicator>(
-        find.byType(CircularProgressIndicator).first,
+        find.byKey(const ValueKey('budget-period-ring')),
       );
       expect(ring.value, 0.8);
     },

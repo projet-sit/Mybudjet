@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/currency_provider.dart';
-import '../../providers/shell_provider.dart';
 import 'currency_sheet.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/ui_copy.dart';
@@ -28,12 +26,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       showDragHandle: true,
       builder: (_) => const CurrencySheet(),
     );
-  }
-
-  /// Bascule sur un onglet de la coquille (Accueil / Opérations / Budgets).
-  void _goTab(int index) {
-    HapticFeedback.selectionClick();
-    ref.read(shellTabProvider.notifier).set(index);
   }
 
   /// Sous-titre de la ligne Devise : nom + symbole de la devise active.
@@ -215,49 +207,58 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 16),
           _profileCard(initial: initial, name: name, email: email),
           const SizedBox(height: 20),
-          _sectionBar(context, l10n.personalInfo),
+          _sectionBar(context, uiCopy(context, 'Préférences', english: 'Preferences')),
           _card(
             context,
             children: [
               _navTile(
                 context,
-                icon: Icons.person_rounded,
-                title: l10n.myInformation,
-                subtitle: l10n.nameAndEmail,
-                onTap: _showPersonalInfo,
+                icon: Icons.dark_mode_outlined,
+                title: l10n.appearance,
+                subtitle: switch (themeMode) {
+                  ThemeMode.dark => l10n.darkTheme,
+                  ThemeMode.light => l10n.lightTheme,
+                  ThemeMode.system => l10n.systemTheme,
+                },
+                onTap: () => _showAppearanceSheet(
+                  context,
+                  themeMode: themeMode,
+                  locale: locale,
+                  currency: currency,
+                  l10n: l10n,
+                ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionBar(context, l10n.myBudgets),
-          _card(
-            context,
-            children: [
+              const Divider(height: 1, indent: 60),
               _navTile(
                 context,
-                icon: Icons.pie_chart_rounded,
-                title: l10n.myBudgets,
-                subtitle: l10n.manageBudgets,
-                onTap: () => _goTab(2),
+                icon: Icons.language_outlined,
+                title: uiCopy(context, 'Langue', english: 'Language'),
+                subtitle: locale.languageCode == 'en'
+                    ? l10n.english
+                    : l10n.french,
+                onTap: () => _showAppearanceSheet(
+                  context,
+                  themeMode: themeMode,
+                  locale: locale,
+                  currency: currency,
+                  l10n: l10n,
+                ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionBar(context, l10n.historyAndData),
-          _card(
-            context,
-            children: [
+              const Divider(height: 1, indent: 60),
               _navTile(
                 context,
-                icon: Icons.description_rounded,
-                title: l10n.historyAndData,
-                subtitle: l10n.viewHistory,
-                onTap: () => _goTab(1),
+                icon: Icons.payments_outlined,
+                title: l10n.currency,
+                subtitle: _currencySubtitle(currency, l10n),
+                onTap: _showCurrencyPicker,
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          _sectionBar(context, l10n.settings),
+          const SizedBox(height: 18),
+          _sectionBar(
+            context,
+            uiCopy(context, 'Compte & Outils', english: 'Account & Tools'),
+          ),
           _card(
             context,
             children: [
@@ -271,7 +272,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const Divider(height: 1, indent: 60),
               _navTile(
                 context,
-                icon: Icons.notifications_rounded,
+                icon: Icons.notifications_outlined,
                 title: uiCopy(context, 'Notifications'),
                 subtitle: l10n.notificationsSubtitle,
                 onTap: () => context.push('/notifications'),
@@ -279,16 +280,58 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const Divider(height: 1, indent: 60),
               _navTile(
                 context,
-                icon: Icons.palette_rounded,
-                title: l10n.appearance,
-                subtitle: uiCopy(context, 'Mode sombre, langue, devise'),
-                onTap: () => _showAppearanceSheet(
+                icon: Icons.account_balance_wallet_outlined,
+                title: uiCopy(context, 'Portefeuilles', english: 'Wallets'),
+                subtitle: uiCopy(
                   context,
-                  themeMode: themeMode,
-                  locale: locale,
-                  currency: currency,
-                  l10n: l10n,
+                  'Gérer tes comptes et soldes',
+                  english: 'Manage your accounts and balances',
                 ),
+                onTap: () => context.push('/wallets'),
+              ),
+              const Divider(height: 1, indent: 60),
+              _navTile(
+                context,
+                icon: Icons.repeat_rounded,
+                title: uiCopy(
+                  context,
+                  'Opérations récurrentes',
+                  english: 'Recurring transactions',
+                ),
+                subtitle: uiCopy(
+                  context,
+                  'Loyer, abonnements et revenus fixes',
+                  english: 'Rent, subscriptions, and fixed income',
+                ),
+                onTap: () => context.push('/recurring'),
+              ),
+              const Divider(height: 1, indent: 60),
+              _navTile(
+                context,
+                icon: Icons.help_outline_rounded,
+                title: uiCopy(context, 'Aide & FAQ', english: 'Help & FAQ'),
+                subtitle: uiCopy(
+                  context,
+                  'Questions fréquentes et support',
+                  english: 'Common questions and support',
+                ),
+                onTap: () => context.push('/help'),
+              ),
+              const Divider(height: 1, indent: 60),
+              _navTile(
+                context,
+                icon: Icons.privacy_tip_outlined,
+                title: uiCopy(
+                  context,
+                  'Confidentialité',
+                  english: 'Privacy',
+                ),
+                subtitle: uiCopy(
+                  context,
+                  'Politique et protection des données',
+                  english: 'Data protection and policy',
+                ),
+                onTap: () => context.push('/privacy-policy'),
               ),
             ],
           ),

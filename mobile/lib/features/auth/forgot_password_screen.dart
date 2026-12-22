@@ -1,22 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../l10n/ui_copy.dart';
 import '../../core/utils/password_policy.dart';
-import '../../core/widgets/app_feedback.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/auth_repository.dart';
 
 /// Mot de passe oublié / réinitialisation.
 /// Flux : demande d'un code par e-mail, puis saisie du code et du nouveau mot de passe.
-class ForgotPasswordScreen extends StatefulWidget {
+class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
 }
 
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _emailController = TextEditingController();
   final _tokenController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -81,17 +84,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       _error = null;
     });
     try {
-      await AuthRepository.instance.resetPassword(
+      final session = await AuthRepository.instance.resetPassword(
         email: _emailController.text.trim(),
         token: _tokenController.text.trim(),
         newPassword: _passwordController.text,
       );
       if (!mounted) return;
       // Nouveau mot de passe validé : on demande au gestionnaire du système
-      // d'enregistrer les identifiants mis à jour.
+      // d'enregistrer les identifiants mis à jour et on connecte directement.
       TextInput.finishAutofillContext(shouldSave: true);
-      showInfoSnackBar(context, uiCopy(context, 'Mot de passe réinitialisé'));
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      ref.read(authNoticeProvider.notifier).set(AuthNotice.login);
+      ref.read(authControllerProvider.notifier).setSession(session);
+      context.go('/home');
     } catch (e) {
       setState(() => _error = 'Lien de réinitialisation invalide ou expiré');
     } finally {

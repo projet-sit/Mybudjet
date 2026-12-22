@@ -94,8 +94,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Week'), findsOneWidget);
-    expect(find.text('Month'), findsOneWidget);
+    expect(find.text('Week'), findsNothing);
+    expect(find.text('Semaine'), findsNothing);
     expect(find.text('Personnalisé'), findsNothing);
     expect(tester.takeException(), isNull);
   });

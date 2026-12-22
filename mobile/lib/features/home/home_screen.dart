@@ -556,24 +556,48 @@ class _HeroCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            uiCopy(context, 'Reste'),
-            style: TextStyle(color: Colors.white70, fontSize: 12),
-          ),
-          const SizedBox(height: 2),
-          // La zone du montant garde toujours la même hauteur.
-          SizedBox(
-            height: 36,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: _ResteCounter(
-                key: ValueKey(wallet.id),
-                value: available,
-                animationTrigger: animationTrigger,
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      uiCopy(context, 'Reste'),
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    // La zone du montant garde toujours la même hauteur.
+                    SizedBox(
+                      height: 36,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: _ResteCounter(
+                          key: ValueKey(wallet.id),
+                          value: available,
+                          animationTrigger: animationTrigger,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              if (dashboard != null) ...[
+                const SizedBox(width: 12),
+                _HeroPercentRing(
+                  percent: dashboard!.percentUsed.clamp(0, 999),
+                  hasActivity:
+                      dashboard!.totalExpenses > 0 ||
+                      dashboard!.totalIncomes > 0,
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 12),
           Row(
@@ -598,6 +622,59 @@ class _HeroCard extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HeroPercentRing extends StatelessWidget {
+  const _HeroPercentRing({
+    required this.percent,
+    required this.hasActivity,
+  });
+
+  final int percent;
+  final bool hasActivity;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (percent / 100).clamp(0.0, 1.0);
+    final ringColor = percent >= 100
+        ? const Color(0xFFFDA4AF)
+        : percent >= 80
+        ? const Color(0xFFFCD34D)
+        : const Color(0xFF6EE7B7);
+    return Semantics(
+      label: hasActivity
+          ? uiCopy(context, '$percent % utilisé', english: '$percent% used')
+          : uiCopy(context, '0 % utilisé', english: '0% used'),
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox(
+              width: 58,
+              height: 58,
+              child: CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 6,
+                strokeCap: StrokeCap.round,
+                backgroundColor: Colors.white.withValues(alpha: 0.2),
+                valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+              ),
+            ),
+            Text(
+              '${percent.clamp(0, 999)}%',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -705,12 +782,20 @@ class _PeriodBudgetSection extends StatelessWidget {
     ),
     data: (summary) => summary == null
         ? const SizedBox.shrink()
-        : _BudgetCard(summary: summary, periodLabel: periodLabel),
+        : _BudgetCard(
+            key: ValueKey('${summary.dateFrom}_${summary.dateTo}'),
+            summary: summary,
+            periodLabel: periodLabel,
+          ),
   );
 }
 
 class _BudgetCard extends ConsumerWidget {
-  const _BudgetCard({required this.summary, required this.periodLabel});
+  const _BudgetCard({
+    super.key,
+    required this.summary,
+    required this.periodLabel,
+  });
 
   final PeriodSummaryData summary;
   final String periodLabel;
@@ -751,6 +836,7 @@ class _BudgetCard extends ConsumerWidget {
                   width: 72,
                   height: 72,
                   child: CircularProgressIndicator(
+                    key: const ValueKey('budget-period-ring'),
                     value: percent / 100,
                     strokeWidth: 8,
                     strokeCap: StrokeCap.round,

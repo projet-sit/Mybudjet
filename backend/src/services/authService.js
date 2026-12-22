@@ -586,15 +586,16 @@ async function resetPassword({ email, token, newPassword, requestInfo = {} }) {
   await tokenRepository.markResetTokenUsed(row.token_hash);
   // Sécurité : révoquer toutes les sessions existantes après un changement de mot de passe.
   await tokenRepository.revokeAllRefreshTokens(row.user_id);
+  const tokens = await issueTokens(row.user_id, { recordLogin: true });
   notifyTelegram((config) => sendSecurityAlert(config, {
     type: 'Réinitialisation du mot de passe réussie',
-    details: 'Les sessions existantes ont été révoquées.',
+    details: 'Les sessions existantes ont été révoquées et une nouvelle session a été ouverte.',
     account: user.display_name || user.email,
     ip: requestInfo.ip,
     userAgent: requestInfo.userAgent,
     date: new Date().toISOString(),
   }));
-  return true;
+  return { user: userRepository.toPublicUser(user), tokens };
 }
 
 async function getProfile(uid, tokenVersion = null) {  const user = await userRepository.findById(uid);

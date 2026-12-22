@@ -189,16 +189,17 @@ class AuthRepository {
     return (response.data['data']['resetToken'] ?? '') as String;
   }
 
-  Future<void> resetPassword({
+  Future<AuthSession> resetPassword({
     required String email,
     required String token,
     required String newPassword,
   }) async {
-    await _postWithWakeRetry('/auth/reset-password', {
+    final response = await _postWithWakeRetry('/auth/reset-password', {
       'email': email,
       'token': token,
       'newPassword': newPassword,
     });
+    return _saveSession(response.data['data'] as Map<String, dynamic>);
   }
 
   /// Restaure la session sauvegardée SANS appeler le serveur :

@@ -94,27 +94,25 @@ void main() {
       expect(find.byIcon(Icons.photo_camera), findsNothing);
       expect(find.text('Choisir dans la galerie'), findsNothing);
 
-      final informationY = tester.getTopLeft(find.text('Mes informations')).dy;
-      final budgetsY = tester
-          .getTopLeft(find.text('Définissez et gérez vos budgets personnels'))
-          .dy;
-      final historyY = tester
-          .getTopLeft(
-            find.text('Consultez votre historique et exportez vos rapports'),
-          )
-          .dy;
-      final settingsY = tester.getTopLeft(find.text('Paramètres')).dy;
-      final notificationsY = tester.getTopLeft(find.text('Notifications')).dy;
+      final preferencesY = tester.getTopLeft(find.text('Préférences')).dy;
       final appearanceY = tester.getTopLeft(find.text('Apparence')).dy;
+      final languageY = tester.getTopLeft(find.text('Langue')).dy;
+      final currencyY = tester.getTopLeft(find.text('Devises')).dy;
+      final accountToolsY = tester
+          .getTopLeft(find.text('Compte & Outils'))
+          .dy;
+      final notificationsY = tester.getTopLeft(find.text('Notifications')).dy;
+      final walletsY = tester.getTopLeft(find.text('Portefeuilles')).dy;
       final logoutY = tester.getTopLeft(find.text('Se déconnecter')).dy;
 
-      expect(informationY, lessThan(budgetsY));
-      expect(budgetsY, lessThan(historyY));
-      expect(historyY, lessThan(settingsY));
+      expect(preferencesY, lessThan(appearanceY));
+      expect(appearanceY, lessThan(languageY));
+      expect(languageY, lessThan(currencyY));
+      expect(currencyY, lessThan(accountToolsY));
+      expect(accountToolsY, lessThan(notificationsY));
+      expect(notificationsY, lessThan(walletsY));
+      expect(walletsY, lessThan(logoutY));
       expect(find.text('Alertes de budget'), findsNothing);
-      expect(settingsY, lessThan(notificationsY));
-      expect(notificationsY, lessThan(appearanceY));
-      expect(appearanceY, lessThan(logoutY));
     },
   );
 

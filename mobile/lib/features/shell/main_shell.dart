@@ -11,10 +11,12 @@ import '../budgets/budgets_screen.dart';
 import '../history/history_screen.dart';
 import '../home/home_screen.dart';
 import '../profile/profile_screen.dart';
+import '../stats/stats_screen.dart';
 import '../transactions/quick_add_sheet.dart';
+import '../../l10n/ui_copy.dart';
 
-/// Coquille principale (maquette « MyBudget ») :
-/// Accueil · Opérations · [+ FAB] · Budgets · Profil.
+/// Coquille principale (5 destinations) :
+/// Accueil · Transactions · Budgets · Statistiques · Profil.
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
@@ -88,6 +90,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       _KeepAlivePage(child: HomeScreen()),
       _KeepAlivePage(child: HistoryScreen()),
       _KeepAlivePage(child: BudgetsScreen()),
+      _KeepAlivePage(child: StatsScreen(embedded: true)),
       _KeepAlivePage(child: ProfileScreen()),
     ];
 
@@ -97,7 +100,10 @@ class _MainShellState extends ConsumerState<MainShell> {
       ref.read(shellTabProvider.notifier).set(next);
     }
 
+    final showQuickAdd = index <= 2;
+
     return Scaffold(
+      extendBody: true,
       body: SafeArea(
         bottom: false,
         child: PageView(
@@ -111,50 +117,75 @@ class _MainShellState extends ConsumerState<MainShell> {
           children: screens,
         ),
       ),
-      floatingActionButton: _AddButton(onTap: () => _openQuickAdd(context)),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          border: Border(top: BorderSide(color: scheme.outline)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 92,
-            child: Row(
-              children: [
-                _NavItem(
-                  icon: Icons.home_outlined,
-                  activeIcon: Icons.home_rounded,
-                  label: l10n.homeTab,
-                  selected: index == 0,
-                  onTap: () => selectTab(0),
-                ),
-                _NavItem(
-                  icon: Icons.receipt_long_outlined,
-                  activeIcon: Icons.receipt_long,
-                  label: l10n.transactionsTab,
-                  selected: index == 1,
-                  onTap: () => selectTab(1),
-                ),
-                const SizedBox(width: 68),
-                _NavItem(
-                  icon: Icons.verified_outlined,
-                  activeIcon: Icons.verified,
-                  label: l10n.budgetsTab,
-                  selected: index == 2,
-                  onTap: () => selectTab(2),
-                ),
-                _NavItem(
-                  icon: Icons.person_outline,
-                  activeIcon: Icons.person,
-                  label: l10n.profile,
-                  selected: index == 3,
-                  onTap: () => selectTab(3),
-                ),
-              ],
+      floatingActionButton: showQuickAdd
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: _AddButton(onTap: () => _openQuickAdd(context)),
+            )
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: Container(
+          height: 66,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: scheme.surface.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: scheme.outline.withValues(alpha: 0.7),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: Theme.of(context).brightness == Brightness.dark
+                      ? 0.45
+                      : 0.1,
+                ),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              _NavItem(
+                icon: Icons.home_outlined,
+                activeIcon: Icons.home_rounded,
+                label: l10n.homeTab,
+                selected: index == 0,
+                onTap: () => selectTab(0),
+              ),
+              _NavItem(
+                icon: Icons.receipt_long_outlined,
+                activeIcon: Icons.receipt_long_rounded,
+                label: l10n.transactionsTab,
+                selected: index == 1,
+                onTap: () => selectTab(1),
+              ),
+              _NavItem(
+                icon: Icons.account_balance_wallet_outlined,
+                activeIcon: Icons.account_balance_wallet_rounded,
+                label: l10n.budgetsTab,
+                selected: index == 2,
+                onTap: () => selectTab(2),
+              ),
+              _NavItem(
+                icon: Icons.bar_chart_outlined,
+                activeIcon: Icons.bar_chart_rounded,
+                label: uiCopy(context, 'Stats', english: 'Stats'),
+                selected: index == 3,
+                onTap: () => selectTab(3),
+              ),
+              _NavItem(
+                icon: Icons.person_outline_rounded,
+                activeIcon: Icons.person_rounded,
+                label: l10n.profile,
+                selected: index == 4,
+                onTap: () => selectTab(4),
+              ),
+            ],
           ),
         ),
       ),
@@ -191,8 +222,8 @@ class _AddButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 66,
-      height: 66,
+      width: 54,
+      height: 54,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
@@ -202,8 +233,8 @@ class _AddButton extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: AppColors.deepGreen.withValues(alpha: 0.4),
-            blurRadius: 16,
+            color: AppColors.deepGreen.withValues(alpha: 0.35),
+            blurRadius: 14,
             offset: const Offset(0, 6),
           ),
         ],
@@ -214,7 +245,7 @@ class _AddButton extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: const Icon(Icons.add_rounded, color: Colors.white, size: 34),
+          child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
         ),
       ),
     );
@@ -244,14 +275,14 @@ class _NavItem extends StatelessWidget {
     return Expanded(
       child: InkResponse(
         onTap: onTap,
-        radius: 42,
+        radius: 36,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
               decoration: BoxDecoration(
                 color: selected
                     ? scheme.primary.withValues(alpha: 0.12)
@@ -266,7 +297,7 @@ class _NavItem extends StatelessWidget {
                   opacity: animation,
                   child: ScaleTransition(
                     scale: Tween<double>(
-                      begin: 0.92,
+                      begin: 0.9,
                       end: 1,
                     ).animate(animation),
                     child: child,
@@ -275,7 +306,7 @@ class _NavItem extends StatelessWidget {
                 child: Icon(
                   selected ? activeIcon : icon,
                   key: ValueKey(selected),
-                  size: 34,
+                  size: 22,
                   color: color,
                 ),
               ),
@@ -285,11 +316,15 @@ class _NavItem extends StatelessWidget {
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 10.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: color,
               ),
-              child: Text(label),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
         ),

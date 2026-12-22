@@ -271,7 +271,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               greeting: _greeting(context),
               onAvatarTap: () {
                 HapticFeedback.selectionClick();
-                ref.read(shellTabProvider.notifier).set(3);
+                ref.read(shellTabProvider.notifier).set(4);
               },
             )
           else if (walletState.hasError)
@@ -307,7 +307,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 _QuickAction(
                   icon: Icons.bar_chart_rounded,
                   label: uiCopy(context, 'Stats'),
-                  onTap: () => context.push('/stats'),
+                  onTap: () => ref.read(shellTabProvider.notifier).set(3),
                 ),
                 _QuickAction(
                   icon: Icons.ios_share_rounded,

@@ -14,16 +14,16 @@ import '../../widgets/period_selector_bar.dart';
 /// Statistiques (maquette « MyBudget ») : période, totaux, histogramme,
 /// répartition par catégorie, épargne du mois.
 class StatsScreen extends ConsumerWidget {
-  const StatsScreen({super.key});
+  const StatsScreen({super.key, this.embedded = false});
+
+  /// Vrai lorsque l'écran est affiché dans la barre de navigation principale.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final state = ref.watch(statsControllerProvider);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(uiCopy(context, 'Statistiques'))),
-      body: state.when(
+    final body = state.when(
         skipLoadingOnReload: false,
         skipLoadingOnRefresh: true,
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -62,7 +62,7 @@ class StatsScreen extends ConsumerWidget {
               await ref.read(statsControllerProvider.notifier).refresh();
             },
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, embedded ? 112 : 32),
               children: [
                 const PeriodSelectorBar(),
                 const SizedBox(height: 16),
@@ -317,7 +317,32 @@ class StatsScreen extends ConsumerWidget {
             ),
           );
         },
-      ),
+      );
+    if (embedded) {
+      return SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(
+                uiCopy(context, 'Statistiques'),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(uiCopy(context, 'Statistiques'))),
+      body: body,
     );
   }
 

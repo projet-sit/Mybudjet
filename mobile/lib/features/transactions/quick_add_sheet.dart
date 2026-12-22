@@ -290,8 +290,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     // Contrôle du budget côté UI (miroir du contrôle serveur) : une dépense ne
     // doit jamais dépasser le reste du « Budget du mois ».
     final selectedPeriod = ref.read(periodFilterProvider);
-    if (_mode == 'expense' && selectedPeriod.isCurrentPeriod) {
-      final dashboard = ref.read(dashboardControllerProvider).value;
+    final dashboardState = ref.read(dashboardControllerProvider);
+    if (_mode == 'expense' &&
+        selectedPeriod.isCurrentPeriod &&
+        !dashboardState.isLoading) {
+      final dashboard = dashboardState.value;
       if (dashboard != null) {
         final oldAmount = (widget.editing != null && widget.editing!.isExpense)
             ? widget.editing!.amount

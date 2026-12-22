@@ -99,4 +99,94 @@ void main() {
     expect(find.text('Personnalisé'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('forward arrow advances from current month to future months', (
+    tester,
+  ) async {
+    final dec2026 = PeriodFilterState(
+      mode: PeriodMode.monthly,
+      anchorDate: DateTime(2026, 12, 22),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        periodFilterProvider.overrideWith(() => PeriodFilterNotifier(dec2026)),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('fr'),
+          supportedLocales: [Locale('fr'), Locale('en')],
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(body: PeriodSelectorBar()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Décembre 2026'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+    await tester.pumpAndSettle();
+
+    expect(container.read(periodFilterProvider).startIso, '2027-01-01');
+    expect(container.read(periodFilterProvider).endIso, '2027-01-31');
+    expect(find.text('Janvier 2027'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('month calendar sheet allows jumping to a chosen year and month', (
+    tester,
+  ) async {
+    final dec2026 = PeriodFilterState(
+      mode: PeriodMode.monthly,
+      anchorDate: DateTime(2026, 12, 1),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        periodFilterProvider.overrideWith(() => PeriodFilterNotifier(dec2026)),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          locale: Locale('fr'),
+          supportedLocales: [Locale('fr'), Locale('en')],
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: Scaffold(body: PeriodSelectorBar()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Décembre 2026'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded).last);
+    await tester.pumpAndSettle();
+    expect(find.text('2027'), findsOneWidget);
+
+    await tester.tap(find.text('Févr.'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(periodFilterProvider).startIso, '2027-02-01');
+    expect(container.read(periodFilterProvider).endIso, '2027-02-28');
+    expect(tester.takeException(), isNull);
+  });
 }

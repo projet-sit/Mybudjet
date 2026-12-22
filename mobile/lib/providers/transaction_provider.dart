@@ -955,19 +955,62 @@ final dashboardControllerProvider =
       DashboardController.new,
     );
 
-/// Phase 8 — statistiques.
+/// Phase 8 — statistiques (cache local isolé par portefeuille et période).
 class StatsController extends AsyncNotifier<StatsData?> {
   @override
   Future<StatsData?> build() async {
     final period = ref.watch(periodFilterProvider);
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return null;
-    return DataRepository.instance.stats(
-      wallet.id,
-      periodType: period.periodTypeApi,
-      dateFrom: period.startIso,
-      dateTo: period.endIso,
-    );
+    try {
+      final data = await DataRepository.instance.stats(
+        wallet.id,
+        periodType: period.periodTypeApi,
+        dateFrom: period.startIso,
+        dateTo: period.endIso,
+      );
+      await CacheService.instance.saveStats(
+        wallet.id,
+        periodType: period.periodTypeApi,
+        dateFrom: period.startIso,
+        dateTo: period.endIso,
+        stats: {
+          'period': data.period,
+          'dateFrom': data.dateFrom,
+          'dateTo': data.dateTo,
+          'totals': {
+            'periodExpenses': data.periodExpenses,
+            'periodIncomes': data.periodIncomes,
+            'periodSavings': data.periodSavings,
+            'previousPeriodExpenses': data.previousPeriodExpenses,
+            'averageDaily': data.averageDaily,
+          },
+          'dailySeries': [
+            for (final p in data.dailySeries)
+              {'date': p.date, 'expenses': p.expenses},
+          ],
+          'byCategory': [
+            for (final c in data.byCategory)
+              {
+                'category': c.category,
+                'total': c.total,
+                'count': c.count,
+                'percent': c.percent,
+              },
+          ],
+        },
+      );
+      return data;
+    } catch (_) {
+      final cached = await CacheService.instance.loadStats(
+        wallet.id,
+        periodType: period.periodTypeApi,
+        dateFrom: period.startIso,
+        dateTo: period.endIso,
+      );
+      if (cached != null) return StatsData.fromJson(cached);
+      rethrow;
+    }
   }
 
   Future<void> refresh() async {
@@ -1066,7 +1109,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     required int limitAmount,
     String? categoryId,
   }) async {
-    final wallet = ref.watch(walletControllerProvider).value;
+    final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return true;
     final period = _selectedPeriod;
     final periodKey = _periodCacheKey;
@@ -1129,7 +1172,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
   /// Modifie la limite. Renvoie true si la modification attend la synchronisation
   /// (hors-ligne), false si le backend l'a bien enregistrée.
   Future<bool> updateLimit(String budgetId, int limitAmount) async {
-    final wallet = ref.watch(walletControllerProvider).value;
+    final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return true;
     if (Outbox.instance.isLocalId(budgetId)) {
       // Budget pas encore synchronisé : patcher le cache + l'opération en attente.
@@ -1221,7 +1264,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
 
   /// Supprime un budget. Renvoie true si la suppression attend la synchronisation.
   Future<bool> remove(String budgetId) async {
-    final wallet = ref.watch(walletControllerProvider).value;
+    final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return true;
     final cached = await CacheService.instance.loadBudgets(
       wallet.id,

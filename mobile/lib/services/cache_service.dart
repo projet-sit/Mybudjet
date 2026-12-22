@@ -184,6 +184,55 @@ class CacheService {
     }
   }
 
+  String _statsCacheKey(
+    String walletId, {
+    required String periodType,
+    required String dateFrom,
+    required String dateTo,
+  }) => 'cache_stats_${walletId}_${periodType}_${dateFrom}_$dateTo';
+
+  Future<void> saveStats(
+    String walletId, {
+    required String periodType,
+    required String dateFrom,
+    required String dateTo,
+    required Map<String, dynamic> stats,
+  }) async {
+    final prefs = await _prefs;
+    await prefs.setString(
+      _statsCacheKey(
+        walletId,
+        periodType: periodType,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+      ),
+      jsonEncode(stats),
+    );
+  }
+
+  Future<Map<String, dynamic>?> loadStats(
+    String walletId, {
+    required String periodType,
+    required String dateFrom,
+    required String dateTo,
+  }) async {
+    final prefs = await _prefs;
+    final raw = prefs.getString(
+      _statsCacheKey(
+        walletId,
+        periodType: periodType,
+        dateFrom: dateFrom,
+        dateTo: dateTo,
+      ),
+    );
+    if (raw == null) return null;
+    try {
+      return Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> clearWallet() async {
     final prefs = await _prefs;
     await prefs.remove('cache_wallet');
@@ -194,7 +243,8 @@ class CacheService {
               k.startsWith('cache_dashboard_') ||
               k.startsWith('cache_txs_') ||
               k.startsWith('cache_budgets_') ||
-              k.startsWith('cache_period_summary_'),
+              k.startsWith('cache_period_summary_') ||
+              k.startsWith('cache_stats_'),
         )
         .toList();
     for (final k in keys) {

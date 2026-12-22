@@ -572,7 +572,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         if (_isSearching) await _runSearch();
       },
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
         itemCount: rows.length,
         itemBuilder: (context, index) => rows[index],
       ),

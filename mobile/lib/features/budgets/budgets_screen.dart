@@ -10,9 +10,11 @@ import '../../l10n/ui_copy.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../providers/currency_provider.dart';
 import '../../services/currency_service.dart';
+import '../../models/categories.dart';
 import '../../models/category.dart';
 import '../../models/dashboard.dart';
 import '../../providers/category_provider.dart';
+import '../../providers/period_summary_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/period_filter_provider.dart';
@@ -34,6 +36,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final locale = Localizations.localeOf(context);
     final l10n = AppLocalizations.of(context) ?? lookupAppLocalizations(locale);
     final budgetsState = ref.watch(budgetsControllerProvider);
+    final summaryState = ref.watch(periodSummaryProvider);
     final wallet = ref.watch(walletControllerProvider).value;
     ref.watch(periodFilterProvider);
 
@@ -81,7 +84,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: PeriodSelectorBar(),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Expanded(
             child: budgetsState.when(
               skipLoadingOnReload: false,
@@ -113,6 +116,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 ),
               ),
               data: (budgets) {
+                final summary = summaryState.isLoading
+                    ? null
+                    : summaryState.value;
                 if (budgets.isEmpty) {
                   return Center(
                     child: Padding(
@@ -129,9 +135,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           Text(
                             uiCopy(context, 'Aucun budget défini'),
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurfaceVariant,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: scheme.onSurface,
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -154,19 +160,54 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                                 ? null
                                 : _createBudgetDialog,
                             icon: const Icon(Icons.add_rounded),
-                            label: Text(uiCopy(context, 'Créer mon budget')),
+                            label: Text(
+                              uiCopy(
+                                context,
+                                'Créer mon budget pour ce mois',
+                                english: 'Create my budget for this month',
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
                   );
                 }
+                final totalBudget = budgets.fold<int>(
+                  0,
+                  (sum, b) => sum + b.limitAmount,
+                );
+                final totalSpent = budgets.fold<int>(
+                  0,
+                  (sum, b) => sum + b.spent,
+                );
+                final totalRemaining = (totalBudget - totalSpent).clamp(
+                  0,
+                  totalBudget,
+                );
+                final totalPercent = totalBudget > 0
+                    ? ((totalSpent / totalBudget) * 100).round()
+                    : 0;
+                final monthlyIncome = summary?.totalIncome ?? 0;
                 return RefreshIndicator(
-                  onRefresh: () =>
-                      ref.read(budgetsControllerProvider.notifier).refresh(),
+                  onRefresh: () async {
+                    ref.invalidate(periodSummaryProvider);
+                    await ref.read(budgetsControllerProvider.notifier).refresh();
+                  },
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                    children: [for (final b in budgets) _budgetCard(b)],
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 112),
+                    children: [
+                      _budgetSummaryCard(
+                        totalBudget: totalBudget,
+                        totalSpent: totalSpent,
+                        totalRemaining: totalRemaining,
+                        totalPercent: totalPercent,
+                        monthlyIncome: monthlyIncome,
+                        incomeLoading: summaryState.isLoading,
+                      ),
+                      const SizedBox(height: 14),
+                      for (final b in budgets) _budgetCard(b),
+                    ],
                   ),
                 );
               },
@@ -175,6 +216,151 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         ],
       ),
     );
+  }
+
+  Widget _budgetSummaryCard({
+    required int totalBudget,
+    required int totalSpent,
+    required int totalRemaining,
+    required int totalPercent,
+    required int monthlyIncome,
+    required bool incomeLoading,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final progress = (totalPercent / 100).clamp(0.0, 1.0);
+    final statusColor = totalPercent >= 100
+        ? scheme.error
+        : totalPercent >= 75
+        ? AppColors.warningText(Theme.of(context).brightness)
+        : scheme.primary;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      uiCopy(context, 'Budget total', english: 'Total budget'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatMoneyCurrent(totalBudget),
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$totalPercent%',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 8,
+              backgroundColor: scheme.outline,
+              valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _summaryMetric(
+                  uiCopy(context, 'Dépensé', english: 'Spent'),
+                  formatMoneyCurrent(totalSpent),
+                  scheme.error,
+                ),
+              ),
+              Expanded(
+                child: _summaryMetric(
+                  uiCopy(context, 'Restant', english: 'Remaining'),
+                  formatMoneyCurrent(totalRemaining),
+                  scheme.primary,
+                ),
+              ),
+              Expanded(
+                child: _summaryMetric(
+                  uiCopy(context, 'Revenus', english: 'Income'),
+                  incomeLoading ? '…' : formatMoneyCurrent(monthlyIncome),
+                  AppColors.incomeGreen,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryMetric(String label, String value, Color color) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
+  IconData _categoryIcon(String name) {
+    final normalized = normalizeCategoryName(name);
+    for (final entry in ExpenseCategories.list) {
+      if (normalizeCategoryName(entry.$1) == normalized) return entry.$2;
+    }
+    return Icons.category_outlined;
   }
 
   Widget _budgetCard(Budget b) {
@@ -208,12 +394,12 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.1),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.verified_outlined,
-                  color: scheme.primary,
+                  _categoryIcon(b.category),
+                  color: color,
                   size: 20,
                 ),
               ),

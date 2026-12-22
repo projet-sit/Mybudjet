@@ -409,8 +409,10 @@ test('transactions antidatées et budgets restent isolés par mois civil', async
   );
   assert.equal(previous.json.data.budgetSpent, 3000);
   assert.equal(current.json.data.budgetSpent, 7000);
-  assert.equal(current.json.data.budgets.some((budget) => budget.category === 'Transport'), false,
-    'un budget récurrent ne doit pas être copié automatiquement dans le mois suivant');
+  const carriedBudget = current.json.data.budgets.find((budget) => budget.category === 'Transport');
+  assert.ok(carriedBudget, 'un budget récurrent est créé automatiquement dans le mois suivant');
+  assert.equal(carriedBudget.limitAmount, 12000);
+  assert.equal(carriedBudget.spent, 0, 'les opérations du mois précédent ne sont pas reportées');
 
   const selectedStats = await api(
     `/wallets/${walletId}/stats?periodType=monthly&dateFrom=${currentRange.startDate}&dateTo=${currentRange.endDate}`,

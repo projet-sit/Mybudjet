@@ -1122,7 +1122,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
         periodType: period.periodTypeApi,
         startDate: period.startIso,
         endDate: period.endIso,
-        isRecurring: false,
+        isRecurring: period.mode == PeriodMode.monthly,
         categoryId: categoryId,
       );
     } on DioException catch (e) {
@@ -1157,7 +1157,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
             'periodType': period.periodTypeApi,
             'startDate': period.startIso,
             'endDate': period.endIso,
-            'isRecurring': false,
+            'isRecurring': period.mode == PeriodMode.monthly,
             'categoryId': ?categoryId,
           },
           createdAt: DateTime.now(),

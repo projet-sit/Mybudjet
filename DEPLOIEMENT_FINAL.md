@@ -10,32 +10,29 @@
 ## Version et suivi Git
 - **Version de l'application mobile** : `1.3.7+15`
 - **Branche** : `main`
-- **Hash du commit poussé** : `7b121cd`
-- **Date de mise à jour** : `2026-12-05`
+- **Derniers commits poussés** :
+  - `39548b5` — `feat(mobile): independent monthly budgets, 5-tab floating nav, stats offline cache, and category icons`
+  - `f65a029` — `feat(security): add security monitor, telegram bot alerts, and admin-ui bundle`
+- **Build CI GitHub Actions** : `50990817132` (`Release APK` — réussi en 8m15s)
+- **Date du déploiement** : `2026-12-22`
 
 ## APK Android Release
-- **Fichier local** : `E:\Mybudjet\application-release.apk` (`23 798 180` octets / ~22,7 Mo, ABI `arm64-v8a`, signé avec la clé release `mybudget.jks`, obfusqué)
-- **Lien de téléchargement HTTPS** : `https://github.com/projet-sit/Mybudjet/releases/download/latest/application-release.apk`
-- **Vérification HTTPS** : HTTP `200`, `Content-Length: 23798180`
+- **Fichier local** : `E:\Mybudjet\application-release.apk` (`24 603 861` octets / ~23,5 Mo, ABI `arm64-v8a`, signé avec `mybudget.jks`, obfusqué)
+- **Lien direct HTTPS (`application-release.apk`)** : `https://github.com/projet-sit/Mybudjet/releases/download/latest/application-release.apk`
+- **Lien direct HTTPS (`app-arm64-v8a-direct-release-obfuscated.apk`)** : `https://github.com/projet-sit/Mybudjet/releases/download/latest/app-arm64-v8a-direct-release-obfuscated.apk`
 - **Installation sur Android** :
-  1. Télécharger `application-release.apk` depuis le lien HTTPS ci-dessus.
+  1. Télécharger l'APK depuis l'un des liens HTTPS ci-dessus.
   2. Sur le téléphone Android, autoriser l'installation depuis des sources inconnues pour le navigateur ou le gestionnaire de fichiers.
   3. Ouvrir le fichier APK et valider l'installation.
 
-## Vérifications effectuées
-- **Backend Node/Express + PostgreSQL** :
-  - `50/50` tests unitaires passés (`npm test`), incluant l'isolation stricte des JWT mobiles sur `/admin/api/v1/plans` et `/admin/api/v1/saspay/config`.
-  - `29/29` tests d'intégration E2E passés (`npm run test:e2e`).
-  - Route `/admin/` vérifiée localement (`HTTP 200`, sert `backend/src/admin-ui/index.html`).
+## Fonctionnalités vérifiées
+- **Backend Node/Express + PostgreSQL (Neon)** :
+  - `npm run test:all` : tests unitaires tous réussis + **44/44 tests E2E réussis** (dont Security Monitor, admin, budgets, périodes, espaces, abonnements).
+  - Security Monitor, alertes Telegram et bundle `backend/src/admin-ui/` inclus.
 - **Administration Web (`admin-web`)** :
-  - `7/7` tests Vitest passés (`npm test`), build TypeScript + Vite réussi (`npm run build`), bundle copié dans `backend/src/admin-ui/`.
-  - Onglets connectés aux endpoints réels : Tableau de bord, Utilisateurs, Entreprises, Plans et abonnements, Santé du système.
+  - `npm test` (`vitest run`) : **4/4 fichiers, 9/9 tests réussis**.
+  - `npm run build` : réussi et synchronisé dans `backend/src/admin-ui/`.
 - **Application mobile Flutter** :
-  - `flutter analyze --no-pub` : 0 erreur / 0 avertissement.
-  - `flutter test --no-pub -j 1` : `123` tests passés (`2` tests live-localhost ignorés).
-  - Build release ARM64 signé et obfusqué généré via GitHub Actions (`run 47516745617`) avec `API_BASE_URL=https://mybudjet-rslh.onrender.com/api/v1`.
-
-## Statut Render
-- **API Backend** : `GET /api/v1/health` → HTTP `200` (`status: ok`, `database: connecté`).
-- **Panneau d'administration** : `GET /admin/` → HTTP `200` (bundle `admin-web` servi sur `https://mybudjet-rslh.onrender.com/admin/`).
-- **Compte `super_admin`** : initialisé dans la base PostgreSQL de production (`2FA` TOTP à finaliser à la première connexion).
+  - `flutter analyze --no-pub` : **0 erreur, 0 avertissement**.
+  - `flutter test --no-pub -j 1` : **166 réussis / 0 échoué / 2 ignorés** (tests live-localhost).
+  - Indépendance des budgets mensuels (mois passés, courant, futurs + sélecteur année/mois), barre de navigation flottante à 5 onglets, cache hors-ligne des statistiques par période, icônes/couleurs par catégorie dans Budgets.

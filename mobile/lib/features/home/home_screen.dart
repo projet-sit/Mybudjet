@@ -657,12 +657,17 @@ class _HeroPercentRing extends StatelessWidget {
             SizedBox(
               width: 58,
               height: 58,
-              child: CircularProgressIndicator(
-                value: progress,
-                strokeWidth: 6,
-                strokeCap: StrokeCap.round,
-                backgroundColor: Colors.white.withValues(alpha: 0.2),
-                valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: progress),
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => CircularProgressIndicator(
+                  value: value,
+                  strokeWidth: 6,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  valueColor: AlwaysStoppedAnimation<Color>(ringColor),
+                ),
               ),
             ),
             Text(

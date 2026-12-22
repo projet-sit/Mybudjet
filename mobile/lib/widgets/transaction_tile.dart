@@ -6,52 +6,28 @@ import '../core/utils/date_format.dart';
 import '../core/utils/money.dart';
 import '../core/utils/category_names.dart';
 import '../l10n/app_localizations.dart';
+import '../models/categories.dart';
 import '../models/transaction.dart';
 
 /// Couleur neutre pour les opérations d'épargne (ni rouge dépense, ni vert revenu).
 const Color savingsNeutral = Color(0xFF64748B);
 
-/// Icône par catégorie (dépenses + revenus + épargne).
+/// Icône par catégorie (dépenses + revenus + épargne), harmonisée en rounded.
 IconData categoryIcon(String category, bool isExpense) {
-  if (category == 'Épargne') return Icons.savings_outlined;
+  if (category == 'Épargne') return Icons.savings_rounded;
   if (!isExpense) {
-    switch (category) {
-      case 'Salaire':
-        return Icons.work;
-      case 'Business':
-        return Icons.storefront;
-      case 'Cadeau':
-        return Icons.redeem;
-      case 'Bourse':
-        return Icons.school;
-      default:
-        return Icons.attach_money;
-    }
+    return switch (category) {
+      'Salaire' => Icons.work_rounded,
+      'Business' => Icons.storefront_rounded,
+      'Cadeau' => Icons.redeem_rounded,
+      'Bourse' => Icons.school_rounded,
+      _ => Icons.payments_rounded,
+    };
   }
-  switch (category) {
-    case 'Alimentation':
-      return Icons.restaurant;
-    case 'Transport':
-      return Icons.directions_car;
-    case 'Logement':
-      return Icons.home;
-    case 'Santé':
-      return Icons.favorite;
-    case 'Études':
-      return Icons.school;
-    case 'Communication':
-      return Icons.chat_bubble;
-    case 'Loisirs':
-      return Icons.sports_esports;
-    case 'Shopping':
-      return Icons.shopping_bag;
-    case 'Abonnements':
-      return Icons.subscriptions;
-    case 'Famille':
-      return Icons.family_restroom;
-    default:
-      return Icons.more_horiz;
+  for (final entry in ExpenseCategories.list) {
+    if (entry.$1 == category) return entry.$2;
   }
+  return Icons.more_horiz_rounded;
 }
 
 /// « Aujourd'hui », « Hier » ou date française.
@@ -204,6 +180,7 @@ class TransactionTile extends StatelessWidget {
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
                 color: accent,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],

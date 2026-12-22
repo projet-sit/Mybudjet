@@ -10,7 +10,6 @@ import '../../l10n/ui_copy.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../providers/currency_provider.dart';
 import '../../services/currency_service.dart';
-import '../../models/categories.dart';
 import '../../models/category.dart';
 import '../../models/dashboard.dart';
 import '../../providers/category_provider.dart';
@@ -19,6 +18,7 @@ import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../providers/period_filter_provider.dart';
 import '../../widgets/period_selector_bar.dart';
+import '../../widgets/transaction_tile.dart' show categoryIcon;
 
 /// Budgets (maquette « MyBudget ») : progression par catégorie,
 /// ajustement ±5000 FCFA, alertes 50/80/100 %.
@@ -296,11 +296,16 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              backgroundColor: scheme.outline,
-              valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: progress),
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 8,
+                backgroundColor: scheme.outline,
+                valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -358,14 +363,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     );
   }
 
-  IconData _categoryIcon(String name) {
-    final normalized = normalizeCategoryName(name);
-    for (final entry in ExpenseCategories.list) {
-      if (normalizeCategoryName(entry.$1) == normalized) return entry.$2;
-    }
-    return Icons.category_outlined;
-  }
-
   Widget _budgetCard(Budget b) {
     final scheme = Theme.of(context).colorScheme;
     final l10n =
@@ -401,7 +398,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  _categoryIcon(b.category),
+                  categoryIcon(b.category, true),
                   color: color,
                   size: 20,
                 ),
@@ -471,11 +468,16 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              backgroundColor: scheme.outline,
-              valueColor: AlwaysStoppedAnimation<Color>(color),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: progress),
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 8,
+                backgroundColor: scheme.outline,
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
             ),
           ),
           const SizedBox(height: 10),

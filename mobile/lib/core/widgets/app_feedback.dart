@@ -107,7 +107,7 @@ void showSuccessSnackBar(BuildContext context, String message) {
             builder: (context, scale, child) =>
                 Transform.scale(scale: scale, child: child),
             child: Icon(
-              Icons.check_circle,
+              Icons.check_circle_rounded,
               size: 20,
               color: scheme.onTertiaryContainer,
             ),

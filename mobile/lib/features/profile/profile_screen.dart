@@ -127,13 +127,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.person_outline),
+                      leading: const Icon(Icons.person_outline_rounded),
                       title: Text(uiCopy(sheetContext, 'Nom complet')),
                       subtitle: Text(name),
                     ),
                     const Divider(height: 1),
                     ListTile(
-                      leading: const Icon(Icons.mail_outline),
+                      leading: const Icon(Icons.mail_outline_rounded),
                       title: Text(uiCopy(sheetContext, 'Adresse e-mail')),
                       subtitle: Text(email),
                     ),
@@ -443,7 +443,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   leading: const Icon(Icons.payments_outlined),
                   title: Text(l10n.currency),
                   subtitle: Text(_currencySubtitle(currency, l10n)),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _showCurrencyPicker();

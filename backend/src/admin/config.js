@@ -56,4 +56,14 @@ function readAdminConfig(source = process.env) {
   };
 }
 
-module.exports = { readAdminConfig, decodeEncryptionKey, normalizeOrigin };
+function readSecurityConfig(source = process.env) {
+  const chatIds = (source.SECURITY_TELEGRAM_ADMIN_CHAT_IDS || '')
+    .split(',').map((item) => item.trim()).filter((item) => /^-?\d{1,20}$/.test(item));
+  return {
+    telegramBotToken: source.SECURITY_TELEGRAM_BOT_TOKEN || null,
+    telegramAdminChatIds: chatIds,
+    telegramWebhookSecret: source.SECURITY_TELEGRAM_WEBHOOK_SECRET || null,
+  };
+}
+
+module.exports = { readAdminConfig, readSecurityConfig, decodeEncryptionKey, normalizeOrigin };

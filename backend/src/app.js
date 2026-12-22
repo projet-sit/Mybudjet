@@ -33,6 +33,8 @@ const subscriptionAdmin = require('./admin/subscriptionAdmin');
 const { isAdminApiPath, applyAdminHttpPolicy } = require('./admin/http-policy');
 const adminAuthRoutes = require('./admin/authRoutes');
 const adminPlatformRoutes = require('./admin/platformRoutes');
+const securityRoutes = require('./admin/securityRoutes');
+const securityTelegramRoutes = require('./admin/securityTelegramBot').createSecurityTelegramRouter();
 const { securityMonitor, recordAuthFailure } = require('./middlewares/securityMonitor');
 
 const app = express();
@@ -81,7 +83,10 @@ app.use((req, res, next) => {
   });
 });
 if (env.nodeEnv !== 'test') {
-  app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+  app.use(morgan((tokens, req, res) => [
+    tokens.method(req, res), String(req.path || '/').split('?')[0], tokens.status(req, res),
+    `${tokens['response-time'](req, res)} ms`,
+  ].join(' ')));
 }
 
 const { requestLogger } = require('./middlewares/requestLogger');
@@ -137,6 +142,8 @@ app.use('/api/v1/saspay', saspayRoutes);
 app.use('/admin/api/v1/auth', adminAuthRoutes);
 app.use('/admin/api/v1', adminPlatformRoutes);
 app.use('/admin/api/v1', subscriptionAdmin);
+app.use('/admin/api/v1', securityRoutes);
+app.use('/admin/telegram', securityTelegramRoutes);
 
 // The admin console is served by the API origin so its strict SameSite cookies
 // and CSRF double-submit flow work without cross-site cookies.

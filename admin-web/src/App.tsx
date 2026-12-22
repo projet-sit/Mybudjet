@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import {
   Activity, ArrowRight, Building2, ChartNoAxesCombined, CreditCard as CreditCardIcon,
-  Fingerprint, LayoutDashboard, LogOut, Moon, Receipt, ShieldAlert, Sun, Users,
+  Fingerprint, LayoutDashboard, LogOut, Moon, Receipt, ShieldAlert, ShieldCheck, Sun, Users,
   Bell,
 } from 'lucide-react';
 import { type AdminAccount } from './api';
@@ -14,6 +14,7 @@ import {
   AlertsModule, CompaniesModule, DashboardModule, PaymentsModule, PlansModule,
   SystemModule, UserManagementModule,
 } from './modules/PlatformModules';
+import { AdminSecurityModule } from './modules/AdminSecurityModule';
 
 const loginSchema = z.object({
   email: z.email(),
@@ -34,6 +35,7 @@ const menu = [
   { key: 'payments', icon: Receipt, label: 'payments' },
   { key: 'system', icon: Activity, label: 'system' },
   { key: 'alerts', icon: ShieldAlert, label: 'alerts' },
+  { key: 'security', icon: ShieldCheck, label: 'security' },
 ] as const;
 const menuByRole: Record<AdminAccount['role'], readonly string[]> = {
   super_admin: menu.map((item) => item.key),
@@ -209,6 +211,7 @@ function AdminShell({ admin, theme, changeTheme }: { admin: AdminAccount; theme:
             : activeKey === 'plans' ? <PlansModule />
             : activeKey === 'payments' ? <PaymentsModule />
             : activeKey === 'alerts' ? <AlertsModule role={admin.role} />
+            : activeKey === 'security' ? <AdminSecurityModule />
             : <SystemModule />}
         </div>
         <footer className="workspace-footer"><span>{t('signedInAs')} {admin.email}</span><span>{t('brand')}</span></footer>

@@ -29,3 +29,9 @@ services:
         sync: false
       - key: TELEGRAM_ADMIN_CHAT_ID
         sync: false
+      - key: SECURITY_TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: SECURITY_TELEGRAM_ADMIN_CHAT_IDS
+        sync: false
+      - key: SECURITY_TELEGRAM_WEBHOOK_SECRET
+        sync: false

@@ -57,6 +57,45 @@ export type TechStatus = {
   audit: { entries24h?: number };
   timestamp: string;
 };
+export type SecuritySummary = {
+  connections: number;
+  unusualConnections: number;
+  failedLogins: number;
+  threats: number;
+  automatedActivity: number;
+  criticalIncidents: number;
+  blockedIps: number;
+  pendingNotifications: number;
+};
+export type SecurityEvent = {
+  id: string;
+  type: string;
+  severity: 'INFORMATION' | 'WARNING' | 'HIGH' | 'CRITICAL';
+  userId: string | null;
+  ip: string;
+  country: string | null;
+  userAgent: string;
+  method: string;
+  path: string;
+  status: number | null;
+  outcome: string;
+  details: Record<string, string | number | boolean>;
+  occurredAt: string;
+};
+export type SecurityBlock = {
+  id: string;
+  ip: string;
+  reason: string;
+  attempts: number;
+  expiresAt: string;
+  createdAt: string;
+  unblockedAt: string | null;
+};
+export type SecurityHealth = {
+  database: string;
+  notifications: { pending: number; failed: number; oldest: string | null; worker: { status: string; configured: boolean; webhookConfigured: boolean } };
+  lastEventAt: string | null;
+};
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
@@ -249,6 +288,23 @@ export const adminApi = {
   },
   techStatus() {
     return request<TechStatus>('/tech/status');
+  },
+  securitySummary() {
+    return request<SecuritySummary>('/security/summary');
+  },
+  securityHealth() {
+    return request<SecurityHealth>('/security/health');
+  },
+  securityEvents(filters: { page?: number; pageSize?: number; type?: string; severity?: string; outcome?: string; from?: string; to?: string }) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') params.set(key, String(value));
+    return request<PageResult<SecurityEvent>>(`/security/events?${params.toString()}`);
+  },
+  securityBlocks(active = true) {
+    return request<{ rows: SecurityBlock[] }>(`/security/blocks?active=${active}`);
+  },
+  unblockSecurityBlock(id: string) {
+    return request<{ ip: string; status: string }>(`/security/blocks/${encodeURIComponent(id)}/unblock`, { method: 'POST', body: '{}' });
   },
   alerts(query: Omit<ListQuery, 'signal'> & { filters?: AlertFilters; signal?: AbortSignal }) {
     const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize), search: query.search, sortBy: query.sortBy, sortOrder: query.sortOrder });

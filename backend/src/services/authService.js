@@ -403,20 +403,28 @@ async function forgotPassword({ email }) {
 
   const user = await userRepository.findByEmail(mail);
   if (user) {
-    const token = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(Date.now() + 3600 * 1000); // 1 heure
-    await tokenRepository.saveResetToken({ userId: user.id, tokenHash: hashToken(token), expiresAt });
-    // Ne jamais exposer le secret à l'appelant hors d'un poste de développement
-    // explicitement configuré. En production, cette étape doit être remplacée
-    // par l'envoi du lien/token via un fournisseur e-mail.
+    // Code numérique à 6 chiffres facile à saisir sur mobile (expire en 1 heure).
+    const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const expiresAt = new Date(Date.now() + 3600 * 1000);
+    await tokenRepository.saveResetToken({ userId: user.id, tokenHash: hashToken(code), expiresAt });
+
     if (env.exposeDevResetToken) {
-      console.log(`[auth] reset token pour ${mail} : ${token}`);
-      return { resetToken: token, delivered: 'development' };
+      console.log(`[auth] reset code pour ${mail} : ${code}`);
+      return { resetToken: code, delivered: 'development' };
+    }
+    if (emailDeliveryService.isConfigured()) {
+      await emailDeliveryService.sendPasswordResetCode({
+        email: mail,
+        name: user.display_name,
+        code,
+        expiresMinutes: 60,
+      });
+      return { delivered: 'email' };
     }
   }
   // Réponse strictement identique que l'e-mail existe ou non : pas
-  // d'énumération de comptes, ni de divulgation du token de réinitialisation.
-  return { delivered: 'email-pending' };
+  // d'énumération de comptes, ni de divulgation du code.
+  return { delivered: 'email' };
 }
 
 async function resetPassword({ token, newPassword }) {

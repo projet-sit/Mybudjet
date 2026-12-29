@@ -47,8 +47,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       );
       setState(() {
         _step = 1;
-        _tokenController.text = token; // Pré-rempli en développement.
-        _info = 'Code de réinitialisation envoyé. Suis les instructions.';
+        _tokenController.text = token; // Pré-rempli uniquement en développement.
+        _info = token.isNotEmpty
+            ? 'Code de réinitialisation prêt (mode développement).'
+            : 'Un code à 6 chiffres a été envoyé à ton e-mail (vérifie aussi tes spams).';
       });
     } catch (e) {
       setState(() => _error = 'Impossible de demander une réinitialisation. Réessaie.');

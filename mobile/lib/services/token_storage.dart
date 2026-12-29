@@ -9,16 +9,21 @@ import '../models/user.dart';
 class TokenStorage {
   static const _sessionKey = 'mybudget.session';
 
-  Future<AuthSession?> loadSession() async {
-    final prefs = await SharedPreferences.getInstance();
+  /// Lecture synchrone à partir d'une instance SharedPreferences déjà chargée.
+  AuthSession? loadSessionFromPrefs(SharedPreferences prefs) {
     final raw = prefs.getString(_sessionKey);
     if (raw == null) return null;
     try {
       return AuthSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
-      await prefs.remove(_sessionKey);
+      prefs.remove(_sessionKey);
       return null;
     }
+  }
+
+  Future<AuthSession?> loadSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    return loadSessionFromPrefs(prefs);
   }
 
   Future<void> saveSession(AuthSession session) async {

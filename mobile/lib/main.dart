@@ -18,6 +18,7 @@ import 'routing/app_router.dart';
 import 'services/api_client.dart';
 import 'services/error_reporter.dart';
 import 'services/outbox.dart';
+import 'services/token_storage.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,6 +37,12 @@ Future<void> _bootstrap() async {
   ]);
   final prefs = results[2] as SharedPreferences;
   final onboardingSeen = OnboardingSeenNotifier.hasSeenCurrentVersion(prefs);
+  // Session lue de façon SYNCHRONE avant runApp : l'app s'ouvre directement
+  // sur l'accueil ou la connexion, sans jamais rester bloquée sur /splash.
+  final initialSession = TokenStorage().loadSessionFromPrefs(prefs);
+  if (initialSession != null) {
+    ApiClient.instance.setAccessToken(initialSession.accessToken);
+  }
   // Réveil discret du backend (plan gratuit : il dort après inactivité).
   unawaited(ApiClient.instance.wake());
   runApp(
@@ -43,6 +50,9 @@ Future<void> _bootstrap() async {
       overrides: [
         // L'onboarding est lu ici : jamais d'affichage au-delà de la 1re ouverture.
         onboardingSeenProvider.overrideWith(() => OnboardingSeenNotifier(onboardingSeen)),
+        authControllerProvider.overrideWith(
+          () => AuthController(initialSession: initialSession),
+        ),
       ],
       child: const MyApp(),
     ),

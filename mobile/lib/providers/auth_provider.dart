@@ -4,14 +4,37 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/user.dart' show AuthSession;
+import '../services/api_client.dart';
 import '../services/auth_repository.dart';
 import 'wallet_provider.dart';
 
 /// Session courante (null si non connecté).
 /// États exposés : chargement / session / échec (messages en français).
 class AuthController extends AsyncNotifier<AuthSession?> {
+  AuthController({this.initialSession}) : _hasInitialSession = true;
+
+  AuthController.auto()
+      : _hasInitialSession = false,
+        initialSession = null;
+
+  final bool _hasInitialSession;
+  final AuthSession? initialSession;
+
   @override
-  FutureOr<AuthSession?> build() async {
+  FutureOr<AuthSession?> build() {
+    if (_hasInitialSession) {
+      final session = initialSession;
+      if (session != null) {
+        ApiClient.instance.setAccessToken(session.accessToken);
+        unawaited(_validateInBackground(session));
+      }
+      // Retour SYNCHRONE : jamais d'écran /splash au démarrage.
+      return session;
+    }
+    return _restoreAsync();
+  }
+
+  Future<AuthSession?> _restoreAsync() async {
     AuthSession? session;
     try {
       session = await AuthRepository.instance
@@ -218,4 +241,4 @@ class AuthController extends AsyncNotifier<AuthSession?> {
 
 /// Provider global de session d'authentification.
 final authControllerProvider =
-    AsyncNotifierProvider<AuthController, AuthSession?>(AuthController.new);
+    AsyncNotifierProvider<AuthController, AuthSession?>(AuthController.auto);

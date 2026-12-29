@@ -87,11 +87,25 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     if (wallet == null) {
       return const TransactionsState();
     }
-    // Rejoue d'abord ce qui était en attente (backend à nouveau disponible).
+    // Rejoue en arrière-plan sans bloquer l'affichage initial.
     unawaited(_flushOutboxQuietly());
+    // Cache affiché immédiatement si disponible, puis revalidation en arrière-plan.
+    final cached = await CacheService.instance.loadTransactions(wallet.id);
+    if (cached.isNotEmpty) {
+      final merged = await Outbox.instance.applyOverlay(cached);
+      unawaited(_refreshTransactionsInBackground(wallet.id));
+      return TransactionsState(
+        items: merged,
+        total: merged.length,
+        totalExpenses: 0,
+        totalIncomes: 0,
+        page: 1,
+        pages: 1,
+        typeFilter: 'all',
+      );
+    }
     final online = await _isOnline();
     if (!online) {
-      // Pas de réseau : repli direct sur le cache, sans spinner ni requête.
       return _fromCacheAndOverlay(wallet.id);
     }
     try {
@@ -111,12 +125,33 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
         typeFilter: 'all',
       );
     } catch (e) {
-      // Backend injoignable : repli sur le cache local complet (jamais bloquant).
       try {
         return await _fromCacheAndOverlay(wallet.id);
       } catch (_) {
         rethrow;
       }
+    }
+  }
+
+  Future<void> _refreshTransactionsInBackground(String walletId) async {
+    try {
+      final page = await TransactionRepository.instance.list(
+        walletId,
+        query: _query(walletId, const TransactionsState(), firstPage: true),
+      );
+      unawaited(_refreshFullCache(walletId));
+      final merged = await Outbox.instance.applyOverlay(page.transactions);
+      state = AsyncData(TransactionsState(
+        items: merged,
+        total: merged.length,
+        totalExpenses: page.totalExpenses,
+        totalIncomes: page.totalIncomes,
+        page: page.page,
+        pages: page.pages,
+        typeFilter: 'all',
+      ));
+    } catch (_) {
+      // Cache déjà affiché : on ignore les pannes réseau transitoires.
     }
   }
 
@@ -329,7 +364,8 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
   Future<DashboardData?> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
     if (wallet == null) return null;
-    await Outbox.instance.flush();
+    // Rejoue en arrière-plan pour ne jamais bloquer le démarrage sur le réseau.
+    unawaited(Outbox.instance.flush());
     final cachedRaw = await CacheService.instance.loadDashboard(wallet.id);
     if (cachedRaw != null) {
       // Cache affiché immédiatement ; revalidation en arrière-plan.
@@ -474,6 +510,12 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     final month = ref.watch(selectedBudgetMonthProvider);
     if (wallet == null) return const [];
     final key = _cacheKey(wallet.id, month);
+    final cached = await CacheService.instance.loadBudgets(key);
+    if (cached.isNotEmpty) {
+      final merged = await Outbox.instance.applyBudgetOverlay(cached);
+      unawaited(_refreshBudgetsInBackground(wallet.id, month, key));
+      return _filterByMonth(merged, month);
+    }
     try {
       final budgets = await DataRepository.instance.budgets(wallet.id, month: month);
       await CacheService.instance.saveBudgets(
@@ -483,12 +525,6 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
       final overlaid = await Outbox.instance.applyBudgetOverlay(budgets);
       return _filterByMonth(overlaid, month);
     } on DioException catch (_) {
-      final cached = await CacheService.instance.loadBudgets(key);
-      final merged = await Outbox.instance.applyBudgetOverlay(cached);
-      if (merged.isNotEmpty || cached.isNotEmpty) {
-        return _filterByMonth(merged, month);
-      }
-      // Repli doux sur l'ancien cache global uniquement pour le mois courant.
       if (month == currentMonthKey()) {
         final legacy = await CacheService.instance.loadBudgets(wallet.id);
         final legacyMerged = await Outbox.instance.applyBudgetOverlay(legacy);
@@ -497,6 +533,20 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
         }
       }
       return const [];
+    }
+  }
+
+  Future<void> _refreshBudgetsInBackground(String walletId, String month, String key) async {
+    try {
+      final budgets = await DataRepository.instance.budgets(walletId, month: month);
+      await CacheService.instance.saveBudgets(
+        key,
+        budgets.map((b) => b.toJson()).toList(),
+      );
+      final overlaid = await Outbox.instance.applyBudgetOverlay(budgets);
+      state = AsyncData(_filterByMonth(overlaid, month));
+    } catch (_) {
+      // Cache déjà affiché.
     }
   }
 

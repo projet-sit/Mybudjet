@@ -28,13 +28,16 @@ Future<void> main() async {
 }
 
 Future<void> _bootstrap() async {
-  await dotenv.load(fileName: '.env');
-  await initializeDateFormatting('fr_FR');
-  // Lu AVANT runApp : pas de clignotement de l'onboarding au démarrage.
-  final prefs = await SharedPreferences.getInstance();
+  // Chargement en parallèle pour démarrer runApp le plus vite possible.
+  final results = await Future.wait([
+    dotenv.load(fileName: '.env'),
+    initializeDateFormatting('fr_FR'),
+    SharedPreferences.getInstance(),
+  ]);
+  final prefs = results[2] as SharedPreferences;
   final onboardingSeen = OnboardingSeenNotifier.hasSeenCurrentVersion(prefs);
   // Réveil discret du backend (plan gratuit : il dort après inactivité).
-  ApiClient.instance.wake();
+  unawaited(ApiClient.instance.wake());
   runApp(
     ProviderScope(
       overrides: [

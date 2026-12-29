@@ -20,7 +20,11 @@ import '../transactions/quick_add_sheet.dart';
 class MainShell extends ConsumerWidget {
   const MainShell({super.key});
 
-  void _openQuickAdd(BuildContext context) {
+  void _openQuickAdd(BuildContext context, WidgetRef ref) {
+    // Ramène d'abord sur l'écran d'accueil avant d'ouvrir le formulaire d'opération.
+    if (ref.read(shellTabProvider) != 0) {
+      ref.read(shellTabProvider.notifier).set(0);
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
@@ -42,7 +46,7 @@ class MainShell extends ConsumerWidget {
       bottomNavigationBar: _FloatingNavBar(
         index: index,
         onSelect: (tab) => ref.read(shellTabProvider.notifier).set(tab),
-        onAdd: () => _openQuickAdd(context),
+        onAdd: () => _openQuickAdd(context, ref),
       ),
     );
   }

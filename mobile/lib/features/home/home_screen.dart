@@ -67,6 +67,16 @@ class HomeScreen extends ConsumerWidget {
       return const Center(child: CircularProgressIndicator());
     }
 
+    final rawDashboard = dashboardState.value;
+    final monthDashboard = (rawDashboard != null &&
+            (rawDashboard.month.isEmpty
+                ? isCurrentMonth
+                : rawDashboard.month == selectedMonth))
+        ? rawDashboard
+        : null;
+    final isLoadingMonth =
+        dashboardState.isLoading || (rawDashboard != null && monthDashboard == null);
+
     return RefreshIndicator(
       onRefresh: () async {
         await ref.read(walletControllerProvider.notifier).refresh();
@@ -166,11 +176,10 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 12),
             _HeroCard(
               wallet: wallet,
-              dashboard: dashboardState.value,
+              dashboard: monthDashboard,
               selectedMonth: selectedMonth,
               isCurrentMonth: isCurrentMonth,
               greeting: _greeting(),
-              onAvatarTap: () => ref.read(shellTabProvider.notifier).set(3),
             ),
           ] else if (walletState.hasError)
             _ErrorCard(
@@ -181,12 +190,22 @@ class HomeScreen extends ConsumerWidget {
 
           if (wallet != null) ...[
             const SizedBox(height: 14),
-            if (dashboardState.value != null)
+            if (monthDashboard != null)
               _BudgetCard(
-                dashboard: dashboardState.value!,
+                dashboard: monthDashboard,
                 wallet: wallet,
                 selectedMonth: selectedMonth,
                 isCurrentMonth: isCurrentMonth,
+              )
+            else if (isLoadingMonth)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: scheme.outline),
+                ),
+                child: const Center(child: CircularProgressIndicator()),
               ),
             const SizedBox(height: 18),
             Row(
@@ -202,25 +221,24 @@ class HomeScreen extends ConsumerWidget {
                   onTap: () => context.push('/savings'),
                 ),
                 _QuickAction(
-                  icon: Icons.archive_outlined,
-                  label: 'Périodes',
-                  onTap: () => context.push('/periods'),
-                ),
-                _QuickAction(
                   icon: Icons.ios_share_rounded,
                   label: 'Export',
                   onTap: sync.isOffline ? null : () => _export(context, ref),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            _SavingsCard(wallet: wallet, onTap: () => context.push('/savings')),
+            if (isCurrentMonth) ...[
+              const SizedBox(height: 18),
+              _SavingsCard(wallet: wallet, onTap: () => context.push('/savings')),
+            ],
             const SizedBox(height: 18),
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Dernières opérations',
+                    isCurrentMonth
+                        ? 'Dernières opérations'
+                        : 'Opérations · ${formatMonthKeyLabel(selectedMonth)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: scheme.onSurface),
@@ -239,48 +257,62 @@ class HomeScreen extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: scheme.outline),
               ),
-              child: dashboardState.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (error, _) => Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    TransactionsController.messageFrom(error),
-                    style: TextStyle(color: scheme.error, fontSize: 12),
-                  ),
-                ),
-                data: (dashboard) {
-                  final items = dashboard?.latestTransactions ?? const [];
-                  if (items.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 28),
-                      child: Column(
-                        children: [
-                          Icon(Icons.receipt_long_outlined, size: 36, color: scheme.onSurfaceVariant),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Aucune opération pour le moment',
-                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              child: isLoadingMonth
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : dashboardState.hasError && monthDashboard == null
+                      ? Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            TransactionsController.messageFrom(dashboardState.error!),
+                            style: TextStyle(color: scheme.error, fontSize: 12),
                           ),
-                        ],
-                      ),
-                    );
-                  }
-                  return Column(
-                    children: [
-                      for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) Divider(height: 1, indent: 66, color: scheme.outline),
-                        TransactionTile(
-                          transaction: items[i],
-                          onTap: () => _openDetail(context, items[i]),
+                        )
+                      : Builder(
+                          builder: (context) {
+                            final items = (monthDashboard?.latestTransactions ?? const [])
+                                .where((t) => t.date.startsWith(selectedMonth))
+                                .toList();
+                            if (items.isEmpty) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 28),
+                                child: Column(
+                                  children: [
+                                    Icon(
+                                      Icons.receipt_long_outlined,
+                                      size: 36,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      isCurrentMonth
+                                          ? 'Aucune opération pour le moment'
+                                          : 'Aucune opération en ${formatMonthKeyLabel(selectedMonth)}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            return Column(
+                              children: [
+                                for (var i = 0; i < items.length; i++) ...[
+                                  if (i > 0)
+                                    Divider(height: 1, indent: 66, color: scheme.outline),
+                                  TransactionTile(
+                                    transaction: items[i],
+                                    onTap: () => _openDetail(context, items[i]),
+                                  ),
+                                ],
+                              ],
+                            );
+                          },
                         ),
-                      ],
-                    ],
-                  );
-                },
-              ),
             ),
           ],
         ],
@@ -296,7 +328,6 @@ class _HeroCard extends StatelessWidget {
     required this.selectedMonth,
     required this.isCurrentMonth,
     required this.greeting,
-    required this.onAvatarTap,
   });
 
   final Wallet wallet;
@@ -304,14 +335,12 @@ class _HeroCard extends StatelessWidget {
   final String selectedMonth;
   final bool isCurrentMonth;
   final String greeting;
-  final VoidCallback onAvatarTap;
 
   @override
   Widget build(BuildContext context) {
-    final initial = wallet.name.trim().isEmpty ? 'M' : wallet.name.trim()[0].toUpperCase();
-    final available = isCurrentMonth || dashboard == null
+    final available = isCurrentMonth
         ? (wallet.balance - wallet.savingsAmount).clamp(0, wallet.balance)
-        : dashboard!.balance;
+        : (dashboard?.balance ?? 0);
     final restLabel = isCurrentMonth
         ? 'Reste'
         : 'Reste · ${formatMonthKeyLabel(selectedMonth)}';
@@ -336,49 +365,22 @@ class _HeroCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      greeting,
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      wallet.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
+              Text(
+                greeting,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
-              GestureDetector(
-                onTap: onAvatarTap,
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
-                  ),
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+              const SizedBox(height: 2),
+              Text(
+                wallet.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],

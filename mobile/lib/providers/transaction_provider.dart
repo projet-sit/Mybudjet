@@ -376,7 +376,9 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
     unawaited(Outbox.instance.flush());
     final key = _cacheKey(wallet.id, month);
     final cachedRaw = await CacheService.instance.loadDashboard(key);
-    if (cachedRaw != null) {
+    final cacheMatchesMonth = cachedRaw != null &&
+        ((cachedRaw['month'] as String?) == month);
+    if (cacheMatchesMonth) {
       unawaited(_refreshFromNetwork(wallet.id, month, key, cachedRaw));
       final fromCache = _fromCache(wallet.id, cachedRaw);
       final latest = await Outbox.instance.applyOverlay(fromCache.latestTransactions);
@@ -385,8 +387,12 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
     }
     try {
       final data = await DataRepository.instance.dashboard(wallet.id, month: month);
-      await CacheService.instance.saveDashboard(key, data);
-      return data;
+      final isolatedLatest = data.latestTransactions
+          .where((t) => t.date.startsWith(month))
+          .toList();
+      final isolated = data.withLatest(isolatedLatest);
+      await CacheService.instance.saveDashboard(key, isolated);
+      return isolated;
     } catch (_) {
       rethrow;
     }
@@ -400,13 +406,21 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
   ) async {
     try {
       final data = await DataRepository.instance.dashboard(walletId, month: month);
-      await CacheService.instance.saveDashboard(key, data);
+      final isolatedLatest = data.latestTransactions
+          .where((t) => t.date.startsWith(month))
+          .toList();
+      final isolated = data.withLatest(isolatedLatest);
+      await CacheService.instance.saveDashboard(key, isolated);
       if (ref.read(selectedBudgetMonthProvider) == month) {
-        state = AsyncData(data);
+        state = AsyncData(isolated);
       }
     } catch (_) {
       if (ref.read(selectedBudgetMonthProvider) == month) {
-        state = AsyncData(_fromCache(walletId, cachedRaw));
+        final fromCache = _fromCache(walletId, cachedRaw);
+        final monthLatest = fromCache.latestTransactions
+            .where((t) => t.date.startsWith(month))
+            .toList();
+        state = AsyncData(fromCache.withLatest(monthLatest));
       }
     }
   }
@@ -448,11 +462,17 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
       final key = _cacheKey(wallet.id, month);
       try {
         final data = await DataRepository.instance.dashboard(wallet.id, month: month);
-        await CacheService.instance.saveDashboard(key, data);
-        return data;
+        final isolatedLatest = data.latestTransactions
+            .where((t) => t.date.startsWith(month))
+            .toList();
+        final isolated = data.withLatest(isolatedLatest);
+        await CacheService.instance.saveDashboard(key, isolated);
+        return isolated;
       } catch (_) {
         final raw = await CacheService.instance.loadDashboard(key);
-        if (raw != null) return _fromCache(wallet.id, raw);
+        if (raw != null && (raw['month'] as String?) == month) {
+          return _fromCache(wallet.id, raw);
+        }
         rethrow;
       }
     });

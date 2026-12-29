@@ -12,6 +12,7 @@ import '../../services/outbox.dart';
 import '../../widgets/transaction_tile.dart';
 
 /// Mon épargne : l'argent reste dans le même compte, en réserve.
+/// - Champ de saisie directe vidé automatiquement après chaque opération.
 /// - Versement : sort du Reste, augmente l'épargne (jamais une dépense).
 /// - Retrait : revient dans le Reste.
 /// - Tout récupérer : toute l'épargne retourne dans le Reste, atomique.
@@ -23,7 +24,21 @@ class SavingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SavingsScreenState extends ConsumerState<SavingsScreen> {
+  final _amountController = TextEditingController();
+  final _amountFocus = FocusNode();
   bool _busy = false;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _amountFocus.dispose();
+    super.dispose();
+  }
+
+  void _clearField() {
+    _amountController.clear();
+    _amountFocus.unfocus();
+  }
 
   Future<void> _move({required bool deposit}) async {
     final wallet = ref.read(walletControllerProvider).value;
@@ -38,66 +53,23 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
       _snack('Ton épargne est vide');
       return;
     }
-    final controller = TextEditingController();
-    final amount = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(deposit ? 'Verser à l’épargne' : 'Retirer de l’épargne'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              deposit
-                  ? 'L’argent sort de ton Reste (${formatXof(reste)} max) vers l’épargne.'
-                  : 'L’argent revient dans ton Reste (${formatXof(wallet.savingsAmount)} max).',
-              style: const TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: false),
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              textAlign: TextAlign.center,
-              decoration: const InputDecoration(
-                hintText: 'Montant (FCFA)',
-                suffixText: 'FCFA',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.pop(dialogContext, max),
-                child: Text(deposit ? 'Tout épargner : ${formatXof(max, withCurrency: false)}'
-                    : 'Tout retirer : ${formatXof(max, withCurrency: false)}'),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = int.tryParse(controller.text.replaceAll(' ', ''));
-              if (parsed == null || parsed <= 0) return;
-              Navigator.pop(dialogContext, parsed);
-            },
-            child: Text(deposit ? 'Verser' : 'Retirer'),
-          ),
-        ],
-      ),
-    );
-    if (amount == null || !mounted) return;
-    if (amount > max) {
-      _snack(deposit
-          ? 'Montant trop élevé : il reste ${formatXof(max)} dans ton Reste'
-          : 'Montant trop élevé : ton épargne est de ${formatXof(max)}');
+
+    final raw = _amountController.text.replaceAll(' ', '').trim();
+    final amount = int.tryParse(raw);
+    if (amount == null || amount <= 0) {
+      _amountFocus.requestFocus();
+      _snack('Entre un montant en FCFA');
       return;
     }
+    if (amount > max) {
+      _snack(
+        deposit
+            ? 'Montant trop élevé : il reste ${formatXof(max)} dans ton Reste'
+            : 'Montant trop élevé : ton épargne est de ${formatXof(max)}',
+      );
+      return;
+    }
+
     setState(() => _busy = true);
     try {
       if (deposit) {
@@ -105,11 +77,15 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
       } else {
         await ref.read(walletControllerProvider.notifier).savingsWithdraw(amount);
       }
+      // Vide immédiatement le champ pour pouvoir saisir un nouveau montant.
+      _clearField();
       await ref.read(transactionsProvider.notifier).refreshAll();
       if (mounted) {
-        _snack(deposit
-            ? 'Versement de ${formatXof(amount)} enregistré'
-            : 'Retrait de ${formatXof(amount)} enregistré');
+        _snack(
+          deposit
+              ? 'Versement de ${formatXof(amount)} enregistré'
+              : 'Retrait de ${formatXof(amount)} enregistré',
+        );
       }
     } catch (e) {
       if (mounted) _snack(WalletController.messageFrom(e));
@@ -149,11 +125,14 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
     setState(() => _busy = true);
     try {
       final result = await ref.read(walletControllerProvider.notifier).savingsWithdrawAll();
+      _clearField();
       await ref.read(transactionsProvider.notifier).refreshAll();
       if (mounted) {
-        _snack(result.queued
-            ? 'Récupération enregistrée — elle sera synchronisée au retour du réseau'
-            : 'Épargne récupérée : ${formatXof(savings)} de retour dans ton Reste');
+        _snack(
+          result.queued
+              ? 'Récupération enregistrée — elle sera synchronisée au retour du réseau'
+              : 'Épargne récupérée : ${formatXof(savings)} de retour dans ton Reste',
+        );
       }
     } catch (e) {
       if (mounted) _snack(WalletController.messageFrom(e));
@@ -256,25 +235,113 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _busy ? null : () => _move(deposit: true),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Ajouter'),
+
+            // Champ de saisie directe (vidé automatiquement après chaque validation)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: scheme.outline),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Montant à épargner ou retirer',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (reste > 0)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: _busy
+                              ? null
+                              : () {
+                                  _amountController.text = '$reste';
+                                  _amountController.selection = TextSelection.fromPosition(
+                                    TextPosition(offset: _amountController.text.length),
+                                  );
+                                },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: scheme.primary.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'Max : ${formatXof(reste, withCurrency: false)}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _busy ? null : () => _move(deposit: false),
-                    icon: const Icon(Icons.remove_rounded, size: 18),
-                    label: const Text('Retirer'),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _amountController,
+                    focusNode: _amountFocus,
+                    enabled: !_busy,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: false),
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Ex : 10000',
+                      suffixText: 'FCFA',
+                      filled: true,
+                      fillColor: Theme.of(context).brightness == Brightness.dark
+                          ? AppColors.darkBg
+                          : AppColors.offWhite,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : () => _move(deposit: true),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Ajouter'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _move(deposit: false),
+                          icon: const Icon(Icons.remove_rounded, size: 18),
+                          label: const Text('Retirer'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
+
             const SizedBox(height: 10),
             SizedBox(
               width: double.infinity,
@@ -344,4 +411,3 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
     );
   }
 }
-

@@ -429,64 +429,131 @@ class StatsController extends AsyncNotifier<StatsData?> {
 final statsControllerProvider =
     AsyncNotifierProvider<StatsController, StatsData?>(StatsController.new);
 
-/// Phase 9 — budgets (cache local + file d'attente pour un usage hors-ligne).
+/// Retourne le mois courant au format `YYYY-MM`.
+String currentMonthKey([DateTime? now]) {
+  final d = now ?? DateTime.now();
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}';
+}
+
+/// Mois actuellement affiché sur l'écran Budgets (`YYYY-MM`).
+class SelectedBudgetMonthController extends Notifier<String> {
+  @override
+  String build() => currentMonthKey();
+
+  void setMonth(String month) => state = month;
+
+  void shift(int deltaMonths) {
+    final parts = state.split('-');
+    final year = int.parse(parts[0]);
+    final month = int.parse(parts[1]);
+    final next = DateTime(year, month + deltaMonths, 1);
+    state = currentMonthKey(next);
+  }
+
+  void resetToCurrent() => state = currentMonthKey();
+}
+
+final selectedBudgetMonthProvider =
+    NotifierProvider<SelectedBudgetMonthController, String>(
+  SelectedBudgetMonthController.new,
+);
+
+/// Phase 9 — budgets isolés par mois (cache local + file d'attente hors-ligne).
 class BudgetsController extends AsyncNotifier<List<Budget>> {
+  String _cacheKey(String walletId, String month) => '${walletId}_$month';
+
+  List<Budget> _filterByMonth(List<Budget> items, String month) {
+    return items
+        .where((b) => b.month.isEmpty ? month == currentMonthKey() : b.month == month)
+        .toList();
+  }
+
   @override
   Future<List<Budget>> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
+    final month = ref.watch(selectedBudgetMonthProvider);
     if (wallet == null) return const [];
+    final key = _cacheKey(wallet.id, month);
     try {
-      final budgets = await DataRepository.instance.budgets(wallet.id);
+      final budgets = await DataRepository.instance.budgets(wallet.id, month: month);
       await CacheService.instance.saveBudgets(
-        wallet.id,
+        key,
         budgets.map((b) => b.toJson()).toList(),
       );
-      return Outbox.instance.applyBudgetOverlay(budgets);
+      final overlaid = await Outbox.instance.applyBudgetOverlay(budgets);
+      return _filterByMonth(overlaid, month);
     } on DioException catch (_) {
-      final cached = await CacheService.instance.loadBudgets(wallet.id);
+      final cached = await CacheService.instance.loadBudgets(key);
       final merged = await Outbox.instance.applyBudgetOverlay(cached);
-      if (merged.isNotEmpty || cached.isNotEmpty) return merged;
-      rethrow;
+      if (merged.isNotEmpty || cached.isNotEmpty) {
+        return _filterByMonth(merged, month);
+      }
+      // Repli doux sur l'ancien cache global uniquement pour le mois courant.
+      if (month == currentMonthKey()) {
+        final legacy = await CacheService.instance.loadBudgets(wallet.id);
+        final legacyMerged = await Outbox.instance.applyBudgetOverlay(legacy);
+        if (legacyMerged.isNotEmpty || legacy.isNotEmpty) {
+          return _filterByMonth(legacyMerged, month);
+        }
+      }
+      return const [];
     }
   }
 
   Future<void> refresh() async {
     await Outbox.instance.flush();
     final wallet = ref.read(walletControllerProvider).value;
-    // Pas de spinner plein écran si un cache existe (repli instantané).
+    final month = ref.read(selectedBudgetMonthProvider);
     final hasCache = wallet != null &&
-        (await CacheService.instance.loadBudgets(wallet.id)).isNotEmpty;
+        (await CacheService.instance.loadBudgets(_cacheKey(wallet.id, month))).isNotEmpty;
     if (!hasCache) {
       state = const AsyncLoading();
     }
     state = await AsyncValue.guard(() => build());
   }
 
-  Future<void> _saveCache(String walletId, List<Budget> budgets) async {
+  Future<void> _saveCache(String walletId, String month, List<Budget> budgets) async {
     await CacheService.instance.saveBudgets(
-      walletId,
+      _cacheKey(walletId, month),
       budgets.map((b) => b.toJson()).toList(),
     );
   }
 
-  Future<void> create({required String category, required int limitAmount}) async {
-    final wallet = ref.watch(walletControllerProvider).value;
+  Future<void> create({required String category, required int limitAmount, String? month}) async {
+    final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return;
+    final String targetMonth = month ?? ref.read(selectedBudgetMonthProvider);
     try {
-      await DataRepository.instance.createBudget(wallet.id, category: category, limitAmount: limitAmount);
+      await DataRepository.instance.createBudget(
+        wallet.id,
+        category: category,
+        limitAmount: limitAmount,
+        month: targetMonth,
+      );
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
       final localId = Outbox.instance.newLocalId();
-      final cached = await CacheService.instance.loadBudgets(wallet.id);
-      await _saveCache(wallet.id, [
+      final cached = await CacheService.instance.loadBudgets(_cacheKey(wallet.id, targetMonth));
+      await _saveCache(wallet.id, targetMonth, [
         ...cached,
-        Budget(id: localId, walletId: wallet.id, category: category, limitAmount: limitAmount),
+        Budget(
+          id: localId,
+          walletId: wallet.id,
+          category: category,
+          limitAmount: limitAmount,
+          month: targetMonth,
+        ),
       ]);
       await Outbox.instance.enqueue(OutboxOp(
         id: localId,
         kind: OutboxKind.budgetUpsert,
         walletId: wallet.id,
-        payload: {'id': localId, 'category': category, 'limitAmount': limitAmount},
+        payload: {
+          'id': localId,
+          'category': category,
+          'limitAmount': limitAmount,
+          'month': targetMonth,
+        },
         createdAt: DateTime.now(),
       ));
       await ref.read(syncInfoProvider.notifier).refresh();
@@ -495,11 +562,11 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
   }
 
   Future<void> updateLimit(String budgetId, int limitAmount) async {
-    final wallet = ref.watch(walletControllerProvider).value;
+    final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return;
+    final month = ref.read(selectedBudgetMonthProvider);
     if (Outbox.instance.isLocalId(budgetId)) {
-      // Budget pas encore synchronisé : patcher le cache + l'opération en attente.
-      final cached = await CacheService.instance.loadBudgets(wallet.id);
+      final cached = await CacheService.instance.loadBudgets(_cacheKey(wallet.id, month));
       final patched = cached
           .map((b) => b.id == budgetId
               ? Budget(
@@ -507,10 +574,11 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
                   walletId: b.walletId,
                   category: b.category,
                   limitAmount: limitAmount,
+                  month: b.month.isEmpty ? month : b.month,
                 )
               : b)
           .toList();
-      await _saveCache(wallet.id, patched);
+      await _saveCache(wallet.id, month, patched);
       await Outbox.instance.updatePendingUpsertAmount(budgetId, limitAmount);
       return refresh();
     }
@@ -518,7 +586,7 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
       await DataRepository.instance.updateBudget(wallet.id, budgetId, limitAmount: limitAmount);
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
-      final cached = await CacheService.instance.loadBudgets(wallet.id);
+      final cached = await CacheService.instance.loadBudgets(_cacheKey(wallet.id, month));
       final patched = cached
           .map((b) => b.id == budgetId
               ? Budget(
@@ -526,18 +594,19 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
                   walletId: b.walletId,
                   category: b.category,
                   limitAmount: limitAmount,
+                  month: b.month.isEmpty ? month : b.month,
                   spent: b.spent,
                   percent: limitAmount > 0 ? ((b.spent / limitAmount) * 100).round() : 0,
                   alertLevel: b.alertLevel,
                 )
               : b)
           .toList();
-      await _saveCache(wallet.id, patched);
+      await _saveCache(wallet.id, month, patched);
       await Outbox.instance.enqueue(OutboxOp(
         id: budgetId,
         kind: OutboxKind.budgetUpsert,
         walletId: wallet.id,
-        payload: {'id': budgetId, 'limitAmount': limitAmount},
+        payload: {'id': budgetId, 'limitAmount': limitAmount, 'month': month},
         createdAt: DateTime.now(),
       ));
       await ref.read(syncInfoProvider.notifier).refresh();
@@ -546,20 +615,20 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
   }
 
   Future<void> remove(String budgetId) async {
-    final wallet = ref.watch(walletControllerProvider).value;
+    final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return;
-    final cached = await CacheService.instance.loadBudgets(wallet.id);
+    final month = ref.read(selectedBudgetMonthProvider);
+    final cached = await CacheService.instance.loadBudgets(_cacheKey(wallet.id, month));
     if (Outbox.instance.isLocalId(budgetId)) {
-      // Jamais synchronisé : retirer la création de la file + du cache.
       await Outbox.instance.removePendingOp(budgetId);
-      await _saveCache(wallet.id, cached.where((b) => b.id != budgetId).toList());
+      await _saveCache(wallet.id, month, cached.where((b) => b.id != budgetId).toList());
       return refresh();
     }
     try {
       await DataRepository.instance.deleteBudget(wallet.id, budgetId);
     } on DioException catch (e) {
       if (!_isNetworkish(e)) rethrow;
-      await _saveCache(wallet.id, cached.where((b) => b.id != budgetId).toList());
+      await _saveCache(wallet.id, month, cached.where((b) => b.id != budgetId).toList());
       await Outbox.instance.enqueue(OutboxOp(
         id: budgetId,
         kind: OutboxKind.budgetDelete,

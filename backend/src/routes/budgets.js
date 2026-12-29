@@ -29,6 +29,7 @@ router.get('/:walletId/budgets', async (req, res, next) => {
     const withProgress = req.query.progress === '1' || req.query.progress === 'true';
     const data = await budgetRepository.list(req.uid, requireWalletId(req), {
       withProgress,
+      month: req.query.month,
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,
     });

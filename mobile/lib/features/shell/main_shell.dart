@@ -49,7 +49,7 @@ class MainShell extends ConsumerWidget {
 }
 
 /// Barre de navigation flottante : pilule remontée au-dessus du bord bas,
-/// fond semi-transparent flouté et marges latérales.
+/// fond translucide flouté (effet verre dépoli) et marges latérales.
 class _FloatingNavBar extends StatelessWidget {
   const _FloatingNavBar({
     required this.index,
@@ -67,41 +67,41 @@ class _FloatingNavBar extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final radius = BorderRadius.circular(30);
+    final radius = BorderRadius.circular(32);
 
     return Padding(
-      // Barre remontée : marge latérale + espace au-dessus du bord bas
+      // Barre bien remontée : marges latérales + espace net au-dessus du bord bas
       // (en plus de la zone système du téléphone).
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 10 + bottomInset),
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + bottomInset),
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
               color: (isDark ? Colors.black : AppColors.textDark)
-                  .withValues(alpha: isDark ? 0.38 : 0.12),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
+                  .withValues(alpha: isDark ? 0.42 : 0.10),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
           ],
         ),
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                // Un peu transparent : le fond et le contenu transparaissent.
-                color: scheme.surface.withValues(alpha: isDark ? 0.74 : 0.82),
+                // Transparence bien visible façon verre dépoli : le contenu défilant transparaît.
+                color: scheme.surface.withValues(alpha: isDark ? 0.48 : 0.56),
                 borderRadius: radius,
                 border: Border.all(
-                  color: scheme.outline.withValues(alpha: isDark ? 0.7 : 0.9),
+                  color: Colors.white.withValues(alpha: isDark ? 0.14 : 0.68),
                 ),
               ),
               child: Material(
                 type: MaterialType.transparency,
                 child: SizedBox(
-                  height: 70,
+                  height: 64,
                   child: Row(
                     children: [
                       _NavItem(
@@ -119,7 +119,7 @@ class _FloatingNavBar extends StatelessWidget {
                         onTap: () => onSelect(1),
                       ),
                       SizedBox(
-                        width: 62,
+                        width: 58,
                         child: Center(child: _AddButton(onTap: onAdd)),
                       ),
                       _NavItem(
@@ -159,8 +159,8 @@ class _AddButton extends StatelessWidget {
       button: true,
       label: 'Ajouter une opération',
       child: Container(
-        width: 48,
-        height: 48,
+        width: 46,
+        height: 46,
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
@@ -170,9 +170,9 @@ class _AddButton extends StatelessWidget {
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: AppColors.deepGreen.withValues(alpha: 0.38),
+              color: AppColors.deepGreen.withValues(alpha: 0.36),
               blurRadius: 12,
-              offset: const Offset(0, 5),
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -182,7 +182,7 @@ class _AddButton extends StatelessWidget {
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: onTap,
-            child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+            child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
           ),
         ),
       ),
@@ -207,25 +207,29 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final color = selected ? scheme.primary : scheme.onSurfaceVariant;
 
     return Expanded(
       child: InkResponse(
         onTap: onTap,
-        radius: 34,
+        radius: 32,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
               decoration: BoxDecoration(
-                color: selected ? scheme.primary.withValues(alpha: 0.12) : Colors.transparent,
+                color: selected
+                    ? scheme.primary.withValues(alpha: isDark ? 0.20 : 0.14)
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
               ),
-              child: Icon(selected ? activeIcon : icon, size: 26, color: color),
+              child: Icon(selected ? activeIcon : icon, size: 24, color: color),
             ),
             const SizedBox(height: 2),
             Padding(

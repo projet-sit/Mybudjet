@@ -159,6 +159,7 @@ class Budget {
     required this.walletId,
     required this.category,
     required this.limitAmount,
+    this.month = '',
     this.spent = 0,
     this.percent = 0,
     this.alertLevel = 0,
@@ -168,6 +169,7 @@ class Budget {
   final String walletId;
   final String category;
   final int limitAmount;
+  final String month; // YYYY-MM
   final int spent;
   final int percent;
   final int alertLevel; // 0 | 50 | 80 | 100
@@ -179,6 +181,7 @@ class Budget {
         'walletId': walletId,
         'category': category,
         'limitAmount': limitAmount,
+        'month': month,
         'spent': spent,
         'percent': percent,
         'alertLevel': alertLevel,
@@ -190,6 +193,7 @@ class Budget {
       walletId: json['walletId'] as String,
       category: (json['category'] ?? '') as String,
       limitAmount: Transaction.asInt(json['limitAmount']),
+      month: (json['month'] ?? '') as String,
       spent: Transaction.asInt(json['spent']),
       percent: Transaction.asInt(json['percent']),
       alertLevel: Transaction.asInt(json['alertLevel']),

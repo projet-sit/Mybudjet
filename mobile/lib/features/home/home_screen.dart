@@ -185,6 +185,16 @@ class HomeScreen extends ConsumerWidget {
                   onTap: () => context.push('/stats'),
                 ),
                 _QuickAction(
+                  icon: Icons.savings_outlined,
+                  label: 'Épargne',
+                  onTap: () => context.push('/savings'),
+                ),
+                _QuickAction(
+                  icon: Icons.archive_outlined,
+                  label: 'Périodes',
+                  onTap: () => context.push('/periods'),
+                ),
+                _QuickAction(
                   icon: Icons.ios_share_rounded,
                   label: 'Export',
                   onTap: sync.isOffline ? null : () => _export(context, ref),

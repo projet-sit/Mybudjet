@@ -12,7 +12,8 @@ import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/outbox.dart';
 
-/// Saisie rapide (maquette) : Dépense/Revenu, montant, catégories, pavé numérique.
+/// Saisie rapide (maquette) : Dépense/Revenu, montant, catégories, pavé numérique,
+/// plus options facultatives (note, date, mode de paiement).
 /// Sert aussi à modifier une opération existante.
 class QuickAddSheet extends ConsumerStatefulWidget {
   const QuickAddSheet({super.key, this.editing});
@@ -24,9 +25,15 @@ class QuickAddSheet extends ConsumerStatefulWidget {
 }
 
 class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
+  static const _paymentMethods = ['Espèces', 'Mobile Money', 'Carte', 'Virement'];
+
   String _mode = 'expense';
   String _amount = '';
   String _category = 'Alimentation';
+  String _paymentMethod = 'Espèces';
+  late DateTime _selectedDate;
+  late final TextEditingController _noteController;
+  bool _showDetails = false;
   bool _saving = false;
 
   @override
@@ -37,7 +44,22 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       _mode = tx.type == 'income' ? 'income' : 'expense';
       _amount = '${tx.amount}';
       _category = tx.category;
+      _paymentMethod = tx.paymentMethod != null && _paymentMethods.contains(tx.paymentMethod)
+          ? tx.paymentMethod!
+          : 'Espèces';
+      _selectedDate = DateTime.tryParse(tx.date) ?? DateTime.now();
+      _noteController = TextEditingController(text: tx.description ?? '');
+      _showDetails = (tx.description?.trim().isNotEmpty ?? false);
+    } else {
+      _selectedDate = DateTime.now();
+      _noteController = TextEditingController();
     }
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
   }
 
   List<String> get _categories => _mode == 'expense'
@@ -70,6 +92,27 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     });
   }
 
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(now.year - 3, 1, 1),
+      lastDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDate = picked);
+    }
+  }
+
+  String _formatDateChip(DateTime d) {
+    final now = DateTime.now();
+    if (d.year == now.year && d.month == now.month && d.day == now.day) {
+      return 'Aujourd’hui';
+    }
+    return DateFormat('dd/MM/yyyy').format(d);
+  }
+
   Future<void> _save() async {
     final amount = int.tryParse(_amount.isEmpty ? '0' : _amount) ?? 0;
     if (amount <= 0) {
@@ -82,6 +125,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       return;
     }
 
+    final note = _noteController.text.trim();
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -91,10 +135,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         type: _mode,
         amount: amount,
         category: _category,
-        description: widget.editing?.description,
-        date: widget.editing?.date ?? DateFormat('yyyy-MM-dd').format(DateTime.now()),
+        description: note.isEmpty ? null : note,
+        date: DateFormat('yyyy-MM-dd').format(_selectedDate),
         time: widget.editing?.time ?? DateFormat('HH:mm').format(DateTime.now()),
-        paymentMethod: _mode == 'expense' ? (widget.editing?.paymentMethod ?? 'Espèces') : null,
+        paymentMethod: _mode == 'expense' ? _paymentMethod : null,
       );
       WriteResult result;
       if (widget.editing == null) {
@@ -158,12 +202,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ),
                 child: Row(
                   children: [
-                    _segment('Dépense', 'expense', scheme, fieldBg),
-                    _segment('Revenu', 'income', scheme, fieldBg),
+                    _segment('Dépense', 'expense', scheme),
+                    _segment('Revenu', 'income', scheme),
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Text.rich(
                 TextSpan(
                   children: [
@@ -188,9 +232,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               SizedBox(
-                height: 44,
+                height: 40,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _categories.length,
@@ -221,7 +265,78 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                   },
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+
+              // Date + bouton Détails (note & mode de paiement)
+              Row(
+                children: [
+                  ActionChip(
+                    avatar: Icon(Icons.calendar_today_outlined, size: 14, color: scheme.primary),
+                    label: Text(
+                      _formatDateChip(_selectedDate),
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: _pickDate,
+                  ),
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    avatar: Icon(
+                      _showDetails ? Icons.expand_less_rounded : Icons.edit_note_rounded,
+                      size: 16,
+                      color: scheme.primary,
+                    ),
+                    label: Text(
+                      _showDetails ? 'Masquer détails' : 'Note / paiement',
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                    ),
+                    onPressed: () => setState(() => _showDetails = !_showDetails),
+                  ),
+                ],
+              ),
+
+              if (_showDetails) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _noteController,
+                  maxLength: 120,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    hintText: 'Note facultative (ex : Déjeuner, taxi...)',
+                    counterText: '',
+                    filled: true,
+                    fillColor: fieldBg,
+                    prefixIcon: Icon(Icons.notes_rounded, size: 18, color: scheme.primary),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                if (_mode == 'expense') ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 36,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _paymentMethods.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      itemBuilder: (context, i) {
+                        final method = _paymentMethods[i];
+                        final selected = method == _paymentMethod;
+                        return ChoiceChip(
+                          label: Text(method, style: const TextStyle(fontSize: 11)),
+                          selected: selected,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(() => _paymentMethod = method),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+
+              const SizedBox(height: 10),
               for (final row in const [
                 ['1', '2', '3'],
                 ['4', '5', '6'],
@@ -251,7 +366,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                                       }
                                     : null,
                                 child: SizedBox(
-                                  height: 48,
+                                  height: 46,
                                   child: Center(
                                     child: Text(
                                       key,
@@ -313,7 +428,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     );
   }
 
-  Widget _segment(String label, String mode, ColorScheme scheme, Color fieldBg) {
+  Widget _segment(String label, String mode, ColorScheme scheme) {
     final selected = _mode == mode;
     return Expanded(
       child: GestureDetector(

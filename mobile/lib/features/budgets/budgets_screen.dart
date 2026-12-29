@@ -9,9 +9,10 @@ import '../../models/dashboard.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/data_repository.dart';
 
-/// Budgets (maquette « MyBudget ») : progression par catégorie,
-/// ajustement ±5000 FCFA, alertes 50/80/100 %.
+/// Budgets (maquette « MyBudget ») : budgets isolés par mois (YYYY-MM),
+/// sélecteur de mois, synthèse mensuelle, ajustement ±5000 FCFA, alertes 50/80/100 %.
 class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
 
@@ -22,11 +23,121 @@ class BudgetsScreen extends ConsumerStatefulWidget {
 class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   final _alerted = <String, int>{};
 
+  static const _frenchMonths = [
+    'Janvier',
+    'Février',
+    'Mars',
+    'Avril',
+    'Mai',
+    'Juin',
+    'Juillet',
+    'Août',
+    'Septembre',
+    'Octobre',
+    'Novembre',
+    'Décembre',
+  ];
+
+  String _formatMonthLabel(String monthKey) {
+    final parts = monthKey.split('-');
+    if (parts.length != 2) return monthKey;
+    final year = int.tryParse(parts[0]) ?? DateTime.now().year;
+    final month = int.tryParse(parts[1]) ?? DateTime.now().month;
+    if (month < 1 || month > 12) return monthKey;
+    return '${_frenchMonths[month - 1]} $year';
+  }
+
+  Future<void> _pickMonth(String currentSelected) async {
+    final now = DateTime.now();
+    // Fenêtre de 24 mois : 12 mois passés + mois courant + 11 mois à venir.
+    final months = [
+      for (var offset = -12; offset <= 11; offset++)
+        currentMonthKey(DateTime(now.year, now.month + offset, 1)),
+    ];
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) {
+        final scheme = Theme.of(sheetContext).colorScheme;
+        final currentKey = currentMonthKey(now);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Text(
+                  'Choisir un mois',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: months.length,
+                  itemBuilder: (context, i) {
+                    final key = months[i];
+                    final selected = key == currentSelected;
+                    final isCurrent = key == currentKey;
+                    return ListTile(
+                      leading: Icon(
+                        selected ? Icons.check_circle_rounded : Icons.calendar_month_outlined,
+                        color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        _formatMonthLabel(key),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected ? scheme.primary : scheme.onSurface,
+                        ),
+                      ),
+                      trailing: isCurrent
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: scheme.primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                'Ce mois',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(sheetContext, key),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (picked != null && picked != currentSelected) {
+      ref.read(selectedBudgetMonthProvider.notifier).setMonth(picked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final budgetsState = ref.watch(budgetsControllerProvider);
     final wallet = ref.watch(walletControllerProvider).value;
+    final selectedMonth = ref.watch(selectedBudgetMonthProvider);
+    final isCurrentMonth = selectedMonth == currentMonthKey();
+    final monthLabel = _formatMonthLabel(selectedMonth);
 
     return SafeArea(
       bottom: false,
@@ -40,7 +151,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 Expanded(
                   child: Text(
                     'Budgets',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: scheme.onSurface),
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: scheme.onSurface,
+                    ),
                   ),
                 ),
                 Container(
@@ -60,11 +175,89 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              'Garde le contrôle de tes dépenses par catégorie.',
+              'Alloue et suis un budget séparé pour chaque mois.',
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+
+          // Sélecteur de mois isolé
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: scheme.outline),
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Mois précédent',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              ref.read(selectedBudgetMonthProvider.notifier).shift(-1),
+                          icon: Icon(Icons.chevron_left_rounded, color: scheme.onSurface),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(999),
+                            onTap: () => _pickMonth(selectedMonth),
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.calendar_month_outlined,
+                                    size: 16,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      monthLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: scheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Mois suivant',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              ref.read(selectedBudgetMonthProvider.notifier).shift(1),
+                          icon: Icon(Icons.chevron_right_rounded, color: scheme.onSurface),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!isCurrentMonth) ...[
+                  const SizedBox(width: 8),
+                  ActionChip(
+                    label: const Text('Ce mois'),
+                    onPressed: () =>
+                        ref.read(selectedBudgetMonthProvider.notifier).resetToCurrent(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
           Expanded(
             child: budgetsState.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -92,15 +285,21 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 _checkAlerts(budgets);
                 if (budgets.isEmpty) {
                   return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        16,
+                        24,
+                        MediaQuery.paddingOf(context).bottom + 96,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.verified_outlined, size: 52, color: scheme.primary),
                           const SizedBox(height: 12),
                           Text(
-                            'Aucun budget défini',
+                            'Aucun budget pour $monthLabel',
+                            textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -109,21 +308,110 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            'Touche le bouton + en haut pour créer ton premier budget.',
+                            'Fixe un plafond par catégorie uniquement pour ce mois sans affecter les autres mois.',
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                           ),
+                          if (wallet != null) ...[
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: _createBudgetDialog,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Créer un budget'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: () => _copyFromPreviousMonth(selectedMonth),
+                              icon: const Icon(Icons.content_copy_rounded, size: 16),
+                              label: const Text('Copier du mois précédent'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   );
                 }
+
+                final totalLimit = budgets.fold<int>(0, (sum, b) => sum + b.limitAmount);
+                final totalSpent = budgets.fold<int>(0, (sum, b) => sum + b.spent);
+                final totalPercent = totalLimit > 0
+                    ? ((totalSpent / totalLimit) * 100).round().clamp(0, 100)
+                    : 0;
+                final totalColor = totalPercent >= 100
+                    ? scheme.error
+                    : totalPercent >= 80
+                        ? AppColors.warning
+                        : scheme.primary;
+
                 return RefreshIndicator(
                   onRefresh: () => ref.read(budgetsControllerProvider.notifier).refresh(),
                   child: ListView(
                     // Marge basse : barre de navigation flottante + zone système.
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.paddingOf(context).bottom + 96),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      0,
+                      16,
+                      MediaQuery.paddingOf(context).bottom + 96,
+                    ),
                     children: [
+                      // Résumé mensuel
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: scheme.primary.withValues(alpha: 0.2)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Total alloué ($monthLabel)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$totalPercent%',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                    color: totalColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${formatXof(totalSpent, withCurrency: false)} / ${formatXof(totalLimit)}',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: totalPercent / 100,
+                                minHeight: 7,
+                                backgroundColor: scheme.surface,
+                                valueColor: AlwaysStoppedAnimation<Color>(totalColor),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       for (final b in budgets) _budgetCard(b),
                     ],
                   ),
@@ -190,7 +478,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   children: [
                     Text(
                       b.category,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurface,
+                      ),
                     ),
                     Text(
                       '${formatXof(b.spent, withCurrency: false)} / ${formatXof(b.limitAmount, withCurrency: false)} FCFA',
@@ -287,6 +579,46 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     );
   }
 
+  Future<void> _copyFromPreviousMonth(String targetMonth) async {
+    final wallet = ref.read(walletControllerProvider).value;
+    if (wallet == null) return;
+    final parts = targetMonth.split('-');
+    if (parts.length != 2) return;
+    final year = int.tryParse(parts[0]) ?? DateTime.now().year;
+    final month = int.tryParse(parts[1]) ?? DateTime.now().month;
+    final prevMonth = currentMonthKey(DateTime(year, month - 1, 1));
+    final prevLabel = _formatMonthLabel(prevMonth);
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      final previous = await DataRepository.instance.budgets(wallet.id, month: prevMonth);
+      if (previous.isEmpty) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Aucun budget trouvé pour $prevLabel.')),
+        );
+        return;
+      }
+      for (final b in previous) {
+        await ref.read(budgetsControllerProvider.notifier).create(
+              category: b.category,
+              limitAmount: b.limitAmount,
+              month: targetMonth,
+            );
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${previous.length} budget${previous.length > 1 ? 's' : ''} copié${previous.length > 1 ? 's' : ''} depuis $prevLabel',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(TransactionsController.messageFrom(e))),
+      );
+    }
+  }
+
   Future<void> _adjust(Budget b, int delta) async {
     final next = (b.limitAmount + delta).clamp(1000, 100000000);
     try {
@@ -328,6 +660,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
   }
 
   Future<void> _createBudgetDialog() async {
+    final selectedMonth = ref.read(selectedBudgetMonthProvider);
+    final monthLabel = _formatMonthLabel(selectedMonth);
     final existing = ref.read(budgetsControllerProvider).value ?? const <Budget>[];
     final used = existing.map((b) => b.category).toSet();
     final available = [
@@ -336,7 +670,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     ];
     if (available.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Un budget existe déjà pour chaque catégorie.')),
+        SnackBar(content: Text('Un budget existe déjà pour chaque catégorie en $monthLabel.')),
       );
       return;
     }
@@ -348,7 +682,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         final amountController = TextEditingController();
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) => AlertDialog(
-            title: const Text('Créer un budget'),
+            title: Text('Nouveau budget — $monthLabel'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -388,9 +722,11 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     );
     if (result != null) {
       try {
-        await ref
-            .read(budgetsControllerProvider.notifier)
-            .create(category: result.category, limitAmount: result.amount);
+        await ref.read(budgetsControllerProvider.notifier).create(
+              category: result.category,
+              limitAmount: result.amount,
+              month: selectedMonth,
+            );
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(

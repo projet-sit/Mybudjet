@@ -100,17 +100,29 @@ class DataRepository {
     return StatsData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  Future<List<Budget>> budgets(String walletId) async {
-    final response = await _dio.get('/wallets/$walletId/budgets', queryParameters: {'progress': '1'});
+  Future<List<Budget>> budgets(String walletId, {String? month}) async {
+    final response = await _dio.get(
+      '/wallets/$walletId/budgets',
+      queryParameters: {
+        'progress': '1',
+        if (month != null && month.isNotEmpty) 'month': month,
+      },
+    );
     return (response.data['data']['budgets'] as List)
         .map((b) => Budget.fromJson(b as Map<String, dynamic>))
         .toList();
   }
 
-  Future<Budget> createBudget(String walletId, {required String category, required int limitAmount}) async {
+  Future<Budget> createBudget(
+    String walletId, {
+    required String category,
+    required int limitAmount,
+    String? month,
+  }) async {
     final response = await _dio.post('/wallets/$walletId/budgets', data: {
       'category': category,
       'limitAmount': limitAmount,
+      if (month != null && month.isNotEmpty) 'month': month,
     });
     return Budget.fromJson(response.data['data']['budget'] as Map<String, dynamic>);
   }

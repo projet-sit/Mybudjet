@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/password_policy.dart';
 import '../../l10n/ui_copy.dart';
 import '../../providers/auth_provider.dart';
 
-/// Écran d'inscription (thème sombre bleu nuit fidèle à la maquette).
+/// Écran d'inscription fidèle à la maquette, en mode clair par défaut
+/// (et compatible mode sombre si activé depuis le Profil).
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key, this.initialEmail = ''});
 
@@ -18,12 +20,6 @@ class RegisterScreen extends ConsumerStatefulWidget {
 }
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
-  static const _bg = Color(0xFF071A29);
-  static const _inputFill = Color(0xFF12283A);
-  static const _inputBorder = Color(0xFF2C465A);
-  static const _hintColor = Color(0xFF7D95A8);
-  static const _mutedText = Color(0xFF9FB2C2);
-  static const _brandBlue = Color(0xFF38BDF8);
   static const _ctaBlue = Color(0xFF0672AA);
 
   final _formKey = GlobalKey<FormState>();
@@ -111,45 +107,54 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   InputDecoration _inputDecoration({
+    required bool isDark,
     required String hint,
+    required Color fillColor,
+    required Color borderColor,
+    required Color hintColor,
+    required Color focusColor,
+    required Color errorColor,
     Widget? suffixIcon,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: _inputBorder, width: 1.1),
+      borderSide: BorderSide(color: borderColor, width: 1.1),
     );
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: _hintColor, fontSize: 15),
+      hintStyle: TextStyle(color: hintColor, fontSize: 15),
       filled: true,
-      fillColor: _inputFill,
+      fillColor: fillColor,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: border,
       enabledBorder: border,
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _brandBlue, width: 1.4),
+        borderSide: BorderSide(color: focusColor, width: 1.4),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.2),
+        borderSide: BorderSide(color: errorColor, width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.4),
+        borderSide: BorderSide(color: errorColor, width: 1.4),
       ),
-      errorStyle: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
+      errorStyle: TextStyle(
+        color: isDark ? const Color(0xFFFCA5A5) : errorColor,
+        fontSize: 12,
+      ),
       errorMaxLines: 2,
       suffixIcon: suffixIcon,
     );
   }
 
-  Widget _label(String text) => Padding(
+  Widget _label(String text, Color color) => Padding(
         padding: const EdgeInsets.only(bottom: 7),
         child: Text(
           text,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: color,
             fontSize: 14,
             fontWeight: FontWeight.w700,
           ),
@@ -158,10 +163,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF071A29) : AppColors.offWhite;
+    final inputFill = isDark ? const Color(0xFF12283A) : Colors.white;
+    final inputBorder = isDark ? const Color(0xFF2C465A) : const Color(0xFFCFE2EE);
+    final hintColor = isDark ? const Color(0xFF7D95A8) : const Color(0xFF7B95A8);
+    final titleColor = isDark ? Colors.white : AppColors.textDark;
+    final mutedText = isDark ? const Color(0xFF9FB2C2) : AppColors.textMuted;
+    final brandBlue = isDark ? const Color(0xFF38BDF8) : AppColors.deepGreen;
+    final termsTextColor = isDark ? const Color(0xFFD5E1EA) : AppColors.textDark;
+    final errorColor = isDark ? const Color(0xFFF87171) : AppColors.expenseRed;
+    final errorBg = isDark
+        ? const Color(0xFF3F1D24)
+        : AppColors.expenseRed.withValues(alpha: 0.08);
+    final errorText = isDark ? const Color(0xFFFCA5A5) : AppColors.expenseRed;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: _bg,
+        backgroundColor: bg,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -175,11 +196,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'MyBudget',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: _brandBlue,
+                            color: brandBlue,
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.2,
@@ -189,8 +210,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         Text(
                           uiCopy(context, 'Créer un compte'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: titleColor,
                             fontSize: 30,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -0.5,
@@ -200,25 +221,31 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         Text(
                           uiCopy(context, 'C’est rapide et simple'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: _mutedText,
+                          style: TextStyle(
+                            color: mutedText,
                             fontSize: 15,
                           ),
                         ),
                         const SizedBox(height: 24),
 
                         // Nom complet
-                        _label(uiCopy(context, 'Nom complet')),
+                        _label(uiCopy(context, 'Nom complet'), titleColor),
                         TextFormField(
                           key: const ValueKey('auth_name_field'),
                           controller: _name,
                           textCapitalization: TextCapitalization.words,
                           autofillHints: const [AutofillHints.name],
                           textInputAction: TextInputAction.next,
-                          style: const TextStyle(color: Colors.white, fontSize: 15),
-                          cursorColor: _brandBlue,
+                          style: TextStyle(color: titleColor, fontSize: 15),
+                          cursorColor: brandBlue,
                           decoration: _inputDecoration(
+                            isDark: isDark,
                             hint: uiCopy(context, 'Ton nom et prénom'),
+                            fillColor: inputFill,
+                            borderColor: inputBorder,
+                            hintColor: hintColor,
+                            focusColor: brandBlue,
+                            errorColor: errorColor,
                           ),
                           validator: (value) {
                             final name = (value ?? '').trim();
@@ -234,7 +261,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         const SizedBox(height: 16),
 
                         // E-mail ou téléphone
-                        _label(uiCopy(context, 'E-mail ou téléphone')),
+                        _label(uiCopy(context, 'E-mail ou téléphone'), titleColor),
                         TextFormField(
                           key: const ValueKey('auth_email_field'),
                           controller: _email,
@@ -242,15 +269,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           autofillHints: const [AutofillHints.email],
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
-                          style: const TextStyle(color: Colors.white, fontSize: 15),
-                          cursorColor: _brandBlue,
-                          decoration: _inputDecoration(hint: 'exemple@gmail.com'),
+                          style: TextStyle(color: titleColor, fontSize: 15),
+                          cursorColor: brandBlue,
+                          decoration: _inputDecoration(
+                            isDark: isDark,
+                            hint: 'exemple@gmail.com',
+                            fillColor: inputFill,
+                            borderColor: inputBorder,
+                            hintColor: hintColor,
+                            focusColor: brandBlue,
+                            errorColor: errorColor,
+                          ),
                           validator: (value) => _validateEmail(value, context),
                         ),
                         const SizedBox(height: 16),
 
                         // Mot de passe
-                        _label(uiCopy(context, 'Mot de passe')),
+                        _label(uiCopy(context, 'Mot de passe'), titleColor),
                         TextFormField(
                           key: const ValueKey('auth_password_field'),
                           controller: _password,
@@ -259,10 +294,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           autocorrect: false,
                           autofillHints: const [AutofillHints.newPassword],
                           textInputAction: TextInputAction.next,
-                          style: const TextStyle(color: Colors.white, fontSize: 15),
-                          cursorColor: _brandBlue,
+                          style: TextStyle(color: titleColor, fontSize: 15),
+                          cursorColor: brandBlue,
                           decoration: _inputDecoration(
+                            isDark: isDark,
                             hint: uiCopy(context, 'Crée un mot de passe'),
+                            fillColor: inputFill,
+                            borderColor: inputBorder,
+                            hintColor: hintColor,
+                            focusColor: brandBlue,
+                            errorColor: errorColor,
                             suffixIcon: IconButton(
                               tooltip: _showPassword
                                   ? uiCopy(context, 'Masquer le mot de passe')
@@ -274,7 +315,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 _showPassword
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
-                                color: _hintColor,
+                                color: hintColor,
                                 size: 20,
                               ),
                             ),
@@ -287,8 +328,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             context,
                             '10 caractères minimum, une majuscule, une minuscule et un chiffre (72 octets maximum).',
                           ),
-                          style: const TextStyle(
-                            color: _mutedText,
+                          style: TextStyle(
+                            color: mutedText,
                             fontSize: 11.5,
                             height: 1.3,
                           ),
@@ -296,7 +337,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         const SizedBox(height: 16),
 
                         // Confirmer le mot de passe
-                        _label(uiCopy(context, 'Confirmer le mot de passe')),
+                        _label(uiCopy(context, 'Confirmer le mot de passe'), titleColor),
                         TextFormField(
                           key: const ValueKey('auth_confirmation_field'),
                           controller: _confirmation,
@@ -306,10 +347,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           autofillHints: const [AutofillHints.newPassword],
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _busy ? null : _submit(),
-                          style: const TextStyle(color: Colors.white, fontSize: 15),
-                          cursorColor: _brandBlue,
+                          style: TextStyle(color: titleColor, fontSize: 15),
+                          cursorColor: brandBlue,
                           decoration: _inputDecoration(
+                            isDark: isDark,
                             hint: uiCopy(context, 'Retape le mot de passe'),
+                            fillColor: inputFill,
+                            borderColor: inputBorder,
+                            hintColor: hintColor,
+                            focusColor: brandBlue,
+                            errorColor: errorColor,
                             suffixIcon: IconButton(
                               tooltip: _showConfirmation
                                   ? uiCopy(
@@ -327,7 +374,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 _showConfirmation
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
-                                color: _hintColor,
+                                color: hintColor,
                                 size: 20,
                               ),
                             ),
@@ -353,7 +400,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 value: _accepted,
                                 activeColor: _ctaBlue,
                                 checkColor: Colors.white,
-                                side: BorderSide.none,
+                                side: isDark
+                                    ? BorderSide.none
+                                    : const BorderSide(color: Color(0xFF9FB2C2), width: 1.4),
                                 fillColor: WidgetStateProperty.resolveWith((states) {
                                   if (states.contains(WidgetState.selected)) {
                                     return _ctaBlue;
@@ -361,7 +410,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                   return Colors.white;
                                 }),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(3),
+                                  borderRadius: BorderRadius.circular(4),
                                 ),
                                 onChanged: _busy
                                     ? null
@@ -380,8 +429,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                     context,
                                     "J’accepte les conditions d’utilisation",
                                   ),
-                                  style: const TextStyle(
-                                    color: Color(0xFFD5E1EA),
+                                  style: TextStyle(
+                                    color: termsTextColor,
                                     fontSize: 13.5,
                                   ),
                                 ),
@@ -398,16 +447,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF3F1D24),
+                              color: errorBg,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: const Color(0xFFF87171).withValues(alpha: 0.45),
+                                color: errorColor.withValues(alpha: 0.45),
                               ),
                             ),
                             child: Text(
                               _error!,
-                              style: const TextStyle(
-                                color: Color(0xFFFCA5A5),
+                              style: TextStyle(
+                                color: errorText,
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -459,8 +508,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           children: [
                             Text(
                               '${uiCopy(context, 'Déjà un compte ?')} ',
-                              style: const TextStyle(
-                                color: _mutedText,
+                              style: TextStyle(
+                                color: mutedText,
                                 fontSize: 14,
                               ),
                             ),
@@ -468,8 +517,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               onTap: _busy ? null : () => context.go('/login'),
                               child: Text(
                                 uiCopy(context, 'Se connecter'),
-                                style: const TextStyle(
-                                  color: _brandBlue,
+                                style: TextStyle(
+                                  color: brandBlue,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),

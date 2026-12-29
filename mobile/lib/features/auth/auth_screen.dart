@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../l10n/ui_copy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_repository.dart';
 
-/// Écran de connexion (thème sombre bleu nuit fidèle à la maquette).
+/// Écran de connexion fidèle à la maquette, en mode clair par défaut
+/// (et compatible mode sombre si activé depuis le Profil).
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
 
@@ -18,12 +20,6 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
-  static const _bg = Color(0xFF071A29);
-  static const _inputFill = Color(0xFF12283A);
-  static const _inputBorder = Color(0xFF2C465A);
-  static const _hintColor = Color(0xFF7D95A8);
-  static const _mutedText = Color(0xFF9FB2C2);
-  static const _brandBlue = Color(0xFF38BDF8);
   static const _ctaBlue = Color(0xFF0672AA);
 
   final _identifier = TextEditingController();
@@ -89,49 +85,73 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   InputDecoration _inputDecoration({
+    required bool isDark,
     required String hint,
+    required Color fillColor,
+    required Color borderColor,
+    required Color hintColor,
+    required Color focusColor,
+    required Color errorColor,
     Widget? suffixIcon,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: _inputBorder, width: 1.1),
+      borderSide: BorderSide(color: borderColor, width: 1.1),
     );
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(color: _hintColor, fontSize: 15),
+      hintStyle: TextStyle(color: hintColor, fontSize: 15),
       filled: true,
-      fillColor: _inputFill,
+      fillColor: fillColor,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: border,
       enabledBorder: border,
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _brandBlue, width: 1.4),
+        borderSide: BorderSide(color: focusColor, width: 1.4),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.2),
+        borderSide: BorderSide(color: errorColor, width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.4),
+        borderSide: BorderSide(color: errorColor, width: 1.4),
       ),
-      errorStyle: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
+      errorStyle: TextStyle(
+        color: isDark ? const Color(0xFFFCA5A5) : errorColor,
+        fontSize: 12,
+      ),
       suffixIcon: suffixIcon,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF071A29) : AppColors.offWhite;
+    final inputFill = isDark ? const Color(0xFF12283A) : Colors.white;
+    final inputBorder = isDark ? const Color(0xFF2C465A) : const Color(0xFFCFE2EE);
+    final hintColor = isDark ? const Color(0xFF7D95A8) : const Color(0xFF7B95A8);
+    final titleColor = isDark ? Colors.white : AppColors.textDark;
+    final mutedText = isDark ? const Color(0xFF9FB2C2) : AppColors.textMuted;
+    final brandBlue = isDark ? const Color(0xFF38BDF8) : AppColors.deepGreen;
+    final errorColor = isDark ? const Color(0xFFF87171) : AppColors.expenseRed;
+    final errorBg = isDark
+        ? const Color(0xFF3F1D24)
+        : AppColors.expenseRed.withValues(alpha: 0.08);
+    final errorText = isDark ? const Color(0xFFFCA5A5) : AppColors.expenseRed;
+
     final state = ref.watch(authControllerProvider);
     final message = state.hasError
         ? AuthController.messageFrom(state.error!)
         : '';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: _bg,
+        backgroundColor: bg,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -144,11 +164,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'MyBudget',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: _brandBlue,
+                            color: brandBlue,
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.2,
@@ -158,8 +178,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         Text(
                           uiCopy(context, 'Connexion'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: titleColor,
                             fontSize: 32,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -0.5,
@@ -169,8 +189,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         Text(
                           uiCopy(context, 'Connecte-toi à ton compte'),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: _mutedText,
+                          style: TextStyle(
+                            color: mutedText,
                             fontSize: 15,
                           ),
                         ),
@@ -179,8 +199,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         // E-mail ou téléphone
                         Text(
                           uiCopy(context, 'E-mail ou téléphone'),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: titleColor,
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
@@ -196,9 +216,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
                           key: const ValueKey('auth_identifier_field'),
-                          style: const TextStyle(color: Colors.white, fontSize: 15),
-                          cursorColor: _brandBlue,
-                          decoration: _inputDecoration(hint: 'exemple@gmail.com'),
+                          style: TextStyle(color: titleColor, fontSize: 15),
+                          cursorColor: brandBlue,
+                          decoration: _inputDecoration(
+                            isDark: isDark,
+                            hint: 'exemple@gmail.com',
+                            fillColor: inputFill,
+                            borderColor: inputBorder,
+                            hintColor: hintColor,
+                            focusColor: brandBlue,
+                            errorColor: errorColor,
+                          ),
                           validator: (value) => (value ?? '').trim().isEmpty
                               ? uiCopy(context, 'Saisis ton e-mail ou ton téléphone')
                               : null,
@@ -208,8 +236,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         // Mot de passe
                         Text(
                           uiCopy(context, 'Mot de passe'),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: titleColor,
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
@@ -222,10 +250,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           key: const ValueKey('auth_password_field'),
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => state.isLoading ? null : _submit(),
-                          style: const TextStyle(color: Colors.white, fontSize: 15),
-                          cursorColor: _brandBlue,
+                          style: TextStyle(color: titleColor, fontSize: 15),
+                          cursorColor: brandBlue,
                           decoration: _inputDecoration(
+                            isDark: isDark,
                             hint: uiCopy(context, 'Ton mot de passe'),
+                            fillColor: inputFill,
+                            borderColor: inputBorder,
+                            hintColor: hintColor,
+                            focusColor: brandBlue,
+                            errorColor: errorColor,
                             suffixIcon: IconButton(
                               tooltip: _obscure
                                   ? uiCopy(context, 'Afficher le mot de passe')
@@ -235,7 +269,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 _obscure
                                     ? Icons.visibility_outlined
                                     : Icons.visibility_off_outlined,
-                                color: _hintColor,
+                                color: hintColor,
                                 size: 20,
                               ),
                             ),
@@ -253,7 +287,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                 ? null
                                 : () => context.go('/forgot-password'),
                             style: TextButton.styleFrom(
-                              foregroundColor: _brandBlue,
+                              foregroundColor: brandBlue,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
                                 vertical: 6,
@@ -261,8 +295,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             child: Text(
                               uiCopy(context, 'Mot de passe oublié ?'),
-                              style: const TextStyle(
-                                color: _brandBlue,
+                              style: TextStyle(
+                                color: brandBlue,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -278,10 +312,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF3F1D24),
+                              color: errorBg,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: const Color(0xFFF87171).withValues(alpha: 0.45),
+                                color: errorColor.withValues(alpha: 0.45),
                               ),
                             ),
                             child: Column(
@@ -289,8 +323,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               children: [
                                 Text(
                                   uiCopy(context, message),
-                                  style: const TextStyle(
-                                    color: Color(0xFFFCA5A5),
+                                  style: TextStyle(
+                                    color: errorText,
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -302,7 +336,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                         : _resendVerification,
                                     style: TextButton.styleFrom(
                                       padding: const EdgeInsets.only(top: 4),
-                                      foregroundColor: _brandBlue,
+                                      foregroundColor: brandBlue,
                                     ),
                                     child: Text(
                                       uiCopy(
@@ -360,8 +394,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           children: [
                             Text(
                               '${uiCopy(context, 'Pas encore de compte ?')} ',
-                              style: const TextStyle(
-                                color: _mutedText,
+                              style: TextStyle(
+                                color: mutedText,
                                 fontSize: 14,
                               ),
                             ),
@@ -371,8 +405,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   : () => context.go('/register'),
                               child: Text(
                                 uiCopy(context, 'Créer un compte'),
-                                style: const TextStyle(
-                                  color: _brandBlue,
+                                style: TextStyle(
+                                  color: brandBlue,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                 ),

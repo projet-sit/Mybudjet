@@ -10,76 +10,36 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/app_prefs_provider.dart';
 import 'providers/auth_provider.dart';
-import 'providers/currency_provider.dart';
-import 'providers/epoch_reset_provider.dart';
 import 'providers/onboarding_provider.dart';
-import 'providers/period_filter_provider.dart';
-import 'providers/space_provider.dart';
 import 'providers/sync_provider.dart';
 import 'providers/transaction_provider.dart';
 import 'providers/wallet_provider.dart';
 import 'routing/app_router.dart';
 import 'services/api_client.dart';
-import 'services/currency_service.dart';
 import 'services/error_reporter.dart';
 import 'services/outbox.dart';
-import 'l10n/app_localizations.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ErrorReporter.installGlobalHooks();
-  await runZonedGuarded(
-    () async {
-      await _bootstrap();
-      // Configurer le rafraîchissement automatique du jeton d'accès sur ApiClient
-      // avant le premier affichage, pour que les requêtes réseau puissent
-      // renouveler le jeton de façon transparente.
-      AuthController.configureAuthClient();
-    },
-    (error, stack) =>
-        ErrorReporter.reportError(error: error, stack: stack, screen: 'zone'),
-  );
+  await runZonedGuarded(() async {
+    await _bootstrap();
+  }, (error, stack) => ErrorReporter.reportError(error: error, stack: stack, screen: 'zone'));
 }
 
 Future<void> _bootstrap() async {
-  // Démarrage : toutes les initialisations indépendantes tournent EN PARALLÈLE —
-  // le temps d'affichage de la première frame = le max, pas la somme.
-  final results = await Future.wait([
-    dotenv.load(fileName: '.env'),
-    initializeDateFormatting('fr_FR'),
-    // Devise + cache des taux chargés AVANT runApp (pas de clignotement).
-    CurrencyService.instance.init(),
-    // Lu AVANT runApp : pas de clignotement de l'onboarding.
-    SharedPreferences.getInstance(),
-  ]);
-  final prefs = results[3] as SharedPreferences;
-  // Existing installs stored only `onboarding_seen`. A changed onboarding
-  // version gets one fresh presentation without replaying it on every update.
+  await dotenv.load(fileName: '.env');
+  await initializeDateFormatting('fr_FR');
+  // Lu AVANT runApp : pas de clignotement de l'onboarding au démarrage.
+  final prefs = await SharedPreferences.getInstance();
   final onboardingSeen = OnboardingSeenNotifier.hasSeenCurrentVersion(prefs);
-  // Espace déjà choisi, lu AVANT runApp : la sélection ne réapparaît jamais et
-  // l'utilisateur entre directement dans son espace (personnel / entreprise).
-  final activeSpace = prefs.getString(ActiveSpaceNotifier.key);
-  final selectedPeriod = PeriodFilterState.fromStorageValue(
-    prefs.getString(PeriodFilterNotifier.storageKey),
-  );
   // Réveil discret du backend (plan gratuit : il dort après inactivité).
   ApiClient.instance.wake();
-  // Taux USD du jour en arrière-plan (affichage/conversion uniquement).
-  unawaited(CurrencyService.instance.refreshRates());
   runApp(
     ProviderScope(
       overrides: [
-        // L'onboarding n'est affiché qu'une fois par version publiée.
-        onboardingSeenProvider.overrideWith(
-          () => OnboardingSeenNotifier(onboardingSeen),
-        ),
-        // Espace actif restauré : aucun clignotement, aucune re-demande.
-        activeSpaceProvider.overrideWith(
-          () => ActiveSpaceNotifier(activeSpace),
-        ),
-        periodFilterProvider.overrideWith(
-          () => PeriodFilterNotifier(selectedPeriod),
-        ),
+        // L'onboarding est lu ici : jamais d'affichage au-delà de la 1re ouverture.
+        onboardingSeenProvider.overrideWith(() => OnboardingSeenNotifier(onboardingSeen)),
       ],
       child: const MyApp(),
     ),
@@ -114,26 +74,20 @@ class _MyAppState extends ConsumerState<MyApp> {
       // 2. Réveil discret du backend + revalidation de la session (jeton).
       ApiClient.instance.wake();
       await ref.read(authControllerProvider.notifier).revalidate();
-      // 3. Rejoue les écritures en attente, puis rafraîchit tout — EN PARALLÈLE.
+      // 3. Rejoue les écritures en attente, puis rafraîchit tout.
       final flushResult = await Outbox.instance.flush();
       if (flushResult.hasFailures) {
-        ref
-            .read(syncNoticeProvider.notifier)
-            .setFailed(
+        ref.read(syncNoticeProvider.notifier).setFailed(
               flushResult.failures.length,
               flushResult.failures.first.message,
             );
       } else if (flushResult.replayed > 0) {
         ref.read(syncNoticeProvider.notifier).clear();
       }
-      // Solde (portefeuille) et badge de synchro viennent du réseau indépendamment :
-      // on les rafraîchit en parallèle — dashboard/transactions invalident derrière.
-      await Future.wait([
-        ref.read(walletControllerProvider.notifier).refresh(),
-        ref.read(syncInfoProvider.notifier).refresh(),
-      ]);
+      await ref.read(walletControllerProvider.notifier).refresh();
       ref.invalidate(dashboardControllerProvider);
       ref.invalidate(transactionsProvider);
+      await ref.read(syncInfoProvider.notifier).refresh();
     } finally {
       _resumeRunning = false;
     }
@@ -148,28 +102,13 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
-    final themeMode =
-        ref.watch(themeControllerProvider).value ?? ThemeMode.system;
-    final locale =
-        ref.watch(localeControllerProvider).value ?? const Locale('fr');
-    // Toute l'UI se reconstruit au changement de devise (mêmes montants, nouvelle mise en forme).
-    ref.watch(currencyControllerProvider);
-
-    // Un autre appareil (ou cette remise à zéro) a effacé les données côté serveur :
-    // on renvoie l'utilisateur vers la création du premier portefeuille.
-    ref.listen<int>(epochResetProvider, (previous, next) {
-      if (next != previous && next > 0) {
-        router.go('/wallet-setup');
-      }
-    });
+    final themeMode = ref.watch(themeControllerProvider).value ?? ThemeMode.light;
 
     return MaterialApp.router(
-      title: 'MyBudget',
-      debugShowCheckedModeBanner: false,
-      locale: locale,
-      supportedLocales: const [Locale('fr'), Locale('en')],
+      title: 'MyBudget',      debugShowCheckedModeBanner: false,
+      locale: const Locale('fr', 'FR'),
+      supportedLocales: const [Locale('fr', 'FR')],
       localizationsDelegates: const [
-        AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,

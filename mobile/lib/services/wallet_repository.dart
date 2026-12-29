@@ -45,20 +45,25 @@ class WalletRepository {
     return Wallet.fromJson(response.data['data']['wallet'] as Map<String, dynamic>);
   }
 
-  /// Versement à l'épargne (l'argent reste dans le compte, en réserve).
-  /// Crée une transaction « Épargne » visible dans l'historique.
-  Future<Wallet> depositSavings(String walletId, int amount) async {
+  /// Verse un montant à l'épargne (atomique, refusé si > Reste).
+  Future<Wallet> savingsDeposit(String walletId, int amount) async {
     final response = await _dio.post('/wallets/$walletId/savings/deposit', data: {
       'amount': amount,
     });
     return Wallet.fromJson(response.data['data']['wallet'] as Map<String, dynamic>);
   }
 
-  /// Retrait d'épargne : l'argent revient dans le Reste (transaction « Épargne »).
-  Future<Wallet> withdrawSavings(String walletId, int amount) async {
+  /// Retire un montant de l'épargne (atomique, refusé si > épargne).
+  Future<Wallet> savingsWithdraw(String walletId, int amount) async {
     final response = await _dio.post('/wallets/$walletId/savings/withdraw', data: {
       'amount': amount,
     });
+    return Wallet.fromJson(response.data['data']['wallet'] as Map<String, dynamic>);
+  }
+
+  /// « Tout récupérer » : toute l'épargne retourne dans le Reste, atomique.
+  Future<Wallet> savingsWithdrawAll(String walletId) async {
+    final response = await _dio.post('/wallets/$walletId/savings/withdraw-all');
     return Wallet.fromJson(response.data['data']['wallet'] as Map<String, dynamic>);
   }
 

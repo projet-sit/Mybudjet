@@ -1,234 +1,227 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../providers/auth_provider.dart';
-import '../../providers/currency_provider.dart';
-import '../../providers/sync_provider.dart';
+import '../../models/period.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
-import '../../providers/category_provider.dart';
-import '../../providers/profile_photo_provider.dart';
-import '../../core/widgets/app_feedback.dart';
-import '../../l10n/ui_copy.dart';
-import '../../services/auth_repository.dart';
-import '../../models/user.dart';
-import '../../services/cache_service.dart';
-import '../../services/currency_service.dart';
 import '../../services/outbox.dart';
-import '../../services/transaction_pdf_export_service.dart';
+import '../../services/period_repository.dart';
+import '../../providers/sync_provider.dart';
 
-/// « Supprimer tout » (Profil → Zone de danger, et menu ⋯ de la carte budget).
+/// Double confirmation de remise à zéro — utilisée depuis Profil et depuis
+/// le menu (⋯) de la carte budget de l'Accueil.
 ///
-/// Déroulement (spec) :
-/// 1. dialogue « Télécharger mes données en PDF » / « Supprimer sans télécharger »
-///    / « Annuler » — le PDF est généré et partagé, puis on revient au dialogue ;
-/// 2. confirmation finale : « Cette action est irréversible. Toutes vos
-///    opérations, catégories personnalisées et préférences seront supprimées. » ;
-/// 3. suppression effective : serveur (opérations, catégories personnalisées,
-///    portefeuilles, épargne, budgets — atomique) + caches locaux + devise
-///    remise sur XOF ; l'app repart de l'état initial.
-///
-/// Le serveur est la source de vérité : le client vide tout localement pour
-/// qu'aucune ancienne opération ne puisse ressusciter.
+/// Étapes :
+/// 1. dialogue listant précisément ce qui sera remis à zéro (+ case épargne) ;
+/// 2. dialogue de confirmation définitive ;
+/// 3. remise à zéro (archive d'abord, la période part dans l'historique) ;
+/// 4. annulation possible pendant 10 secondes.
 Future<void> showResetAllFlow(BuildContext context, WidgetRef ref) async {
-  // Réseau obligatoire : la suppression est une opération serveur.
-  if (ref.read(offlineProvider)) {
-    _snack(context, 'Connexion requise pour tout supprimer');
-    return;
-  }
-
   final wallet = ref.read(walletControllerProvider).value;
   if (wallet == null) {
     _snack(context, 'Aucun portefeuille actif.');
     return;
   }
 
-  // Étape 1 : dialogue de choix — boucle tant que l'utilisateur télécharge le PDF.
-  var wantsDelete = false;
-  while (context.mounted) {
-    final choice = await showDialog<DeleteChoice>(
-      context: context,
-      builder: (_) => DownloadOrDeleteDialog(
-        onDownloadPdf: () async {
-          await _exportPdf(context, ref, wallet.id, wallet.name);
-        },
-      ),
-    );
-    if (choice == DeleteChoice.deleteWithoutDownload) {
-      wantsDelete = true;
-      break;
-    }
-    if (choice == DeleteChoice.downloaded) {
-      // Le PDF vient d'être partagé : on reste sur le dialogue.
-      continue;
-    }
-    // Annuler (ou fermeture) : rien n'est supprimé.
-    return;
-  }
-  if (!wantsDelete || !context.mounted) return;
-
-  // Étape 2 : confirmation finale, irréversible.
-  final confirmed = await showDialog<bool>(
+  // ---------- Confirmation 1 : ce qui sera remis à zéro ----------
+  var includeSavings = false;
+  final step1 = await showDialog<bool>(
     context: context,
-    builder: (dialogContext) => const FinalDeleteConfirmDialog(),
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setDialogState) => AlertDialog(
+        title: const Text('Réinitialiser tout à 0 ?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Voilà ce qui se passera :'),
+            const SizedBox(height: 10),
+            const _Bullet('Tes opérations seront ARCHIVÉES dans l’historique (rien n’est supprimé)'),
+            const _Bullet('Le budget du mois repart de zéro (dépenses et revenus archivés)'),
+            const _Bullet('Ton solde actuel sera remis à zéro'),
+            const _Bullet('Tes budgets et objectifs sont conservés, mais leurs compteurs repartent à zéro'),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              value: includeSavings,
+              onChanged: (v) => setDialogState(() => includeSavings = v ?? false),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Remettre aussi l’épargne à 0'),
+              subtitle: const Text('Sinon, ton épargne est conservée'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Continuer'),
+          ),
+        ],
+      ),
+    ),
   );
-  if (confirmed != true || !context.mounted) return;
+  if (step1 != true || !context.mounted) return;
 
-  // Étape serveur (atomique).
-  final AuthSession session;
+  // ---------- Confirmation 2 : définitive ----------
+  final step2 = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Dernière confirmation'),
+      content: Text(
+        includeSavings
+            ? 'Ton solde ET ton épargne vont être remis à zéro. Cette action n’efface pas l’historique : la période en cours sera archivée.'
+            : 'Ton solde va être remis à zéro. Ton épargne est conservée. La période en cours sera archivée (historique conservé).',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(dialogContext).colorScheme.error,
+          ),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Tout remettre à 0'),
+        ),
+      ],
+    ),
+  );
+  if (step2 != true || !context.mounted) return;
+
+  // ---------- Exécution ----------
   try {
-    session = await AuthRepository.instance.resetAccount();
-  } catch (_) {
+    final result = await PeriodRepository.instance.reset(wallet.id, includeSavings: includeSavings);
+    await _applyServerReset(ref, result);
     if (!context.mounted) return;
-    _snack(context, 'Suppression impossible. Vérifie ta connexion puis réessaie.');
-    return;
+    _snack(context, includeSavings ? 'Portefeuille et épargne remis à zéro' : 'Portefeuille remis à zéro (épargne conservée)');
+    _offerUndo(context, ref, wallet.id, result.period.id);
+  } on DioException catch (e) {
+    if (_isNetworkish(e)) {
+      // Hors-ligne : l'opération attendra le retour du réseau, l'écran est déjà à jour.
+      await Outbox.instance.createResetBackup(wallet.id);
+      await Outbox.instance.applyResetLocally(wallet.id, includeSavings: includeSavings);
+      await Outbox.instance.enqueueReset(wallet.id, includeSavings: includeSavings);
+      _invalidateAll(ref);
+      await ref.read(syncInfoProvider.notifier).refresh();
+      if (!context.mounted) return;
+      _snack(context, 'Remise à zéro enregistrée — elle sera synchronisée au retour du réseau');
+      _offerUndoLocal(context, ref, wallet.id);
+      return;
+    }
+    final data = e.response?.data;
+    final message = (data is Map && data['error'] is Map && (data['error'] as Map)['message'] is String)
+        ? (data['error'] as Map)['message'] as String
+        : 'Synchronisation indisponible — réessayez';
+    if (!context.mounted) return;
+    _snack(context, message);
   }
-  // La session stockée porte le nouveau data_epoch : on l'installe dans le
-  // contrôleur pour éviter une détection de changement fantôme.
-  ref.read(authControllerProvider.notifier).setSession(session);
-
-  // Étape locale : on vide tout (cache + file d'attente + photo locale),
-  // puis on remet la devise sur XOF (les préférences ont été purgées).
-  await CacheService.instance.clearAllCaches();
-  await CurrencyService.instance.setCurrent('XOF');
-  await Outbox.instance.clearAll();
-  await ref.read(profilePhotoProvider.notifier).clear();
-  ref.invalidate(walletControllerProvider);
-  ref.invalidate(dashboardControllerProvider);
-  ref.invalidate(transactionsProvider);
-  ref.invalidate(budgetsControllerProvider);
-  ref.invalidate(statsControllerProvider);
-  ref.invalidate(categoriesProvider);
-  ref.invalidate(currencyControllerProvider);
-  await ref.read(syncInfoProvider.notifier).refresh();
-  await ref.read(authControllerProvider.notifier).revalidate();
-
-  if (!context.mounted) return;
-    if (!context.mounted) return;
-  // L'app repart de zéro : création du premier portefeuille (comme après
-  // inscription), pas les 3 écrans d'introduction.
-  context.go('/wallet-setup');
 }
 
-enum DeleteChoice { deleteWithoutDownload, downloaded }
+bool _isNetworkish(DioException e) {
+  final status = e.response?.statusCode;
+  if (status == null) return true;
+  return status >= 500;
+}
 
-/// Génère et partage le PDF du relevé. En cas d'erreur réseau, le cache local
-/// est utilisé en repli (le PDF reste générable hors ligne).
-Future<void> _exportPdf(
-  BuildContext context,
-  WidgetRef ref,
-  String walletId,
-  String walletName,
-) async {
-  try {
-    final path = await TransactionPdfExportService.export(
-      walletId: walletId,
-      walletName: walletName,
-      displayName: ref.read(authControllerProvider).value?.user.displayName,
-      languageCode: Localizations.localeOf(context).languageCode,
-    );
-    await CacheService.instance.shareFile(path);
-  } catch (_) {
-    if (context.mounted) {
-      showErrorSnackBar(
-        context,
-        uiCopy(context, 'Export PDF impossible. Vérifie ta connexion puis réessaie.'),
-      );
-    }
-  }
+/// Après une remise à zéro confirmée par le serveur : la période archivée
+/// reste dans l'historique, on recharge tout proprement.
+Future<void> _applyServerReset(WidgetRef ref, PeriodTransition result) async {
+  ref.read(walletControllerProvider.notifier).setWallet(result.wallet);
+  _invalidateAll(ref);
+  await ref.read(syncInfoProvider.notifier).refresh();
+}
+
+void _invalidateAll(WidgetRef ref) {
+  ref.invalidate(transactionsProvider);
+  ref.invalidate(dashboardControllerProvider);
+  ref.invalidate(budgetsControllerProvider);
+  ref.invalidate(statsControllerProvider);
+}
+
+void _offerUndo(BuildContext context, WidgetRef ref, String walletId, String? newPeriodId) {
+  if (newPeriodId == null) return;
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(
+    SnackBar(
+      content: const Text('Période archivée — annulation possible pendant 10 secondes'),
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(
+        label: 'Annuler',
+        onPressed: () async {
+          try {
+            // Le backend attend l'identifiant de la NOUVELLE période active créée par le reset.
+            final result = await PeriodRepository.instance.undo(walletId, newPeriodId);
+            ref.read(walletControllerProvider.notifier).setWallet(result.wallet);
+            _invalidateAll(ref);
+            messenger.showSnackBar(const SnackBar(content: Text('Remise à zéro annulée')));
+          } catch (_) {
+            messenger.showSnackBar(
+              const SnackBar(content: Text('Annulation impossible (délai dépassé)')),
+            );
+          }
+        },
+      ),
+    ),
+  );
+}
+
+void _offerUndoLocal(BuildContext context, WidgetRef ref, String walletId) {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(
+    SnackBar(
+      content: const Text('Remise à zéro enregistrée — annulation possible pendant 10 secondes'),
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(
+        label: 'Annuler',
+        onPressed: () async {
+          try {
+            final restored = await Outbox.instance.restoreResetBackup(walletId);
+            if (restored) {
+              _invalidateAll(ref);
+              await ref.read(syncInfoProvider.notifier).refresh();
+              messenger.showSnackBar(const SnackBar(content: Text('Remise à zéro annulée')));
+            } else {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Annulation impossible (délai dépassé)')),
+              );
+            }
+          } catch (_) {
+            messenger.showSnackBar(
+              const SnackBar(content: Text('Annulation impossible (délai dépassé)')),
+            );
+          }
+        },
+      ),
+    ),
+  );
 }
 
 void _snack(BuildContext context, String message) {
-  showErrorSnackBar(context, message);
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
-/// Dialogue étape 1 : télécharger le PDF, supprimer sans télécharger, ou annuler.
-/// [onDownloadPdf] est appelé pour générer puis partager le PDF ; le dialogue
-/// reste ouvert ensuite (l'utilisateur supprime quand il veut).
-class DownloadOrDeleteDialog extends StatefulWidget {
-  const DownloadOrDeleteDialog({super.key, required this.onDownloadPdf});
+class _Bullet extends StatelessWidget {
+  const _Bullet(this.text);
 
-  final Future<void> Function() onDownloadPdf;
-
-  @override
-  State<DownloadOrDeleteDialog> createState() => _DownloadOrDeleteDialogState();
-}
-
-class _DownloadOrDeleteDialogState extends State<DownloadOrDeleteDialog> {
-  bool _exporting = false;
-
-  Future<void> _download() async {
-    setState(() => _exporting = true);
-    try {
-      await widget.onDownloadPdf();
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-    // Après partage du PDF, on revient au dialogue : la boucle
-    // [showResetAllFlow] rouvre une occurrence de ce dialogue.
-    if (mounted) Navigator.of(context).pop(DeleteChoice.downloaded);
-  }
+  final String text;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: const Text('Supprimer tout ?'),
-      content: const Text(
-        'Toutes tes opérations, catégories personnalisées et préférences seront supprimées.',
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('•  '),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _exporting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Annuler'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _exporting ? null : _download,
-          icon: _exporting
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.download_outlined, size: 18),
-          label: const Text('Télécharger mes données en PDF'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: scheme.error),
-          onPressed: _exporting
-              ? null
-              : () => Navigator.of(context).pop(DeleteChoice.deleteWithoutDownload),
-          child: const Text('Supprimer sans télécharger'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Confirmation finale avant la suppression définitive (irréversible).
-class FinalDeleteConfirmDialog extends StatelessWidget {
-  const FinalDeleteConfirmDialog({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: const Text('Supprimer définitivement ?'),
-      content: const Text(
-        'Cette action est irréversible. Toutes vos opérations, catégories personnalisées et préférences seront supprimées.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: scheme.error),
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Supprimer définitivement'),
-        ),
-      ],
     );
   }
 }

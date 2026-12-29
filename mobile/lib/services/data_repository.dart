@@ -90,78 +90,27 @@ class DataRepository {
 
   final Dio _dio = ApiClient.instance.dio;
 
-  Future<DashboardData> dashboard(
-    String walletId, {
-    required String periodType,
-    required String dateFrom,
-    required String dateTo,
-  }) async {
-    final response = await _dio.get(
-      '/wallets/$walletId/dashboard',
-      queryParameters: {
-        'periodType': periodType,
-        'dateFrom': dateFrom,
-        'dateTo': dateTo,
-      },
-    );
+  Future<DashboardData> dashboard(String walletId) async {
+    final response = await _dio.get('/wallets/$walletId/dashboard');
     return DashboardData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  Future<StatsData> stats(
-    String walletId, {
-    required String periodType,
-    required String dateFrom,
-    required String dateTo,
-  }) async {
-    final response = await _dio.get(
-      '/wallets/$walletId/stats',
-      queryParameters: {
-        'periodType': periodType,
-        'dateFrom': dateFrom,
-        'dateTo': dateTo,
-      },
-    );
+  Future<StatsData> stats(String walletId, {String period = 'month'}) async {
+    final response = await _dio.get('/wallets/$walletId/stats', queryParameters: {'period': period});
     return StatsData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  Future<List<Budget>> budgets(
-    String walletId, {
-    required String periodType,
-    required String dateFrom,
-    required String dateTo,
-  }) async {
-    final response = await _dio.get(
-      '/wallets/$walletId/budgets',
-      queryParameters: {
-        'progress': '1',
-        'periodType': periodType,
-        'dateFrom': dateFrom,
-        'dateTo': dateTo,
-      },
-    );
+  Future<List<Budget>> budgets(String walletId) async {
+    final response = await _dio.get('/wallets/$walletId/budgets', queryParameters: {'progress': '1'});
     return (response.data['data']['budgets'] as List)
         .map((b) => Budget.fromJson(b as Map<String, dynamic>))
         .toList();
   }
 
-  Future<Budget> createBudget(
-    String walletId, {
-    required String category,
-    required int limitAmount,
-    required String periodType,
-    required String startDate,
-    required String endDate,
-    bool isRecurring = false,
-    String? categoryId,
-  }) async {
+  Future<Budget> createBudget(String walletId, {required String category, required int limitAmount}) async {
     final response = await _dio.post('/wallets/$walletId/budgets', data: {
       'category': category,
       'limitAmount': limitAmount,
-      'periodType': periodType,
-      'startDate': startDate,
-      'endDate': endDate,
-      'isRecurring': isRecurring,
-      'categoryId': ?categoryId,
     });
     return Budget.fromJson(response.data['data']['budget'] as Map<String, dynamic>);
   }

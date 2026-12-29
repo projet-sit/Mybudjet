@@ -18,8 +18,8 @@ async function register(req, res, next) {
     // Keep legacy API fixtures deterministic. This bypass exists only in the
     // isolated test environment; production registration must pass the OTP.
     if (process.env.NODE_ENV === 'test') {
-      const { displayName, email, phone, password } = parseBody(req.body, ['displayName', 'email', 'phone', 'password']);
-      const { user, tokens } = await authService.register({ displayName, email, phone, password, requestInfo: requestInfo(req) });
+      const { displayName, email, password } = parseBody(req.body, ['displayName', 'email', 'password']);
+      const { user, tokens } = await authService.register({ displayName, email, password });
       return success(res, { user, tokens }, 201);
     }
     const error = new ApiError(400, 'OTP_REQUIRED', 'Vérifie ton adresse e-mail avant de créer le compte.');
@@ -31,8 +31,8 @@ async function register(req, res, next) {
 
 async function requestRegistrationCode(req, res, next) {
   try {
-    const { displayName, email, phone, password, acceptedTerms } = parseBody(req.body, ['displayName', 'email', 'phone', 'password', 'acceptedTerms']);
-    const result = await authService.requestRegistrationCode({ displayName, email, phone, password, acceptedTerms });
+    const { displayName, email, password, acceptedTerms } = parseBody(req.body, ['displayName', 'email', 'password', 'acceptedTerms']);
+    const result = await authService.requestRegistrationCode({ displayName, email, password, acceptedTerms });
     return success(res, result, 200);
   } catch (err) {
     return next(err);
@@ -72,7 +72,7 @@ async function resendVerificationForAccount(req, res, next) {
 async function verifyRegistrationCode(req, res, next) {
   try {
     const { challengeId, code } = parseBody(req.body, ['challengeId', 'code']);
-    const result = await authService.verifyRegistrationCode({ challengeId, code, requestInfo: requestInfo(req) });
+    const result = await authService.verifyRegistrationCode({ challengeId, code });
     return success(res, result, 201);
   } catch (err) {
     return next(err);
@@ -82,12 +82,7 @@ async function verifyRegistrationCode(req, res, next) {
 async function login(req, res, next) {
   try {
     const { email, phone, password } = parseBody(req.body, ['email', 'phone', 'password']);
-    const { user, tokens } = await authService.login({
-      email,
-      phone,
-      password,
-      requestInfo: requestInfo(req),
-    });
+    const { user, tokens } = await authService.login({ email, phone, password });
     return success(res, { user, tokens });
   } catch (err) {
     return next(err);
@@ -114,24 +109,6 @@ async function logout(req, res, next) {
   }
 }
 
-async function logoutAll(req, res, next) {
-  try {
-    await authService.logoutAll(req.uid);
-    return success(res, { loggedOutAll: true });
-  } catch (err) {
-    return next(err);
-  }
-}
-
-async function changePassword(req, res, next) {
-  try {
-    const { currentPassword, newPassword } = parseBody(req.body, ['currentPassword', 'newPassword']);
-    await authService.changePassword({ userId: req.uid, currentPassword, newPassword });
-    return success(res, { passwordChanged: true });
-  } catch (err) {
-    return next(err);
-  }
-}
 async function forgotPassword(req, res, next) {
   try {
     const { email } = parseBody(req.body, ['email']);
@@ -144,26 +121,16 @@ async function forgotPassword(req, res, next) {
 
 async function resetPassword(req, res, next) {
   try {
-    const { email, token, newPassword } = parseBody(req.body, ['email', 'token', 'newPassword']);
-    const result = await authService.resetPassword({ email, token, newPassword, requestInfo: requestInfo(req) });
-    return success(res, { passwordReset: true, ...result });
+    const { token, newPassword } = parseBody(req.body, ['token', 'newPassword']);
+    await authService.resetPassword({ token, newPassword });
+    return success(res, { passwordReset: true });
   } catch (err) {
     return next(err);
   }
 }
 
-function requestInfo(req) {
-  return {
-    ip: req.ip || req.socket?.remoteAddress || '',
-    userAgent: req.get('user-agent') || '',
-    // No arbitrary geo headers are trusted. A trusted geolocation middleware
-    // may set these values after validating its proxy/provider.
-    country: req.securityContext?.country || '',
-    location: req.securityContext?.location || '',
-  };
-}
-
-async function me(req, res, next) {  try {
+async function me(req, res, next) {
+  try {
     const user = await authService.getProfile(req.uid);
     return success(res, { user });
   } catch (err) {
@@ -190,16 +157,19 @@ async function deleteMe(req, res, next) {
   }
 }
 
-async function resetMe(req, res, next) {
-  try {
-    // Uniquement pour les tests : force une erreur avant le commit.
-    const failBeforeCommit =
-      process.env.NODE_ENV === 'test' && req.headers['x-test-fail-reset'] === '1';
-    const result = await authService.resetData(req.uid, { failBeforeCommit });
-    return success(res, result);
-  } catch (err) {
-    return next(err);
-  }
-}
-
-module.exports = { register, requestRegistrationCode, resendRegistrationCode, cancelRegistrationCode, resendVerificationForAccount, verifyRegistrationCode, login, refresh, logout, logoutAll, forgotPassword, changePassword, resetPassword, me, updateMe, deleteMe, resetMe };
+module.exports = {
+  register,
+  requestRegistrationCode,
+  resendRegistrationCode,
+  cancelRegistrationCode,
+  resendVerificationForAccount,
+  verifyRegistrationCode,
+  login,
+  refresh,
+  logout,
+  forgotPassword,
+  resetPassword,
+  me,
+  updateMe,
+  deleteMe,
+};

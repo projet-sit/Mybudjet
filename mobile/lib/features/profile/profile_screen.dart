@@ -1,17 +1,18 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/money.dart';
 import '../../providers/app_prefs_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/currency_provider.dart';
-import 'currency_sheet.dart';
-import '../../l10n/app_localizations.dart';
-import '../../l10n/ui_copy.dart';
-
-/// Profil personnel : carte de compte, sections réglages (informations,
-/// sécurité, notifications, apparence, budgets, données), assistance et
-/// déconnexion. L'espace entreprise n'apparaît pas ici.
+import '../../providers/wallet_provider.dart';
+import '../../services/cache_service.dart';
+import '../../services/outbox.dart';
+import '../../services/transaction_pdf_export_service.dart';
+import '../reset/reset_flow.dart';
+/// Profil (maquette « MyBudget ») : compte, portefeuille, préférences,
+/// export PDF, déconnexion.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -20,618 +21,393 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  void _showCurrencyPicker() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => const CurrencySheet(),
-    );
+  bool _exporting = false;
+
+  Future<void> _exportPdf() async {
+    final wallet = ref.read(walletControllerProvider).value;
+    if (wallet == null) return;
+    setState(() => _exporting = true);
+    try {
+      final path = await TransactionPdfExportService.export(
+        walletId: wallet.id,
+        walletName: wallet.name,
+        initialAmount: wallet.initialAmount,
+        displayName: ref.read(authControllerProvider).value?.user.displayName,
+      );
+      await CacheService.instance.shareFile(path);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Export PDF impossible. Vérifie ta connexion puis réessaie.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
-  /// Sous-titre de la ligne Devise : nom + symbole de la devise active.
-  String _currencySubtitle(CurrencyState state, AppLocalizations l10n) =>
-      switch (state.code) {
-        'XOF' => l10n.currencyXof,
-        'XAF' => l10n.currencyXaf,
-        'USD' => l10n.currencyUsd,
-        'EUR' => l10n.currencyEur,
-        'GBP' => l10n.currencyGbp,
-        'NGN' => l10n.currencyNgn,
-        'GHS' => l10n.currencyGhs,
-        'MAD' => l10n.currencyMad,
-        'CAD' => l10n.currencyCad,
-        _ => state.code,
-      };
-
-  /// Fiche « Mes informations » : initiales, nom, e-mail et type de compte.
-  Future<void> _showPersonalInfo() async {
-    final user = ref.read(authControllerProvider).value?.user;
-    final name = (user?.displayName.trim().isNotEmpty ?? false)
-        ? user!.displayName.trim()
-        : uiCopy(context, 'Utilisateur MYBUDGET');
-    final email = user?.identifier ?? '';
-    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'M';
-
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 88,
-                    height: 88,
-                    alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [AppColors.deepGreenLight, AppColors.deepGreen],
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      initial,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                name,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                email,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: Theme.of(sheetContext).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  uiCopy(sheetContext, 'Compte Personnel'),
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Card(
-                margin: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.person_outline_rounded),
-                      title: Text(uiCopy(sheetContext, 'Nom complet')),
-                      subtitle: Text(name),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.mail_outline_rounded),
-                      title: Text(uiCopy(sheetContext, 'Adresse e-mail')),
-                      subtitle: Text(email),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: Icon(
-                        Icons.verified_outlined,
-                        color: Theme.of(sheetContext).colorScheme.primary,
-                      ),
-                      title: Text(uiCopy(sheetContext, 'Type de compte')),
-                      subtitle: Text(uiCopy(sheetContext, 'Compte Personnel')),
-                    ),
-                    const Divider(height: 1),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                uiCopy(sheetContext, 'Ces informations proviennent de ton compte de connexion.'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Future<void> _resetAll() => showResetAllFlow(context, ref);
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final user = ref.watch(authControllerProvider).value?.user;
-    final currency = ref.watch(currencyControllerProvider);
-    final themeMode =
-        ref.watch(themeControllerProvider).value ?? ThemeMode.system;
-    final locale =
-        ref.watch(localeControllerProvider).value ?? const Locale('fr');
-    final l10n =
-        AppLocalizations.of(context) ??
-        lookupAppLocalizations(
-          Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
-        );
-    final name = (user?.displayName.trim().isNotEmpty ?? false)
-        ? user!.displayName.trim()
-        : uiCopy(context, 'Utilisateur MYBUDGET');
-    final email = user?.identifier ?? '';
-    final initial = name.isNotEmpty ? name[0].toUpperCase() : 'M';
+    final wallet = ref.watch(walletControllerProvider).value;
+    final isDark = (ref.watch(themeControllerProvider).value ?? ThemeMode.light) == ThemeMode.dark;
+    final alerts = ref.watch(alertsEnabledProvider).value ?? true;
+    final initial = (user?.displayName.trim().isNotEmpty ?? false)
+        ? user!.displayName.trim()[0].toUpperCase()
+        : 'M';
 
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
         children: [
           Text(
-            l10n.profile,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            l10n.profileSubtitle,
-            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            'Profil',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: scheme.onSurface),
           ),
           const SizedBox(height: 16),
-          _profileCard(initial: initial, name: name, email: email),
-          const SizedBox(height: 20),
-          _sectionBar(context, uiCopy(context, 'Préférences', english: 'Preferences')),
-          _card(
-            context,
+          Row(
             children: [
-              _navTile(
-                context,
-                icon: Icons.dark_mode_outlined,
-                title: l10n.appearance,
-                subtitle: switch (themeMode) {
-                  ThemeMode.dark => l10n.darkTheme,
-                  ThemeMode.light => l10n.lightTheme,
-                  ThemeMode.system => l10n.systemTheme,
-                },
-                onTap: () => _showAppearanceSheet(
-                  context,
-                  themeMode: themeMode,
-                  locale: locale,
-                  currency: currency,
-                  l10n: l10n,
+              Container(
+                width: 60,
+                height: 60,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.deepGreenLight, AppColors.deepGreen],
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  initial,
+                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800),
                 ),
               ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.language_outlined,
-                title: uiCopy(context, 'Langue', english: 'Language'),
-                subtitle: locale.languageCode == 'en'
-                    ? l10n.english
-                    : l10n.french,
-                onTap: () => _showAppearanceSheet(
-                  context,
-                  themeMode: themeMode,
-                  locale: locale,
-                  currency: currency,
-                  l10n: l10n,
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user?.displayName ?? 'Utilisateur MYBUDGET',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      user?.email ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
                 ),
-              ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.payments_outlined,
-                title: l10n.currency,
-                subtitle: _currencySubtitle(currency, l10n),
-                onTap: _showCurrencyPicker,
               ),
             ],
           ),
           const SizedBox(height: 18),
-          _sectionBar(
-            context,
-            uiCopy(context, 'Compte & Outils', english: 'Account & Tools'),
-          ),
+          if (wallet != null)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppColors.deepGreenLight, AppColors.deepGreen, AppColors.deepGreenDark],
+                ),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    child: const Icon(Icons.account_balance_wallet_outlined, color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          wallet.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Solde : ${formatXof(wallet.balance)}',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (wallet.hasSavings)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Épargne ${formatXof(wallet.savingsAmount, withCurrency: false)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 22),
+          _sectionLabel(context, 'Préférences'),
+          const SizedBox(height: 8),
           _card(
             context,
             children: [
-              _navTile(
-                context,
-                icon: Icons.security_rounded,
-                title: l10n.accountSecurity,
-                subtitle: l10n.securitySubtitle,
-                onTap: () => context.push('/account/settings'),
+              SwitchListTile.adaptive(
+                value: isDark,
+                onChanged: (value) => ref.read(themeControllerProvider.notifier).setDark(value),
+                secondary: Icon(Icons.dark_mode_outlined, color: scheme.primary),
+                title: const _TileTitle('Mode sombre'),
+                subtitle: const _TileSubtitle('Confort visuel le soir'),
               ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.notifications_outlined,
-                title: uiCopy(context, 'Notifications'),
-                subtitle: l10n.notificationsSubtitle,
-                onTap: () => context.push('/notifications'),
+              Divider(height: 1, color: scheme.outline),
+              SwitchListTile.adaptive(
+                value: alerts,
+                onChanged: (value) => ref.read(alertsEnabledProvider.notifier).setEnabled(value),
+                secondary: Icon(Icons.notifications_outlined, color: scheme.primary),
+                title: const _TileTitle('Alertes de budget'),
+                subtitle: const _TileSubtitle('Prévenir à 50 %, 80 % et 100 %'),
               ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.account_balance_wallet_outlined,
-                title: uiCopy(context, 'Portefeuilles', english: 'Wallets'),
-                subtitle: uiCopy(
-                  context,
-                  'Gérer tes comptes et soldes',
-                  english: 'Manage your accounts and balances',
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
+                leading: Icon(Icons.payments_outlined, color: scheme.primary),
+                title: const _TileTitle('Devise'),
+                subtitle: const _TileSubtitle('FCFA (XOF)'),
+                trailing: Text(
+                  'XOF',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.onSurfaceVariant),
                 ),
-                onTap: () => context.push('/wallets'),
-              ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.repeat_rounded,
-                title: uiCopy(
-                  context,
-                  'Opérations récurrentes',
-                  english: 'Recurring transactions',
-                ),
-                subtitle: uiCopy(
-                  context,
-                  'Loyer, abonnements et revenus fixes',
-                  english: 'Rent, subscriptions, and fixed income',
-                ),
-                onTap: () => context.push('/recurring'),
-              ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.help_outline_rounded,
-                title: uiCopy(context, 'Aide & FAQ', english: 'Help & FAQ'),
-                subtitle: uiCopy(
-                  context,
-                  'Questions fréquentes et support',
-                  english: 'Common questions and support',
-                ),
-                onTap: () => context.push('/help'),
-              ),
-              const Divider(height: 1, indent: 60),
-              _navTile(
-                context,
-                icon: Icons.privacy_tip_outlined,
-                title: uiCopy(
-                  context,
-                  'Confidentialité',
-                  english: 'Privacy',
-                ),
-                subtitle: uiCopy(
-                  context,
-                  'Politique et protection des données',
-                  english: 'Data protection and policy',
-                ),
-                onTap: () => context.push('/privacy-policy'),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
+          _sectionLabel(context, 'Données'),
+          const SizedBox(height: 8),
+          _card(
+            context,
+            children: [
+              ListTile(
+                leading: Icon(Icons.archive_outlined, color: scheme.primary),
+                title: const _TileTitle('Historique des périodes'),
+                subtitle: const _TileSubtitle('Mois archivés, totaux, restauration'),
+                trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                onTap: () => context.push('/periods'),
+              ),
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
+                leading: Icon(Icons.savings_outlined, color: scheme.primary),
+                title: const _TileTitle('Mon épargne'),
+                subtitle: _TileSubtitle(
+                  wallet == null
+                      ? 'Crée d’abord ton budget'
+                      : 'Mise de côté : ${formatXof(wallet.savingsAmount)}',
+                ),
+                enabled: wallet != null,
+                trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                onTap: wallet == null ? null : () => context.push('/savings'),
+              ),
+              Divider(height: 1, color: scheme.outline),
+              ListTile(
+                leading: Icon(Icons.picture_as_pdf_outlined, color: scheme.primary),
+                title: const _TileTitle('Exporter mes transactions'),
+                subtitle: const _TileSubtitle('PDF — historique complet'),
+                enabled: wallet != null,
+                trailing: _exporting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                onTap: wallet == null ? null : _exportPdf,
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+          _sectionLabel(context, 'Réinitialisation'),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               foregroundColor: scheme.error,
-              backgroundColor: scheme.error.withValues(alpha: 0.06),
-              side: BorderSide(color: scheme.error.withValues(alpha: 0.45)),
+              side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
               minimumSize: const Size.fromHeight(50),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
             ),
-            onPressed: _logout,
-            icon: const Icon(Icons.logout_rounded, size: 18),
-            label: Text(
-              l10n.logout,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+            onPressed: _resetAll,
+            icon: const Icon(Icons.restart_alt, size: 18),
+            label: const Text('Réinitialiser tout à 0'),
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'La période en cours sera archivée (historique conservé). Ton épargne est conservée par défaut.',
+              style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
           ),
           const SizedBox(height: 18),
+          _sectionLabel(context, 'Compte'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: scheme.error,
+              side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+              minimumSize: const Size.fromHeight(50),
+            ),
+            onPressed: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Se déconnecter ?'),
+                  content: const Text('Tes données resteront enregistrées sur le serveur.'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      child: const Text('Annuler'),
+                    ),
+                    FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: const Text('Déconnexion'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed == true) {
+                try {
+                  await ref.read(authControllerProvider.notifier).logout();
+                } catch (_) {
+                  // La déconnexion locale prime : on continue vers le login.
+                  ref.invalidate(authControllerProvider);
+                }
+              }
+            },
+            icon: const Icon(Icons.logout, size: 18),
+            label: const Text('Se déconnecter'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: scheme.error,
+              side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
+              minimumSize: const Size.fromHeight(50),
+            ),
+            onPressed: _deleteAccount,
+            icon: const Icon(Icons.delete_forever, size: 18),
+            label: const Text('Supprimer mes données'),
+          ),
+          const SizedBox(height: 8),
         ],
       ),
     );
   }
 
-  void _showAppearanceSheet(
-    BuildContext context, {
-    required ThemeMode themeMode,
-    required Locale locale,
-    required CurrencyState currency,
-    required AppLocalizations l10n,
-  }) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  uiCopy(sheetContext, 'Apparence'),
-                  style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ListTile(
-                  leading: const Icon(Icons.dark_mode_outlined),
-                  title: Text(uiCopy(sheetContext, 'Mode sombre')),
-                  trailing: DropdownButtonHideUnderline(
-                    child: DropdownButton<ThemeMode>(
-                      value: themeMode,
-                      items: [
-                        DropdownMenuItem(
-                          value: ThemeMode.light,
-                          child: Text(l10n.lightTheme),
-                        ),
-                        DropdownMenuItem(
-                          value: ThemeMode.dark,
-                          child: Text(l10n.darkTheme),
-                        ),
-                        DropdownMenuItem(
-                          value: ThemeMode.system,
-                          child: Text(l10n.systemTheme),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          ref
-                              .read(themeControllerProvider.notifier)
-                              .setMode(value);
-                          Navigator.pop(sheetContext);
-                        }
-                      },
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.language_outlined),
-                  title: Text(uiCopy(sheetContext, 'Langue')),
-                  trailing: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: locale.languageCode,
-                      items: [
-                        DropdownMenuItem(value: 'fr', child: Text(l10n.french)),
-                        DropdownMenuItem(
-                          value: 'en',
-                          child: Text(l10n.english),
-                        ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          ref
-                              .read(localeControllerProvider.notifier)
-                              .setLanguage(value);
-                          Navigator.pop(sheetContext);
-                        }
-                      },
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.payments_outlined),
-                  title: Text(l10n.currency),
-                  subtitle: Text(_currencySubtitle(currency, l10n)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _showCurrencyPicker();
-                  },
-                ),
-              ],
-            ),
+  Future<void> _deleteAccount() async {
+    final pending = await Outbox.instance.count();
+    if (!mounted) return;
+    if (pending > 0) {      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Opérations en attente'),
+          content: const Text(
+            'Des opérations ne sont pas encore synchronisées. Connectez-vous à internet avant de continuer.',
           ),
-        );
-      },
-    );
-  }
-
-  /// Carte de compte en dégradé : initiales, nom, e-mail, badge
-  /// « Compte Personnel » et chevron vers la fiche d'informations.
-  Widget _profileCard({
-    required String initial,
-    required String name,
-    required String email,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.deepGreenLight,
-            AppColors.deepGreen,
-            AppColors.deepGreenDark,
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: _showPersonalInfo,
-        child: Row(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.22),
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Annuler'),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    email,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.chevron_right,
-              color: Colors.white.withValues(alpha: 0.9),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Continuer quand même'),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Future<void> _logout() async {
-    final confirmed = await showDialog<bool>(
+      );
+      if (proceed != true) return;
+    }
+    final results = await Connectivity().checkConnectivity();
+    final offline = results.every((r) => r == ConnectivityResult.none);
+    if (offline) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connectez-vous à internet pour supprimer votre compte.'),
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(uiCopy(dialogContext, 'Se déconnecter ?')),
-        content: Text(
-          uiCopy(dialogContext, 'Tes données resteront enregistrées sur le serveur.'),
+        title: const Text('Supprimer définitivement ?'),
+        content: const Text(
+          'TOUTES tes données seront effacées (compte, portefeuille, opérations, budgets, épargne). '
+          'Cette action est définitive et ne peut pas être annulée.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(uiCopy(dialogContext, 'Annuler')),
+            child: const Text('Annuler'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(uiCopy(dialogContext, 'Déconnexion')),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(dialogContext).colorScheme.error),            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Supprimer définitivement'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
-    try {
-      await ref.read(authControllerProvider.notifier).logout();
-    } catch (_) {
-      // La déconnexion locale prime : on continue vers le login.
-      ref.invalidate(authControllerProvider);
+    if (confirmed == true) {
+      try {
+        await ref.read(authControllerProvider.notifier).deleteAccount();
+        if (mounted) context.go('/login');
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AuthController.messageFrom(e))),
+        );
+      }
     }
   }
-
-  /// Titre de section précédé d'une barre bleue.
-  Widget _sectionBar(BuildContext context, String label) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Container(
-            width: 4,
-            height: 15,
-            decoration: BoxDecoration(
-              color: scheme.primary,
-              borderRadius: BorderRadius.circular(4),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-        ],
+  Widget _sectionLabel(BuildContext context, String label) {
+    return Text(
+      label,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w800,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
-    );
-  }
-
-  /// Ligne de carte : icône ronde, titre, sous-titre et chevron.
-  Widget _navTile(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    VoidCallback? onTap,
-    bool enabled = true,
-    Widget? trailing,
-    IconData? trailingIcon,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      enabled: enabled,
-      leading: Container(
-        width: 36,
-        height: 36,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, size: 19, color: scheme.primary),
-      ),
-      title: _TileTitle(title),
-      subtitle: _TileSubtitle(subtitle),
-      trailing:
-          trailing ??
-          Icon(
-            trailingIcon ?? Icons.chevron_right,
-            size: trailingIcon == null ? 20 : 18,
-            color: scheme.onSurfaceVariant,
-          ),
-      onTap: onTap,
     );
   }
 
@@ -656,10 +432,7 @@ class _TileTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-    );
+    return Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700));
   }
 }
 
@@ -672,10 +445,7 @@ class _TileSubtitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 11,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
     );
   }
 }

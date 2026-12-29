@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybudget/features/auth/register_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/localized_app.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    dotenv.loadFromString(envString: 'API_BASE_URL=http://localhost:3000/api/v1');
+  });
+
   testWidgets('registration screen follows the selected English locale', (
     tester,
   ) async {
     await tester.pumpWidget(
       localizedApp(locale: testEnglish, home: const RegisterScreen()),
     );
+    await tester.pump();
 
     expect(find.text('Create an account'), findsOneWidget);
     expect(find.text('Full name'), findsOneWidget);
@@ -24,6 +32,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(localizedApp(home: const RegisterScreen()));
+    await tester.pump();
 
     await tester.enterText(
       find.byKey(const ValueKey('auth_password_field')),

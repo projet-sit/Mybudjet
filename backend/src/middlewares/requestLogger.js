@@ -13,7 +13,7 @@ function requestLogger(req, res, next) {
     logger.info('http', {
       requestId: id,
       method: req.method,
-      path: req.path,
+      path: req.originalUrl,
       status: res.statusCode,
       durationMs: Math.round(durationMs),
     });

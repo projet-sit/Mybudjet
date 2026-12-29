@@ -4,11 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/money.dart';
-import '../../core/widgets/app_feedback.dart';
-import '../../l10n/ui_copy.dart';
 import '../../models/transaction.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/data_repository.dart';
 import '../../widgets/transaction_tile.dart';
 import 'quick_add_sheet.dart';
 
@@ -24,37 +23,30 @@ class TransactionDetailSheet extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(uiCopy(ctx, 'Supprimer cette opération ?')),
-        content: Text(uiCopy(ctx, '${transaction.category} — ${formatMoneyCurrent(transaction.amount)}. Cette action est définitive.', english: '${transaction.category} — ${formatMoneyCurrent(transaction.amount)}. This action is permanent.')),
+        title: const Text('Supprimer cette opération ?'),
+        content: Text(
+          '${transaction.category} — ${formatXof(transaction.amount)}. Cette action est définitive.',
+        ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(uiCopy(ctx, 'Annuler')),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(uiCopy(ctx, 'Supprimer')),
+            child: const Text('Supprimer'),
           ),
         ],
       ),
     );
     if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     try {
-      await ref
-          .read(transactionsProvider.notifier)
-          .deleteTransaction(wallet.id, transaction);
-      if (!context.mounted) return;
-      // La boîte de succès s'affiche AU-DESSUS de la fiche, puis on ferme la fiche.
-      Navigator.of(context).pop();
+      await TransactionRepository.instance.delete(wallet.id, transaction.id);
+      await ref.read(transactionsProvider.notifier).refreshAll();
+      navigator.pop();
+      messenger.showSnackBar(const SnackBar(content: Text('Opération supprimée')));
     } catch (e) {
-      if (!context.mounted) return;
-      showErrorSnackBar(
-        context,
-        uiCopy(context, TransactionsController.messageFrom(e)),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(TransactionsController.messageFrom(e))));
     }
   }
 
@@ -77,9 +69,7 @@ class TransactionDetailSheet extends ConsumerWidget {
     final isSavings = transaction.isSavings;
     final title = transactionTitle(transaction);
     final sign = isSavings ? '' : (isExpense ? '−' : '+');
-    final accent = isExpense
-        ? scheme.error
-        : (isSavings ? scheme.onSurfaceVariant : AppColors.incomeGreen);
+    final accent = isExpense ? scheme.error : (isSavings ? savingsNeutral : AppColors.incomeGreen);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -105,7 +95,7 @@ class TransactionDetailSheet extends ConsumerWidget {
           const SizedBox(height: 12),
           Center(
             child: Text(
-              '$sign${formatMoneyCurrent(transaction.amount)}',
+              '$sign${formatXof(transaction.amount)}',
               style: TextStyle(
                 fontSize: 30,
                 fontWeight: FontWeight.w900,
@@ -118,11 +108,7 @@ class TransactionDetailSheet extends ConsumerWidget {
           Center(
             child: Text(
               title,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: scheme.onSurface,
-              ),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: scheme.onSurface),
             ),
           ),
           const SizedBox(height: 20),
@@ -136,24 +122,16 @@ class TransactionDetailSheet extends ConsumerWidget {
             ),
             child: Column(
               children: [
-                _row(
-                  context,
-                  uiCopy(context, 'Type'),
-                  isSavings ? uiCopy(context, 'Épargne') : (isExpense ? uiCopy(context, 'Dépense') : uiCopy(context, 'Revenu')),
-                ),
+                _row(context, 'Type', isSavings ? 'Épargne' : (isExpense ? 'Dépense' : 'Revenu')),
                 Divider(color: scheme.outline),
-                _row(context, uiCopy(context, 'Catégorie'), transaction.category),
+                _row(context, 'Catégorie', transaction.category),
                 Divider(color: scheme.outline),
-                _row(context, uiCopy(context, 'Date'), formatDateFr(transaction.date)),
+                _row(context, 'Date', formatDateFr(transaction.date)),
                 Divider(color: scheme.outline),
-                _row(
-                  context,
-                  uiCopy(context, 'Heure'),
-                  DateFormatUtil.formatTime(transaction.time),
-                ),
+                _row(context, 'Heure', DateFormatUtil.formatTime(transaction.time)),
                 if (transaction.paymentMethod != null) ...[
                   Divider(color: scheme.outline),
-                  _row(context, uiCopy(context, 'Paiement'), transaction.paymentMethod!),
+                  _row(context, 'Paiement', transaction.paymentMethod!),
                 ],
               ],
             ),
@@ -166,7 +144,7 @@ class TransactionDetailSheet extends ConsumerWidget {
                   child: OutlinedButton.icon(
                     onPressed: () => _edit(context),
                     icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: Text(uiCopy(context, 'Modifier')),
+                    label: const Text('Modifier'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -176,7 +154,7 @@ class TransactionDetailSheet extends ConsumerWidget {
                   style: FilledButton.styleFrom(backgroundColor: scheme.error),
                   onPressed: () => _delete(context, ref),
                   icon: const Icon(Icons.delete_outline, size: 18),
-                  label: Text(uiCopy(context, 'Supprimer')),
+                  label: const Text('Supprimer'),
                 ),
               ),
             ],
@@ -193,18 +171,11 @@ class TransactionDetailSheet extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-            ),
+            child: Text(label, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant)),
           ),
           Text(
             value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: scheme.onSurface,
-            ),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: scheme.onSurface),
           ),
         ],
       ),

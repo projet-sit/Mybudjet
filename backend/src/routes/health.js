@@ -6,16 +6,15 @@ const router = express.Router();
 
 router.get('/', async (_req, res, next) => {
   try {
-    let database = 'connecté';
+    let database = 'erreur de connexion';
     try {
       const ok = await ping();
-      if (!ok) database = 'indisponible';
-    } catch (_) {
-      // Never expose database driver errors on a public endpoint.
-      database = 'indisponible';
+      database = ok ? 'connecté' : 'réponse inattendue';
+    } catch (err) {
+      database = `indisponible : ${err.message}`;
     }
-    return res.status(database === 'connecté' ? 200 : 503).json({
-      success: database === 'connecté',
+    return res.json({
+      success: true,
       data: {
         service: 'MYBUDGET API',
         version: '1.1.0',

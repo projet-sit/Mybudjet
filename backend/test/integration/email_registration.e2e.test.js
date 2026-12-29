@@ -1,4 +1,4 @@
-const { test, afterEach } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
@@ -6,26 +6,19 @@ const { startApp } = require('./setup.e2e');
 
 let app;
 let originalSend;
-let originalResetSend;
 let sent;
 
 async function setup(t) {
   app = await startApp();
   const delivery = require('../../src/services/emailDeliveryService');
   originalSend = delivery.sendRegistrationCode;
-  originalResetSend = delivery.sendPasswordResetCode;
   sent = [];
   delivery.sendRegistrationCode = async (message) => {
     sent.push(message);
     return { delivered: 'test' };
   };
-  delivery.sendPasswordResetCode = async (message) => {
-    sent.push({ ...message, purpose: 'password-reset' });
-    return { delivered: 'test' };
-  };
   t.after(async () => {
     delivery.sendRegistrationCode = originalSend;
-    delivery.sendPasswordResetCode = originalResetSend;
     if (app?.server) await new Promise((resolve) => app.server.close(resolve));
     if (app?.pool) await app.pool.end();
     app = null;
@@ -43,65 +36,6 @@ async function request(path, body, method = 'POST', token) {
   });
   return { status: response.status, json: await response.json() };
 }
-
-afterEach(async () => {
-  // Per-test cleanup is registered with t.after so each in-memory DB is isolated.
-});
-
-test('password reset emails a short-lived OTP, limits guesses and changes the password', async (t) => {
-  await setup(t);
-  const email = 'reset.user@example.test';
-  const payload = {
-    displayName: 'Reset User',
-    email,
-    password: 'StrongPass123',
-    acceptedTerms: true,
-  };
-  const registration = await request('/auth/register/request-code', payload);
-  const verified = await request('/auth/register/verify-code', {
-    challengeId: registration.json.data.challengeId,
-    code: sent[0].code,
-  });
-  assert.equal(verified.status, 201);
-
-  const requested = await request('/auth/forgot-password', { email });
-  assert.equal(requested.status, 200);
-  assert.deepEqual(requested.json.data, { delivered: 'accepted' });
-  const resetMail = sent.find((message) => message.purpose === 'password-reset');
-  assert.match(resetMail.code, /^\d{6}$/);
-  const tokenRow = (await app.pool.query(
-    'SELECT token_hash, attempts, expires_at FROM password_reset_tokens WHERE user_id = $1',
-    [verified.json.data.user.id],
-  )).rows[0];
-  assert.equal(tokenRow.token_hash, crypto.createHash('sha256').update(resetMail.code).digest('hex'));
-  assert.equal(tokenRow.attempts, 0);
-  assert.ok(new Date(tokenRow.expires_at).getTime() < Date.now() + 11 * 60_000);
-
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const wrong = await request('/auth/reset-password', {
-      email,
-      token: '999999',
-      newPassword: 'StrongPass456',
-    });
-    assert.equal(wrong.status, 409);
-  }
-  const locked = await request('/auth/reset-password', {
-    email,
-    token: resetMail.code,
-    newPassword: 'StrongPass456',
-  });
-  assert.equal(locked.status, 409);
-
-  await request('/auth/forgot-password', { email });
-  const replacement = sent.filter((message) => message.purpose === 'password-reset').at(-1);
-  const changed = await request('/auth/reset-password', {
-    email,
-    token: replacement.code,
-    newPassword: 'StrongPass789',
-  });
-  assert.equal(changed.status, 200);
-  assert.equal((await request('/auth/login', { email, password: 'StrongPass789' })).status, 200);
-});
 
 test('email signup remains pending until OTP, then verifies once and permits sessions', async (t) => {
   await setup(t);
@@ -126,13 +60,13 @@ test('email signup remains pending until OTP, then verifies once and permits ses
   assert.equal(sent[0].email, email);
   assert.match(sent[0].code, /^\d{6}$/);
   assert.equal(started.json.data.destination.includes(email), false);
-  const user = (await app.pool.query('SELECT id, phone, email_verified, terms_accepted_at FROM users WHERE email = $1', [email])).rows[0];
+  const user = (await app.pool.query('SELECT id, email_verified, terms_accepted_at FROM users WHERE email = $1', [email])).rows[0];
   assert.equal(user.email_verified, false);
-  assert.equal(user.phone, null);
   assert.ok(user.terms_accepted_at);
-  const stored = (await app.pool.query('SELECT code_hash, password_hash FROM registration_otp_challenges WHERE id = $1', [started.json.data.challengeId])).rows[0];
+  const stored = (await app.pool.query('SELECT code_hash, password_hash, phone FROM registration_otp_challenges WHERE id = $1', [started.json.data.challengeId])).rows[0];
   assert.notEqual(stored.code_hash, sent[0].code);
   assert.notEqual(stored.password_hash, payload.password);
+  assert.equal(stored.phone, null);
 
   const duplicate = await request('/auth/register/request-code', payload);
   assert.equal(duplicate.status, 200, 'pending signup with matching password can safely request a fresh code');
@@ -148,7 +82,7 @@ test('email signup remains pending until OTP, then verifies once and permits ses
 
   const loginBefore = await request('/auth/login', { email, password: payload.password });
   assert.equal(loginBefore.status, 409);
-  const directToken = jwt.sign({ sub: user.id, sv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+  const directToken = jwt.sign({ sub: user.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
   assert.equal((await request('/auth/me', null, 'GET', directToken)).status, 401);
   assert.equal((await request('/wallets', { name: 'No access', initialAmount: 0, startDate: '2026-12-01' }, 'POST', directToken)).status, 401);
   const pendingRefreshToken = 'unverified-refresh-token';
@@ -165,8 +99,8 @@ test('email signup remains pending until OTP, then verifies once and permits ses
 
   const replay = await request('/auth/register/verify-code', { challengeId: activeChallenge, code: sent[2].code });
   assert.equal(replay.status, 409);
-  const loginAfter = await request('/auth/login', { email, password: payload.password });
-  assert.equal(loginAfter.status, 200);
+  const loginAfter = await request('/auth/login', { phone: email, password: payload.password });
+  assert.equal(loginAfter.status, 200, 'login accepts the identifier sent in the phone field');
   assert.equal((await request('/auth/me', null, 'GET', verified.json.data.tokens.accessToken)).status, 200);
   const duplicateVerified = await request('/auth/register/request-code', payload);
   assert.equal(duplicateVerified.status, 409);

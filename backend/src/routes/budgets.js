@@ -27,57 +27,12 @@ const requireBudgetId = (req) => {
 router.get('/:walletId/budgets', async (req, res, next) => {
   try {
     const withProgress = req.query.progress === '1' || req.query.progress === 'true';
-    const walletId = requireWalletId(req);
-    const periodType = req.query.periodType || 'monthly';
-    if (req.query.dateFrom && req.query.dateTo) {
-      await budgetRepository.carryOverRecurring(req.uid, walletId, {
-        periodType,
-        startDate: req.query.dateFrom,
-        endDate: req.query.dateTo,
-      });
-    }
-    const data = await budgetRepository.list(req.uid, walletId, {
+    const data = await budgetRepository.list(req.uid, requireWalletId(req), {
       withProgress,
-      periodType,
       dateFrom: req.query.dateFrom,
       dateTo: req.query.dateTo,
     });
     return success(res, data);
-  } catch (err) {
-    return next(err);
-  }
-});
-
-router.get('/:walletId/budgets/summary', async (req, res, next) => {
-  try {
-    const walletId = requireWalletId(req);
-    const periodType = req.query.periodType || 'monthly';
-    if (req.query.dateFrom && req.query.dateTo) {
-      await budgetRepository.carryOverRecurring(req.uid, walletId, {
-        periodType,
-        startDate: req.query.dateFrom,
-        endDate: req.query.dateTo,
-      });
-    }
-    const data = await budgetRepository.summary(req.uid, walletId, {
-      periodType,
-      dateFrom: req.query.dateFrom,
-      dateTo: req.query.dateTo,
-    });
-    return success(res, data);
-  } catch (err) {
-    return next(err);
-  }
-});
-
-router.post('/:walletId/budgets/carry-over', async (req, res, next) => {
-  try {
-    const data = await budgetRepository.carryOverRecurring(
-      req.uid,
-      requireWalletId(req),
-      req.body || {}
-    );
-    return success(res, data, 201);
   } catch (err) {
     return next(err);
   }

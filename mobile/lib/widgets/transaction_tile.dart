@@ -4,35 +4,56 @@ import '../core/search/highlight.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/date_format.dart';
 import '../core/utils/money.dart';
-import '../core/utils/category_names.dart';
-import '../l10n/app_localizations.dart';
-import '../models/categories.dart';
 import '../models/transaction.dart';
 
 /// Couleur neutre pour les opérations d'épargne (ni rouge dépense, ni vert revenu).
 const Color savingsNeutral = Color(0xFF64748B);
 
-/// Icône par catégorie (dépenses + revenus + épargne), harmonisée en rounded.
+/// Icône par catégorie (dépenses + revenus + épargne).
 IconData categoryIcon(String category, bool isExpense) {
-  if (category == 'Épargne') return Icons.savings_rounded;
+  if (category == 'Épargne') return Icons.savings_outlined;
   if (!isExpense) {
-    return switch (category) {
-      'Salaire' => Icons.work_rounded,
-      'Business' => Icons.storefront_rounded,
-      'Cadeau' => Icons.redeem_rounded,
-      'Bourse' => Icons.school_rounded,
-      _ => Icons.payments_rounded,
-    };
+    switch (category) {
+      case 'Salaire':
+        return Icons.work;
+      case 'Business':
+        return Icons.storefront;
+      case 'Cadeau':
+        return Icons.redeem;
+      case 'Bourse':
+        return Icons.school;
+      default:
+        return Icons.attach_money;
+    }
   }
-  for (final entry in ExpenseCategories.list) {
-    if (entry.$1 == category) return entry.$2;
+  switch (category) {
+    case 'Alimentation':
+      return Icons.restaurant;
+    case 'Transport':
+      return Icons.directions_car;
+    case 'Logement':
+      return Icons.home;
+    case 'Santé':
+      return Icons.favorite;
+    case 'Études':
+      return Icons.school;
+    case 'Communication':
+      return Icons.chat_bubble;
+    case 'Loisirs':
+      return Icons.sports_esports;
+    case 'Shopping':
+      return Icons.shopping_bag;
+    case 'Abonnements':
+      return Icons.subscriptions;
+    case 'Famille':
+      return Icons.family_restroom;
+    default:
+      return Icons.more_horiz;
   }
-  return Icons.more_horiz_rounded;
 }
 
 /// « Aujourd'hui », « Hier » ou date française.
-String relativeDateLabel(String isoDate) =>
-    DateFormatUtil.relativeDayLabel(isoDate);
+String relativeDateLabel(String isoDate) => DateFormatUtil.relativeDayLabel(isoDate);
 
 /// Libellé type d'une opération (pour la recherche et les détails).
 String transactionTypeLabel(Transaction tx) {
@@ -75,29 +96,21 @@ class TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final l10n =
-        AppLocalizations.of(context) ??
-        lookupAppLocalizations(const Locale('fr'));
     final isExpense = transaction.isExpense;
     final isSavings = transaction.isSavings;
-    final title = transaction.description?.trim().isNotEmpty == true
-        ? transactionTitle(transaction)
-        : localizeCategoryName(transaction.category, l10n);
-    final subtitle = transactionSubtitle(transaction).replaceFirst(
-      transaction.category,
-      localizeCategoryName(transaction.category, l10n),
-    );
+    final title = transactionTitle(transaction);
+    final subtitle = transactionSubtitle(transaction);
 
     final accent = isExpense
         ? scheme.error
         : isSavings
-        ? scheme.onSurfaceVariant
-        : AppColors.incomeGreen;
+            ? savingsNeutral
+            : AppColors.incomeGreen;
     final sign = isSavings ? '' : (isExpense ? '−' : '+');
     final iconBg = isSavings
-        ? scheme.onSurfaceVariant.withValues(alpha: 0.12)
+        ? savingsNeutral.withValues(alpha: 0.12)
         : scheme.primary.withValues(alpha: 0.12);
-    final iconColor = isSavings ? scheme.onSurfaceVariant : scheme.primary;
+    final iconColor = isSavings ? savingsNeutral : scheme.primary;
     final query = highlight?.trim() ?? '';
 
     return InkWell(
@@ -132,9 +145,7 @@ class TransactionTile extends StatelessWidget {
                               title,
                               query,
                               highlightStyle: TextStyle(
-                                backgroundColor: scheme.primary.withValues(
-                                  alpha: 0.28,
-                                ),
+                                backgroundColor: scheme.primary.withValues(alpha: 0.28),
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
@@ -156,31 +167,25 @@ class TransactionTile extends StatelessWidget {
                               subtitle,
                               query,
                               highlightStyle: TextStyle(
-                                backgroundColor: scheme.primary.withValues(
-                                  alpha: 0.28,
-                                ),
+                                backgroundColor: scheme.primary.withValues(alpha: 0.28),
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
             Text(
-              '$sign${formatMoneyCurrent(transaction.amount, withCurrency: false)}',
+              '$sign${formatXof(transaction.amount, withCurrency: false)}',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
                 color: accent,
-                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],

@@ -5,13 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/app_logo.dart';
-import '../../core/utils/money.dart';
-import '../../core/widgets/app_feedback.dart';
-import '../../providers/currency_provider.dart';
+import '../../core/widgets/app_logo.dart';import '../../core/utils/money.dart';
 import '../../providers/wallet_provider.dart';
-import '../../services/currency_service.dart';
-import '../../l10n/ui_copy.dart';
 
 /// Onboarding — fidèle à la maquette :
 /// « Commençons par ton budget — Combien d'argent as-tu actuellement à disposition ? »
@@ -40,38 +35,34 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
       initialDate: _startDate,
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      locale: Localizations.localeOf(context),
+      locale: const Locale('fr', 'FR'),
     );
     if (picked != null) setState(() => _startDate = picked);
   }
 
   int? _parseAmount() {
-    final code = CurrencyService.instance.current;
-    final raw = _amountController.text.trim();
-    if (raw.isEmpty) return 0; // Le portefeuille peut démarrer à 0.
-    return enteredToXof(raw, code);
+    final cleaned = _amountController.text.replaceAll(RegExp(r'[\s,]'), '');
+    if (cleaned.isEmpty) return 0; // Le portefeuille peut démarrer à 0.
+    return int.tryParse(cleaned);
   }
 
   Future<void> _createWallet() async {
     final amount = _parseAmount();
     if (amount == null || amount < 0) {
-      showErrorSnackBar(
-        context,
-        uiCopy(context, 'Montant invalide — ex : {amount}', english: 'Invalid amount — e.g. {amount}').replaceAll('{amount}', formatMoneyCurrent(150000, withCurrency: true)),
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Montant invalide — entiers uniquement (ex : 150000)')),
       );
       return;
     }
     await ref.read(walletControllerProvider.notifier).create(
-          name: _nameController.text.trim().isEmpty ? uiCopy(context, 'Mon budget') : _nameController.text.trim(),
+          name: _nameController.text.trim().isEmpty ? 'Mon budget' : _nameController.text.trim(),
           initialAmount: amount,
           startDate: DateFormat('yyyy-MM-dd').format(_startDate),
         );
     if (!mounted) return;
     final result = ref.read(walletControllerProvider);
     // En cas d'échec, le message est affiché sous le formulaire.
-    if (result.value != null && mounted) {
-      context.go('/home');
-    }
+    if (result.value != null) context.go('/home');
   }
 
   @override
@@ -113,14 +104,14 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                       ),
                       child: const AppLogo(size: 40),                    ),
                     const SizedBox(height: 16),
-                    Text(
-                      uiCopy(context, 'Commençons par\nton budget', english: 'Let’s start with\nyour budget'),
+                    const Text(
+                      'Commençons par\nton budget',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800, height: 1.2),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      uiCopy(context, "Combien d'argent as-tu actuellement à disposition ?", english: 'How much money do you currently have available?'),
+                    const Text(
+                      "Combien d'argent as-tu actuellement à disposition ?",
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.white70, fontSize: 14),
                     ),
@@ -133,8 +124,8 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
               TextField(
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  hintText: uiCopy(context, 'Nom du portefeuille (Mon budget)', english: 'Wallet name (My budget)'),
+                decoration: const InputDecoration(
+                  hintText: 'Nom du portefeuille (Mon budget)',
                   prefixIcon: Icon(Icons.account_balance_wallet_outlined),
                 ),
               ),
@@ -143,30 +134,20 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
               // Montant initial en grand
               TextField(
                 controller: _amountController,
-                keyboardType: usesWholeCurrencyUnits(
-                  ref.watch(currencyControllerProvider).code,
-                )
-                    ? const TextInputType.numberWithOptions(decimal: false)
-                    : const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(decimal: false),
                 style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 1),
                 textAlign: TextAlign.center,
                 inputFormatters: [
-                  usesWholeCurrencyUnits(
-                    ref.watch(currencyControllerProvider).code,
-                  )
-                      // Entiers uniquement — le FCFA n'a pas de décimales.
-                      ? FilteringTextInputFormatter.allow(RegExp(r'[\d\s]'))
-                      : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
+                  // Entiers uniquement — les montants FCFA n'ont pas de décimales.
+                  FilteringTextInputFormatter.allow(RegExp(r'[\d\s]')),
                 ],
                 onChanged: (value) {
-                  final code = ref.read(currencyControllerProvider).code;
-                  if (!usesWholeCurrencyUnits(code)) return;
                   // Espacement des milliers en direct : 150000 → 150 000
                   final digits = value.replaceAll(RegExp(r'\s'), '');
                   if (digits.isEmpty) return;
                   final parsed = int.tryParse(digits);
                   if (parsed != null) {
-                    final formatted = formatMoneyCurrent(parsed, withCurrency: false);
+                    final formatted = formatXof(parsed, withCurrency: false);
                     if (formatted != value) {
                       _amountController.value = TextEditingValue(
                         text: formatted,
@@ -175,15 +156,15 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                     }
                   }
                 },
-                decoration: InputDecoration(
-                hintText: '0',
-                  suffixText: currencySymbol(ref.watch(currencyControllerProvider).code),
-                  suffixStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                decoration: const InputDecoration(
+                  hintText: '0',
+                  suffixText: 'FCFA',
+                  suffixStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                uiCopy(context, 'Laisse à 0 si tu ne veux pas partir de ce montant.', english: 'Leave it at 0 if you do not want to start with this amount.'),
+                'Laisse à 0 si tu ne veux pas partir de ce montant.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.textMuted, fontSize: 12),
               ),
@@ -204,10 +185,10 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                     children: [
                       const Icon(Icons.calendar_month_outlined, color: AppColors.deepGreen),
                       const SizedBox(width: 12),
-                      Text(uiCopy(context, 'Date de début'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      const Text('Date de début', style: TextStyle(fontWeight: FontWeight.w600)),
                       const Spacer(),
                       Text(
-                        DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(_startDate),
+                        formatDateFr(DateFormat('yyyy-MM-dd').format(_startDate)),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(width: 4),
@@ -231,7 +212,7 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        uiCopy(context, 'Ton portefeuille commencera avec ce montant. Aucune donnée fictive : tout part de ce que tu saisis.', english: 'Your wallet will start with this amount. No sample data: everything is based on what you enter.'),
+                        'Ton portefeuille commencera avec ce montant. Aucune donnée fictive : tout part de ce que tu saisis.',
                         style: const TextStyle(color: Color(0xFF15803D), fontSize: 13),
                       ),
                     ),
@@ -240,7 +221,7 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
               ),
               if (error != null) ...[
                 const SizedBox(height: 16),
-                Text(uiCopy(context, error), style: const TextStyle(color: AppColors.expenseRed), textAlign: TextAlign.center),
+                Text(error, style: const TextStyle(color: AppColors.expenseRed), textAlign: TextAlign.center),
               ],
               const SizedBox(height: 24),
               FilledButton(
@@ -251,7 +232,7 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                         width: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
                       )
-                    : Text(uiCopy(context, 'Créer mon portefeuille')),
+                    : const Text('Créer mon portefeuille'),
               ),
               const SizedBox(height: 24),
             ],

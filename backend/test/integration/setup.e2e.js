@@ -7,12 +7,9 @@ const { newDb } = require('pg-mem');
 
 function applyMigrations(db) {
   const dir = path.join(__dirname, '..', '..', 'src', 'database', 'migrations');
-  // Migration 012 ne s'applique qu'aux données historiques existantes et utilise
-  // UPDATE ... FROM, absent de pg-mem. Chaque base e2e est neuve et ne contient
-  // donc aucune donnée à réconcilier.
   const files = fs
     .readdirSync(dir)
-    .filter((f) => f.endsWith('.sql') && f !== '012_reconcile_monthly_periods.sql')
+    .filter((f) => f.endsWith('.sql'))
     .sort();
   // pg-mem ne supporte pas CREATE EXTENSION, ni les fonctions/triggers plpgsql :
   // on les ignore pour le test (l'app applique les mêmes bornes côté service).
@@ -24,13 +21,8 @@ function applyMigrations(db) {
       .replace(/CREATE\s+TRIGGER[\s\S]*?EXECUTE\s+FUNCTION[\s\S]*?;/gi, '')
       // Backfill historique (base vide en test) : pg-mem ne gère pas ce GROUP BY.
       .replace(/INSERT\s+INTO\s+periods[\s\S]*?GROUP\s+BY[^;]*;/gi, '')
-      // Les budgets de test démarrent sans anciennes lignes à backfiller.
-      .replace(/UPDATE\s+budgets\s+SET[\s\S]*?WHERE\s+start_date\s+IS\s+NULL\s+OR\s+end_date\s+IS\s+NULL\s*;/gi, '')
       // Idem pour l'attachement des anciennes transactions (base vide en test).
       .replace(/UPDATE\s+transactions\s+t[\s\S]*?IS\s+NULL\s*;/gi, '')
-      // Budget categories may repeat across periods; the old wallet/category
-      // uniqueness is replaced by a period-scoped index in migration 057.
-      .replace(/,\s*UNIQUE\s*\(wallet_id\s*,\s*category\)/gi, '')
       // pg-mem gère mal ses index secondaires (recherches par $1 retournent des résultats périmés) :
       // le harness s'en passe — les périodes et transactions restent peu nombreuses en test.
       .replace(/CREATE\s+UNIQUE\s+INDEX[^;]*;/gi, '')
@@ -57,45 +49,6 @@ async function startApp() {
     // et réinsère le même UUID (violation de clé primaire).
     impure: true,
     implementation: () => require('crypto').randomUUID(),
-  });
-  // PostgreSQL fournit jsonb_typeof pour le CHECK de la migration admin.
-  // pg-mem ne l'implémente pas; reproduire le type JSON observé par le test.
-  db.public.registerFunction({
-    name: 'jsonb_typeof',
-    args: [DataType.jsonb],
-    returns: DataType.text,
-    implementation: (value) => {
-      if (value === null) return 'null';
-      if (Array.isArray(value)) return 'array';
-      if (typeof value === 'object') return 'object';
-      if (typeof value === 'string') return 'string';
-      if (typeof value === 'boolean') return 'boolean';
-      if (typeof value === 'number') return 'number';
-      return null;
-    },
-  });
-  db.public.registerFunction({
-    name: 'btrim',
-    args: [DataType.text],
-    returns: DataType.text,
-    implementation: (value) => (value == null ? null : String(value).trim()),
-  });
-  const textArrayType = db.public.getType(DataType.text).asArray();
-  db.public.registerFunction({
-    name: 'cardinality',
-    args: [textArrayType],
-    returns: DataType.integer,
-    implementation: (arr) => (Array.isArray(arr) ? arr.length : 0),
-  });
-  db.public.registerOperator({
-    operator: '<@',
-    left: textArrayType,
-    right: textArrayType,
-    returns: DataType.bool,
-    implementation: (left, right) =>
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.every((item) => right.includes(item)),
   });
   db.public.registerFunction({
     name: 'to_char',

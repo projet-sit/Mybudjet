@@ -2,7 +2,6 @@ const { query, withTransaction } = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const { toDateOnly } = require('../utils/dates');
 const periodRepository = require('./periodRepository');
-const notificationRepository = require('./notificationRepository');
 
 function toTransaction(row) {
   return {
@@ -12,7 +11,6 @@ function toTransaction(row) {
     type: row.type,
     amount: Number(row.amount),
     category: row.category,
-    categoryId: row.category_id ?? null,
     description: row.description,
     date: toDateOnly(row.date),
     time: row.time,
@@ -67,6 +65,7 @@ async function createSavingsTransaction({ walletId, type, amount, date, time }) 
       [walletId, period.id, type, amount, date, time]
     );
     const transaction = toTransaction(rows[0]);
+
     const delta = type === 'savings_deposit' ? amount : -amount;
     const updated = await client.query(
       'UPDATE wallets SET savings_amount = savings_amount + $2::bigint, updated_at = now() WHERE id = $1 RETURNING *',
@@ -122,10 +121,10 @@ async function withdrawAllSavings({ walletId, date, time }) {
  * 4. met à jour le solde,
  * le tout dans une seule transaction SQL (commit/rollback ensemble).
  */
-async function createTransaction({ walletId, type, amount, category, categoryId, description, date, time, paymentMethod, clientId }) {
+async function createTransaction({ walletId, type, amount, category, description, date, time, paymentMethod }) {
   return withTransaction(async (client) => {
     const locked = await client.query(
-      'SELECT id, user_id, initial_amount, balance, savings_amount, start_date FROM wallets WHERE id = $1 FOR UPDATE',
+      'SELECT id, user_id, balance, savings_amount, start_date FROM wallets WHERE id = $1 FOR UPDATE',
       [walletId]
     );
     if (locked.rows.length === 0) {
@@ -133,48 +132,7 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
     }
     const currentBalance = Number(locked.rows[0].balance);
     const available = currentBalance - Number(locked.rows[0].savings_amount || 0);
-    const initialAmount = Number(locked.rows[0].initial_amount || 0);
-    const savingsAmount = Number(locked.rows[0].savings_amount || 0);
-    await periodRepository.ensureActiveWithClient(client, locked.rows[0]);
-    const transactionPeriod = await periodRepository.ensureForDateWithClient(
-      client,
-      locked.rows[0],
-      date,
-    );
-
-    if (clientId) {
-      const existing = await client.query(
-        'SELECT * FROM transactions WHERE wallet_id = $1 AND client_id = $2',
-        [walletId, clientId],
-      );
-      if (existing.rows[0]) {
-        return { transaction: toTransaction(existing.rows[0]), newBalance: currentBalance };
-      }
-    }
-
-    // Règle « Budget du mois » : une dépense ne doit jamais dépasser le reste
-    // du budget (devise de référence XOF, entiers).
-    if (type === 'expense') {
-      const sums = await client.query(
-        `SELECT COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
-                COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS spent
-         FROM transactions WHERE wallet_id = $1 AND period_id = $2`,
-        [walletId, transactionPeriod.id]
-      );
-      const income = Number(sums.rows[0].income);
-      const spent = Number(sums.rows[0].spent);
-      const base = initialAmount + income - savingsAmount;
-      if (base > 0) {
-        const remaining = Math.max(0, base - spent);
-        if (amount > remaining) {
-          throw ApiError.conflict(
-            'BUDGET_EXCEEDED',
-            `Montant supérieur au budget restant (${remaining} FCFA)`,
-            { remaining, budget: base, spent }
-          );
-        }
-      }
-    }
+    const period = await periodRepository.ensureActiveWithClient(client, locked.rows[0]);
 
     if (type === 'expense' && amount > available) {
       throw ApiError.conflict(
@@ -185,19 +143,12 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
     }
 
     const { rows } = await client.query(
-      `INSERT INTO transactions (wallet_id, period_id, type, amount, category, category_id, description, date, time, payment_method, client_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      `INSERT INTO transactions (wallet_id, period_id, type, amount, category, description, date, time, payment_method)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
-      [walletId, transactionPeriod.id, type, amount, category, categoryId ?? null, description, date, time, paymentMethod, clientId ?? null]
+      [walletId, period.id, type, amount, category, description, date, time, paymentMethod]
     );
     const transaction = toTransaction(rows[0]);
-    const notifications = type === 'expense'
-      ? await notificationRepository.evaluateBudgetThresholds(client, {
-          walletId,
-          userId: locked.rows[0].user_id,
-          date,
-        })
-      : [];
 
     const delta = type === 'expense' ? -amount : amount;
     const updated = await client.query(
@@ -205,7 +156,7 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
       [walletId, delta]
     );
 
-    return { transaction, newBalance: Number(updated.rows[0].balance), notifications };
+    return { transaction, newBalance: Number(updated.rows[0].balance) };
   });
 }
 
@@ -213,18 +164,16 @@ async function createTransaction({ walletId, type, amount, category, categoryId,
  * Modifie une transaction de façon ATOMIQUE :
  * le solde est corrigé par le delta entre l'ancienne et la nouvelle contribution.
  */
-async function updateTransaction({ walletId, txId, type, amount, category, categoryId, description, date, time, paymentMethod }) {
+async function updateTransaction({ walletId, txId, type, amount, category, description, date, time, paymentMethod }) {
   return withTransaction(async (client) => {
     const locked = await client.query(
-      'SELECT id, user_id, start_date, initial_amount, balance, savings_amount FROM wallets WHERE id = $1 FOR UPDATE',
+      'SELECT balance, savings_amount FROM wallets WHERE id = $1 FOR UPDATE',
       [walletId]
     );
     if (locked.rows.length === 0) throw ApiError.notFound('Portefeuille introuvable');
     const currentBalance = Number(locked.rows[0].balance);
     const currentAvailable =
       currentBalance - Number(locked.rows[0].savings_amount || 0);
-    const initialAmount = Number(locked.rows[0].initial_amount || 0);
-    const savingsAmount = Number(locked.rows[0].savings_amount || 0);
 
     const existing = await client.query(
       'SELECT * FROM transactions WHERE id = $1 AND wallet_id = $2 FOR UPDATE',
@@ -232,40 +181,11 @@ async function updateTransaction({ walletId, txId, type, amount, category, categ
     );
     if (existing.rows.length === 0) throw ApiError.notFound('Transaction introuvable');
     const old = toTransaction(existing.rows[0]);
-    const transactionPeriod = await periodRepository.ensureForDateWithClient(
-      client,
-      locked.rows[0],
-      date,
-    );
 
     if (old.type === 'savings_deposit' || old.type === 'savings_withdrawal') {
       throw ApiError.validation('Une opération d’épargne se gère depuis l’écran Épargne', {
         field: 'type',
       });
-    }
-
-    // Règle « Budget du mois » : une dépense ne doit jamais dépasser le reste
-    // du budget ; l'ancien montant de cette opération est inclus dans le reste.
-    if (type === 'expense' || old.type === 'expense') {
-      const period = transactionPeriod;
-      const sums = await client.query(
-        `SELECT COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
-                COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS spent
-         FROM transactions WHERE wallet_id = $1 AND period_id = $2 AND id <> $3`,
-        [walletId, period.id, txId]
-      );
-      const income = Number(sums.rows[0].income);
-      const spentExcludingSelf = Number(sums.rows[0].spent);
-      const base = initialAmount + income - savingsAmount;
-      const newDelta = type === 'expense' ? amount : 0;
-      if (base > 0 && spentExcludingSelf + newDelta > base) {
-        const remaining = Math.max(0, base - spentExcludingSelf);
-        throw ApiError.conflict(
-          'BUDGET_EXCEEDED',
-          `Montant supérieur au budget restant (${remaining} FCFA)`,
-          { remaining, budget: base, spent: spentExcludingSelf + newDelta }
-        );
-      }
     }
 
     const contribution = (t, a) => (t === 'expense' ? -a : a);
@@ -281,27 +201,20 @@ async function updateTransaction({ walletId, txId, type, amount, category, categ
 
     const { rows } = await client.query(
       `UPDATE transactions
-       SET period_id = $10, type = $2, amount = $3, category = $4, category_id = COALESCE($5::uuid, category_id),
-           description = $6, date = $7, time = $8, payment_method = $9, updated_at = now()
+       SET type = $2, amount = $3, category = $4, description = $5,
+           date = $6, time = $7, payment_method = $8, updated_at = now()
        WHERE id = $1
        RETURNING *`,
-      [txId, type, amount, category, categoryId ?? null, description, date, time, paymentMethod, transactionPeriod.id]
+      [txId, type, amount, category, description, date, time, paymentMethod]
     );
     const transaction = toTransaction(rows[0]);
-    const notifications = type === 'expense'
-      ? await notificationRepository.evaluateBudgetThresholds(client, {
-          walletId,
-          userId: locked.rows[0].user_id,
-          date,
-        })
-      : [];
 
     const updated = await client.query(
       'UPDATE wallets SET balance = balance + $2::bigint, updated_at = now() WHERE id = $1 RETURNING balance',
       [walletId, delta]
     );
 
-    return { transaction, newBalance: Number(updated.rows[0].balance), notifications };
+    return { transaction, newBalance: Number(updated.rows[0].balance) };
   });
 }
 

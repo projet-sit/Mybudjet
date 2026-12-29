@@ -1,35 +1,25 @@
-/// Redirection de l'app (onboarding → connexion → espace personnel par défaut).
-/// Fonction pure : testée unitairement dans test/onboarding_test.dart et
-/// test/space_selection_test.dart.
+/// Redirection initiale de l'app (onboarding → connexion → accueil).
+/// Fonction pure : testée unitairement dans test/onboarding_test.dart.
 ///
 /// Règles :
 /// - onboarding jamais vu : toujours l'onboarding (avant la connexion) ;
 /// - déjà vu : jamais l'onboarding (déconnexion → connexion directe) ;
 /// - restauration de la session : écran d'attente /splash, puis décision ;
-/// - sans espace enregistré : l'espace personnel est utilisé ;
-/// - espace entreprise déjà actif : destination = espace réellement choisi. Un utilisateur en
-///   espace entreprise ne retombe jamais silencieusement sur l'accueil
-///   personnel (`/home`), et inversement la sélection ne réapparaît jamais.
+/// - état décidé : accueil si connecté, connexion sinon, écrans d'auth bloqués
+///   quand connecté.
 String? appRedirect({
   required bool onboardingSeen,
   required bool authLoading,
   required bool loggedIn,
-  bool? spaceChosen,
-  String? activeSpace,
   required String location,
 }) {
-  final isEnterprise = activeSpace == 'enterprise';
   final isOnboarding = location == '/onboarding';
-  final isAuthScreen =
-      location == '/login' ||
+  final isAuthScreen = location == '/login' ||
       location == '/register' ||
       location == '/verify-email' ||
       location == '/forgot-password';
+  final isPrivacy = location == '/privacy-policy';
   final isSplash = location == '/splash';
-  final isSpaceSelection = location == '/space-selection';
-
-  // Un espace absent correspond au choix personnel par défaut.
-  String home() => isEnterprise ? '/enterprise/home' : '/home';
 
   // Onboarding pas encore vu : tout mène à l'onboarding.
   if (!onboardingSeen) {
@@ -37,29 +27,23 @@ String? appRedirect({
   }
   // Onboarding déjà vu : on n'y revient jamais.
   if (isOnboarding) {
-    return loggedIn ? home() : '/login';
+    return loggedIn ? '/home' : '/login';
   }
   // Fin de la restauration : on sort du splash vers la bonne destination.
   if (isSplash) {
     if (authLoading) return null;
-    return loggedIn ? home() : '/login';
+    return loggedIn ? '/home' : '/login';
   }
-  // Restauration en cours : /splash, sauf écrans d'auth.
+  // Restauration en cours : écran d'attente, sauf pour l'onboarding et
+  // les écrans d'authentification qui, eux, peuvent s'afficher directement.
   if (authLoading) {
-    return isAuthScreen ? null : '/splash';
-  }
-  // Non connecté : tout le reste est protégé (la sélection d'espace aussi).
-  if (!loggedIn) {
-    return isAuthScreen ? null : '/login';
+    return (isAuthScreen || isPrivacy) ? null : '/splash';
   }
   // Connecté : les écrans d'authentification sont interdits.
-  if (isAuthScreen) return home();
-  // Ancien lien conservé pour compatibilité : l'étape de sélection n'existe plus.
-  if (isSpaceSelection) return home();
-  // Espace entreprise actif : l'accueil personnel redirige vers l'espace
-  // entreprise (aucun mélange, aucune perte de l'espace choisi au redémarrage).
-  if (isEnterprise && location == '/home') return '/enterprise/home';
-  if (!isEnterprise && location.startsWith('/enterprise')) return '/home';
+  if (loggedIn && isAuthScreen) return '/home';
+  // Non connecté : tout le reste est protégé (sauf la politique de confidentialité,
+  // accessible depuis l'écran d'inscription).
+  if (!loggedIn && !isAuthScreen && !isPrivacy) return '/login';
 
   return null;
 }

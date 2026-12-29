@@ -18,7 +18,7 @@ async function authenticate(req, _res, next) {
       );
     }
 
-    const user = await authService.getProfile(decoded.sub, decoded.sv ?? 0);
+    const user = await authService.getProfile(decoded.sub);
     req.uid = user.id;
     req.user = user;
     return next();

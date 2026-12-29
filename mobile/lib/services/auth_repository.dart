@@ -49,17 +49,18 @@ class AuthRepository {
         e.type == DioExceptionType.connectionError;
   }
 
+  /// Inscription directe (ancien flux, conservé pour compatibilité).
+  /// En production, l'inscription passe par [requestRegistrationCode] puis
+  /// [verifyRegistrationCode].
   Future<AuthSession> register({
     required String displayName,
-    required String phone,
+    required String email,
     required String password,
-    String? email,
   }) async {
     try {
       final response = await _postWithWakeRetry('/auth/register', {
         'displayName': displayName,
-        'phone': phone,
-        if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+        'email': email.trim(),
         'password': password,
       });
       return _saveSession(response.data['data'] as Map<String, dynamic>);
@@ -68,7 +69,7 @@ class AuthRepository {
       // précédente qui avait expiré côté téléphone. On se connecte simplement
       // avec les mêmes identifiants au lieu d'afficher une erreur.
       if (e.response?.statusCode == 409) {
-        return login(phone: phone, password: password);
+        return login(phone: email.trim(), password: password);
       }
       rethrow;
     }
@@ -142,6 +143,7 @@ class AuthRepository {
     return prefs.getString('mybudget.remembered_identifier');
   }
 
+  /// Connexion par e-mail (le champ `phone` de l'API sert d'identifiant).
   Future<AuthSession> login({
     required String phone,
     required String password,
@@ -171,17 +173,6 @@ class AuthRepository {
     await clearSession();
   }
 
-  /// Déconnexion de tous les appareils : révoque TOUS les refresh tokens
-  /// de l'utilisateur côté serveur, puis efface la session locale.
-  Future<void> logoutAll() async {
-    try {
-      await _dio.post('/auth/logout-all');
-    } catch (_) {
-      // La déconnexion locale prime sur les erreurs réseau.
-    }
-    await clearSession();
-  }
-
   Future<String> forgotPassword({required String email}) async {
     final response = await _postWithWakeRetry('/auth/forgot-password', {
       'email': email,
@@ -189,17 +180,14 @@ class AuthRepository {
     return (response.data['data']['resetToken'] ?? '') as String;
   }
 
-  Future<AuthSession> resetPassword({
-    required String email,
+  Future<void> resetPassword({
     required String token,
     required String newPassword,
   }) async {
-    final response = await _postWithWakeRetry('/auth/reset-password', {
-      'email': email,
+    await _postWithWakeRetry('/auth/reset-password', {
       'token': token,
       'newPassword': newPassword,
     });
-    return _saveSession(response.data['data'] as Map<String, dynamic>);
   }
 
   /// Restaure la session sauvegardée SANS appeler le serveur :
@@ -253,39 +241,11 @@ class AuthRepository {
     return session;
   }
 
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
-  }) async {
-    await _dio.patch(
-      '/auth/me/password',
-      data: {'currentPassword': currentPassword, 'newPassword': newPassword},
-    );
-    await clearSession();
-  }
-
   Future<void> deleteAccount() async {
     await _dio.delete('/auth/me');
     await clearSession();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('mybudget.remembered_identifier');
-  }
-
-  /// Réinitialisation complète du compte : supprime TOUTES les données côté
-  /// serveur (une seule transaction), puis recharge le profil — ce qui retourne
-  /// le nouveau data_epoch — et met à jour la session locale.
-  /// Les jetons restent valides (session conservée).
-  Future<AuthSession> resetAccount() async {
-    await _postWithWakeRetry('/me/reset', {});
-    final user = await me();
-    final session = await _storage.loadSession();
-    if (session == null) throw Exception('Session introuvable');
-    final refreshed = AuthSession(
-      user: user,
-      accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
-    );
-    return persistSession(refreshed);
   }
 
   /// Efface la session locale ET le cache du portefeuille (déconnexion, 401, suppression).

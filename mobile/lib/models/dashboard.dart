@@ -94,7 +94,6 @@ class StatsData {
     required this.dateTo,
     required this.periodExpenses,
     required this.periodIncomes,
-    required this.periodSavings,
     required this.previousPeriodExpenses,
     required this.averageDaily,
     required this.dailySeries,
@@ -106,21 +105,10 @@ class StatsData {
   final String dateTo;
   final int periodExpenses;
   final int periodIncomes;
-  final int periodSavings;
   final int previousPeriodExpenses;
   final int averageDaily;
   final List<DailyPoint> dailySeries;
   final List<CategoryShare> byCategory;
-
-  /// Variation en % des dépenses par rapport à la période précédente.
-  /// Positive = dépenses augmentées, Négative = dépenses diminuées.
-  double get expenseChange =>
-      previousPeriodExpenses > 0
-          ? ((periodExpenses - previousPeriodExpenses) / previousPeriodExpenses * 100).roundToDouble()
-          : periodExpenses > 0 ? 100.0 : 0.0;
-
-  /// Solde net de la période (revenus - dépenses).
-  int get periodBalance => periodIncomes - periodExpenses;
 
   factory StatsData.fromJson(Map<String, dynamic> json) {
     final totals = json['totals'] as Map<String, dynamic>;
@@ -130,7 +118,6 @@ class StatsData {
       dateTo: (json['dateTo'] ?? '') as String,
       periodExpenses: Transaction.asInt(totals['periodExpenses']),
       periodIncomes: Transaction.asInt(totals['periodIncomes']),
-      periodSavings: Transaction.asInt(totals['periodSavings']),
       previousPeriodExpenses: Transaction.asInt(totals['previousPeriodExpenses']),
       averageDaily: Transaction.asInt(totals['averageDaily']),
       dailySeries: (json['dailySeries'] as List)
@@ -172,10 +159,6 @@ class Budget {
     required this.walletId,
     required this.category,
     required this.limitAmount,
-    this.categoryId,
-    this.periodType = 'monthly',
-    this.startDate,
-    this.endDate,
     this.spent = 0,
     this.percent = 0,
     this.alertLevel = 0,
@@ -185,26 +168,17 @@ class Budget {
   final String walletId;
   final String category;
   final int limitAmount;
-  final String? categoryId;
-  final String periodType;
-  final String? startDate;
-  final String? endDate;
   final int spent;
   final int percent;
   final int alertLevel; // 0 | 50 | 80 | 100
 
   int get remaining => (limitAmount - spent).clamp(0, limitAmount);
-  int get overage => (spent - limitAmount).clamp(0, 1 << 62);
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'walletId': walletId,
         'category': category,
         'limitAmount': limitAmount,
-        if (categoryId != null) 'categoryId': categoryId,
-        'periodType': periodType,
-        if (startDate != null) 'startDate': startDate,
-        if (endDate != null) 'endDate': endDate,
         'spent': spent,
         'percent': percent,
         'alertLevel': alertLevel,
@@ -215,10 +189,6 @@ class Budget {
       id: json['id'] as String,
       walletId: json['walletId'] as String,
       category: (json['category'] ?? '') as String,
-      categoryId: json['categoryId'] as String?,
-      periodType: (json['periodType'] ?? 'monthly') as String,
-      startDate: json['startDate'] as String?,
-      endDate: json['endDate'] as String?,
       limitAmount: Transaction.asInt(json['limitAmount']),
       spent: Transaction.asInt(json['spent']),
       percent: Transaction.asInt(json['percent']),

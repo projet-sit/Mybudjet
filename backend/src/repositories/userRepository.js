@@ -6,11 +6,8 @@ function toPublicUser(row) {
     displayName: row.display_name,
     email: row.email,
     emailVerified: row.email_verified !== false,
-    phone: row.phone,
     photoUrl: row.photo_url,
     currency: row.currency,
-    lastSpace: row.last_space || null,
-    dataEpoch: row.data_epoch ?? 0,
     createdAt: row.created_at,
   };
 }
@@ -20,31 +17,17 @@ async function findByEmail(email) {
   return rows[0] || null;
 }
 
-async function findByPhone(phone) {
-  const { rows } = await query('SELECT * FROM users WHERE phone = $1 LIMIT 1', [phone]);
-  return rows[0] || null;
-}
-
-/// Recherche par identifiant de connexion (téléphone, ou e-mail pour les anciens comptes).
-async function findByIdentifier(identifier) {
-  const { rows } = await query(
-    'SELECT * FROM users WHERE phone = $1 OR email = LOWER($1) LIMIT 1',
-    [identifier]
-  );
-  return rows[0] || null;
-}
-
 async function findById(id) {
   const { rows } = await query('SELECT * FROM users WHERE id = $1 LIMIT 1', [id]);
   return rows[0] || null;
 }
 
-async function create({ displayName, email, phone, passwordHash }) {
+async function create({ displayName, email, passwordHash }) {
   const { rows } = await query(
-    `INSERT INTO users (display_name, email, phone, password_hash)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO users (display_name, email, password_hash)
+     VALUES ($1, $2, $3)
      RETURNING *`,
-    [displayName, email || null, phone || null, passwordHash]
+    [displayName, email, passwordHash]
   );
   return toPublicUser(rows[0]);
 }
@@ -59,7 +42,8 @@ async function deleteById(userId) {
   return true;
 }
 
-async function updateFields(userId, fields) {  const keys = Object.keys(fields);
+async function updateFields(userId, fields) {
+  const keys = Object.keys(fields);
   const sets = keys.map((k, i) => `${k} = $${i + 1}`).join(', ');
   const values = keys.map((k) => fields[k]);
   const { rows } = await query(
@@ -69,4 +53,4 @@ async function updateFields(userId, fields) {  const keys = Object.keys(fields);
   return rows[0] || null;
 }
 
-module.exports = { toPublicUser, findByEmail, findByPhone, findByIdentifier, findById, create, updatePassword, updateFields, deleteById };
+module.exports = { toPublicUser, findByEmail, findById, create, updatePassword, updateFields, deleteById };

@@ -4,15 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
-import '../../core/widgets/app_feedback.dart';
-import '../../l10n/ui_copy.dart';
-import '../../providers/currency_provider.dart';
+import '../../models/transaction.dart';
+import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
-import '../../services/currency_service.dart';
+import '../../services/cache_service.dart';
+import '../../services/outbox.dart';
+import '../../widgets/transaction_tile.dart';
 
 /// Mon épargne : l'argent reste dans le même compte, en réserve.
-/// Disponible = solde − épargne. Aucun compte supplémentaire.
-/// Le montant mis de côté est saisi en valeur absolue (comme avant).
+/// - Versement : sort du Reste, augmente l'épargne (jamais une dépense).
+/// - Retrait : revient dans le Reste.
+/// - Tout récupérer : toute l'épargne retourne dans le Reste, atomique.
 class SavingsScreen extends ConsumerStatefulWidget {
   const SavingsScreen({super.key});
 
@@ -21,138 +23,187 @@ class SavingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SavingsScreenState extends ConsumerState<SavingsScreen> {
-  final _amountController = TextEditingController();
-  bool _saving = false;
-  bool _initialized = false;
+  bool _busy = false;
 
-  @override
-  void dispose() {
-    _amountController.dispose();
-    super.dispose();
-  }
-
-  int? _parseAmount() {
-    final code = CurrencyService.instance.current;
-    final raw = _amountController.text.trim();
-    if (raw.isEmpty) return 0; // Champ vide = 0 (permet « Tout récupérer »).
-    return enteredToXof(raw, code);
-  }
-
-  void _setAmount(int amountXof) {
-    final code = CurrencyService.instance.current;
-    final String text;
-    if (usesWholeCurrencyUnits(code)) {
-      text = amountXof == 0 ? '' : formatMoneyCurrent(amountXof, withCurrency: false);
-    } else {
-      final value = CurrencyService.convertFromXof(amountXof, code);
-      text = amountXof == 0 ? '' : value.toStringAsFixed(2).replaceAll('.', ',');
-    }
-    _amountController.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-    setState(() {});
-  }
-
-  Future<void> _save(int amount) async {
+  Future<void> _move({required bool deposit}) async {
     final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return;
-    if (amount < 0 || amount > wallet.balance) {
-      _snack('Montant invalide : entre 0 et ${formatMoneyCurrent(wallet.balance)}');
+    final reste = wallet.available;
+    final max = deposit ? reste : wallet.savingsAmount;
+    if (max <= 0 && deposit) {
+      _snack('Ton Reste est à zéro — rien à épargner');
       return;
     }
-    setState(() => _saving = true);
+    if (max <= 0 && !deposit) {
+      _snack('Ton épargne est vide');
+      return;
+    }
+    final controller = TextEditingController();
+    final amount = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deposit ? 'Verser à l’épargne' : 'Retirer de l’épargne'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              deposit
+                  ? 'L’argent sort de ton Reste (${formatXof(reste)} max) vers l’épargne.'
+                  : 'L’argent revient dans ton Reste (${formatXof(wallet.savingsAmount)} max).',
+              style: const TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: false),
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              textAlign: TextAlign.center,
+              decoration: const InputDecoration(
+                hintText: 'Montant (FCFA)',
+                suffixText: 'FCFA',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.pop(dialogContext, max),
+                child: Text(deposit ? 'Tout épargner : ${formatXof(max, withCurrency: false)}'
+                    : 'Tout retirer : ${formatXof(max, withCurrency: false)}'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final parsed = int.tryParse(controller.text.replaceAll(' ', ''));
+              if (parsed == null || parsed <= 0) return;
+              Navigator.pop(dialogContext, parsed);
+            },
+            child: Text(deposit ? 'Verser' : 'Retirer'),
+          ),
+        ],
+      ),
+    );
+    if (amount == null || !mounted) return;
+    if (amount > max) {
+      _snack(deposit
+          ? 'Montant trop élevé : il reste ${formatXof(max)} dans ton Reste'
+          : 'Montant trop élevé : ton épargne est de ${formatXof(max)}');
+      return;
+    }
+    setState(() => _busy = true);
     try {
-      await ref.read(walletControllerProvider.notifier).setSavings(amount);
-      if (!mounted) return;
+      if (deposit) {
+        await ref.read(walletControllerProvider.notifier).savingsDeposit(amount);
+      } else {
+        await ref.read(walletControllerProvider.notifier).savingsWithdraw(amount);
+      }
+      await ref.read(transactionsProvider.notifier).refreshAll();
+      if (mounted) {
+        _snack(deposit
+            ? 'Versement de ${formatXof(amount)} enregistré'
+            : 'Retrait de ${formatXof(amount)} enregistré');
+      }
     } catch (e) {
-      if (!mounted) return;
-      _snack(uiCopy(context, WalletController.messageFrom(e)));
+      if (mounted) _snack(WalletController.messageFrom(e));
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _withdrawAll() async {
     final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) return;
-    if (wallet.savingsAmount <= 0) {
-      _snack(uiCopy(context, 'Ton épargne est déjà vide'));
+    final savings = wallet.savingsAmount;
+    if (savings <= 0) {
+      _snack('Ton épargne est déjà vide');
       return;
     }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(uiCopy(dialogContext, 'Tout récupérer ?')),
-        content: Text(uiCopy(dialogContext, 'Les ${formatMoneyCurrent(wallet.savingsAmount)} épargnés reviennent dans ton Reste.', english: 'The ${formatMoneyCurrent(wallet.savingsAmount)} you saved will be added back to your available balance.')),
+        title: const Text('Tout récupérer ?'),
+        content: Text(
+          'Les ${formatXof(savings)} épargnés reviennent dans ton Reste en une seule fois.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(uiCopy(dialogContext, 'Annuler')),
+            child: const Text('Annuler'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(uiCopy(dialogContext, 'Tout récupérer')),
+            child: const Text('Tout récupérer'),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _save(0);
-  }
-
-  void _snack(String message) {
-    showErrorSnackBar(context, uiCopy(context, message));
-  }
-
-  /// Suggestions de montants ronds, exprimées en XOF (base), selon la devise active.
-  List<int> _quickAmounts(String code) {
-    switch (code) {
-      case 'EUR':
-        return const [10, 25, 50, 100].map(enteredEurToXof).toList();
-      case 'USD':
-        return const [10, 25, 50, 100].map(enteredUsdToXof).toList();
-      case 'XOF':
-      default:
-        return const [5000, 10000, 25000, 50000];
+    setState(() => _busy = true);
+    try {
+      final result = await ref.read(walletControllerProvider.notifier).savingsWithdrawAll();
+      await ref.read(transactionsProvider.notifier).refreshAll();
+      if (mounted) {
+        _snack(result.queued
+            ? 'Récupération enregistrée — elle sera synchronisée au retour du réseau'
+            : 'Épargne récupérée : ${formatXof(savings)} de retour dans ton Reste');
+      }
+    } catch (e) {
+      if (mounted) _snack(WalletController.messageFrom(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// 10 € → XOF via la parité fixe (arrondi).
-  static int enteredEurToXof(num eur) => (eur * 655.957).round();
+  Future<List<Transaction>> _loadHistory() async {
+    final wallet = ref.read(walletControllerProvider).value;
+    if (wallet == null) return const [];
+    // Cache complet + opérations en attente (fusion, ordre décroissant).
+    final cached = await CacheService.instance.loadTransactions(wallet.id);
+    final merged = await Outbox.instance.applyOverlay(cached);
+    final savings = merged.where((t) => t.isSavings).toList()
+      ..sort((a, b) {
+        final cmp = b.date.compareTo(a.date);
+        return cmp != 0 ? cmp : b.time.compareTo(a.time);
+      });
+    return savings;
+  }
 
-  /// 10 $ → XOF via le taux du jour (ou de secours) (arrondi).
-  static int enteredUsdToXof(num usd) => CurrencyService.convertToXof(usd, 'USD');
+  void _snack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final wallet = ref.watch(walletControllerProvider).value;
-    if (wallet != null && !_initialized) {
-      _initialized = true;
-      _setAmount(wallet.savingsAmount);
-    }
+    // Recharge l'historique quand les transactions changent.
+    ref.watch(transactionsProvider);
 
     if (wallet == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(uiCopy(context, 'Mon épargne'))),
-        body: Center(child: Text(uiCopy(context, 'Crée d’abord ton budget.'))),
+        appBar: AppBar(title: const Text('Mon épargne')),
+        body: const Center(child: Text('Crée d’abord ton budget.')),
       );
     }
 
-    final balance = wallet.balance;
     final savings = wallet.savingsAmount;
     final reste = wallet.available;
-    final pending = _parseAmount();
-    final invalid = pending == null || pending > balance;
-    final after = pending == null || pending > balance
-        ? reste
-        : (balance - pending).clamp(0, balance);
 
     return Scaffold(
-      appBar: AppBar(title: Text(uiCopy(context, 'Mon épargne'))),
+      appBar: AppBar(title: const Text('Mon épargne')),
       body: RefreshIndicator(
-        onRefresh: () => ref.read(walletControllerProvider.notifier).refresh(),
+        onRefresh: () async {
+          await ref.read(walletControllerProvider.notifier).refresh();
+          await ref.read(transactionsProvider.notifier).refresh();
+        },
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
@@ -169,8 +220,8 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    uiCopy(context, 'Épargne totale'),
+                  const Text(
+                    'Épargne totale',
                     style: TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                   const SizedBox(height: 4),
@@ -178,7 +229,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      formatMoneyCurrent(savings),
+                      formatXof(savings),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 32,
@@ -189,7 +240,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '${uiCopy(context, 'Reste à dépenser')} : ${formatMoneyCurrent(reste)}',
+                    'Reste à dépenser : ${formatXof(reste)}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 14,
@@ -198,147 +249,99 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${uiCopy(context, 'Solde total')} : ${formatMoneyCurrent(balance)}',
+                    'Solde total : ${formatXof(wallet.balance)}',
                     style: const TextStyle(color: Colors.white60, fontSize: 11),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 22),
-            Text(
-              uiCopy(context, 'Montant à mettre de côté'),
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: scheme.onSurface),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _amountController,
-              keyboardType: usesWholeCurrencyUnits(
-                ref.watch(currencyControllerProvider).code,
-              )
-                  ? const TextInputType.numberWithOptions(decimal: false)
-                  : const TextInputType.numberWithOptions(decimal: true),
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                color: scheme.onSurface,
-              ),
-              textAlign: TextAlign.center,
-              inputFormatters: [
-                usesWholeCurrencyUnits(
-                  ref.watch(currencyControllerProvider).code,
-                )
-                    ? FilteringTextInputFormatter.allow(RegExp(r'[\d\s]'))
-                    : FilteringTextInputFormatter.allow(RegExp(r'[\d,\.]')),
-              ],
-              onChanged: (value) {
-                final code = ref.read(currencyControllerProvider).code;
-                if (usesWholeCurrencyUnits(code)) {
-                  // Regroupement des milliers en direct (entiers uniquement).
-                  final digits = value.replaceAll(RegExp(r'\s'), '');
-                  if (digits.isEmpty) {
-                    setState(() {});
-                    return;
-                  }
-                  final parsed = int.tryParse(digits);
-                  if (parsed != null) {
-                    final formatted = formatMoneyCurrent(parsed, withCurrency: false);
-                    if (formatted != value) {
-                      _amountController.value = TextEditingValue(
-                        text: formatted,
-                        selection: TextSelection.collapsed(offset: formatted.length),
-                      );
-                    }
-                  }
-                }
-                setState(() {});
-              },
-              decoration: InputDecoration(
-                hintText: '0',
-                suffixText: currencySymbol(ref.watch(currencyControllerProvider).code),
-                suffixStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  // Suggestions en devise active : montants ronds (les XOF sont
-                  // reconvertis proprement).
-                  for (final amount in _quickAmounts(ref.watch(currencyControllerProvider).code))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Material(
-                        color: scheme.primary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(999),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: _saving ? null : () => _setAmount(amount),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                            child: Text(
-                              formatMoneyCurrent(amount, withCurrency: false),
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              pending == null
-                  ? uiCopy(context, 'Montant invalide')
-                  : invalid
-                      ? uiCopy(context, 'Montant trop élevé — tu as ${formatMoneyCurrent(balance)}', english: 'Amount is too high — your balance is ${formatMoneyCurrent(balance)}')
-                      : uiCopy(context, 'Reste après épargne : ${formatMoneyCurrent(after)}', english: 'Available after saving: ${formatMoneyCurrent(after)}'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: invalid ? scheme.error : scheme.onSurfaceVariant,
-                fontSize: 11.5,
-              ),
-            ),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving || pending == null || invalid ? null : () => _save(pending),
-              child: _saving
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
-                    )
-                  : Text(uiCopy(context, 'Enregistrer l’épargne')),
-            ),
-            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: _saving ? null : _withdrawAll,
-                    child: Text(uiCopy(context, 'Tout récupérer')),
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : () => _move(deposit: true),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Ajouter'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: _saving ? null : () => _setAmount(balance),
-                    child: Text(uiCopy(context, 'Tout épargner')),
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _move(deposit: false),
+                    icon: const Icon(Icons.remove_rounded, size: 18),
+                    label: const Text('Retirer'),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy || savings <= 0 ? null : _withdrawAll,
+                icon: const Icon(Icons.savings_outlined, size: 18),
+                label: const Text('Tout récupérer'),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Historique des versements et retraits',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<List<Transaction>>(
+              future: _loadHistory(),
+              builder: (context, snapshot) {
+                final entries = snapshot.data ?? const <Transaction>[];
+                if (snapshot.connectionState == ConnectionState.waiting && entries.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (entries.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Column(
+                      children: [
+                        Icon(Icons.savings_outlined, size: 40, color: scheme.onSurfaceVariant),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Aucune opération d’épargne pour le moment',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                return Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: scheme.outline),
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < entries.length; i++) ...[
+                        if (i > 0) Divider(height: 1, indent: 66, color: scheme.outline),
+                        TransactionTile(transaction: entries[i]),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),
     );
   }
 }
+

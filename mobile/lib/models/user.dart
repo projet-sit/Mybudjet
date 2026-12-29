@@ -6,7 +6,7 @@ class User {
     this.phone,
     this.photoUrl,
     required this.currency,
-    this.createdAt,
+    required this.createdAt,
     this.dataEpoch = 0,
     this.emailVerified = true,
   });
@@ -20,11 +20,10 @@ class User {
   final DateTime? createdAt;
 
   /// Incrémenté à chaque réinitialisation complète du compte (côté serveur).
-  /// Les autres appareils détectent le changement et effacent leur cache local.
   final int dataEpoch;
   final bool emailVerified;
 
-  /// Identifiant principal à afficher (numéro de téléphone, sinon e-mail legacy).
+  /// Identifiant principal à afficher (numéro de téléphone, sinon e-mail).
   String get identifier => phone ?? email ?? '';
 
   factory User.fromJson(Map<String, dynamic> json) {

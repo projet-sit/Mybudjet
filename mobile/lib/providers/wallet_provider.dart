@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
-import '../core/utils/money.dart';
+import '../models/transaction.dart';
 import '../models/wallet.dart';
 import '../services/cache_service.dart';
+import '../services/outbox.dart';
 import '../services/wallet_repository.dart';
-import 'transaction_provider.dart';
 
 /// Portefeuille courant de l'utilisateur (null si aucun).
 ///
@@ -46,9 +47,7 @@ class WalletController extends AsyncNotifier<Wallet?> {
     if (cached != null) {
       return cached;
     }
-    throw StateError(
-      'Synchronisation indisponible et aucune donnée enregistrée',
-    );
+    throw StateError('Synchronisation indisponible et aucune donnée enregistrée');
   }
 
   Future<void> _refreshInBackground() async {
@@ -82,33 +81,88 @@ class WalletController extends AsyncNotifier<Wallet?> {
     });
   }
 
-  /// Fixe le montant mis de côté (réserve dans le même compte).
-  /// Le montant est validé côté UI (0 ≤ newAmount ≤ solde).
-  ///
-  /// Le backend gère les mouvements d'épargne comme des transactions atomiques :
-  /// on applique donc la DIFFÉRENCE (versement si ça augmente, retrait si ça
-  /// baisse, rien si inchangé) — une seule transaction « Épargne » par action.
-  Future<void> setSavings(int newAmount) async {
+  /// Verse un montant à l'épargne (argent sorti du Reste, atomique).
+  /// Hors-ligne : mise en attente + application optimiste immédiate.
+  Future<void> savingsDeposit(int amount) => _savingsMove(amount, isDeposit: true);
+
+  /// Retire un montant de l'épargne (retour dans le Reste, atomique).
+  Future<void> savingsWithdraw(int amount) => _savingsMove(amount, isDeposit: false);
+
+  /// « Tout récupérer » : toute l'épargne retourne dans le Reste, atomique.
+  Future<WriteResult> savingsWithdrawAll() async {
+    final current = state.value;
+    if (current == null) return const WriteResult.sent();
+    try {
+      final updated = await WalletRepository.instance.savingsWithdrawAll(current.id);
+      await CacheService.instance.saveWallet(updated);
+      state = AsyncData(updated);
+      return const WriteResult.sent();
+    } on DioException catch (e) {
+      if (_isNetworkish(e)) {
+        final tx = Transaction(
+          id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+          walletId: current.id,
+          type: 'savings_withdrawal',
+          amount: current.savingsAmount > 0 ? current.savingsAmount : 0,
+          category: 'Épargne',
+          description: null,
+          date: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+          time: DateFormat('HH:mm').format(DateTime.now()),
+        );
+        if (current.savingsAmount > 0) {
+          // L'overlay applique la totalité : l'épargne passe à 0 côté cache.
+          await Outbox.instance.applyPendingTransactionLocally(current.id, tx);
+        }
+        await Outbox.instance.enqueueSavings(
+          current.id,
+          kind: OutboxKind.savingsWithdrawAll,
+          txId: tx.id,
+        );
+        final updated = await CacheService.instance.loadWallet();
+        if (updated != null) state = AsyncData(updated);
+        return const WriteResult.queued();
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _savingsMove(int amount, {required bool isDeposit}) async {
     final current = state.value;
     if (current == null) return;
-    if (newAmount < 0 || newAmount > current.balance) {
-      throw StateError(
-        'Montant invalide - entre 0 et ${formatMoneyCurrent(current.balance)}',
+    try {
+      final updated = isDeposit
+          ? await WalletRepository.instance.savingsDeposit(current.id, amount)
+          : await WalletRepository.instance.savingsWithdraw(current.id, amount);
+      await CacheService.instance.saveWallet(updated);
+      state = AsyncData(updated);
+    } on DioException catch (e) {
+      if (!_isNetworkish(e)) rethrow; // refus métier : on laisse l'écran afficher
+      final tx = Transaction(
+        id: 'local_${DateTime.now().millisecondsSinceEpoch}',
+        walletId: current.id,
+        type: isDeposit ? 'savings_deposit' : 'savings_withdrawal',
+        amount: amount,
+        category: 'Épargne',
+        description: null,
+        date: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+        time: DateFormat('HH:mm').format(DateTime.now()),
       );
+      await Outbox.instance.applyPendingTransactionLocally(current.id, tx);
+      await Outbox.instance.enqueueSavings(
+        current.id,
+        kind: isDeposit ? OutboxKind.savingsDeposit : OutboxKind.savingsWithdraw,
+        amount: amount,
+        txId: tx.id,
+      );
+      final updated = await CacheService.instance.loadWallet();
+      if (updated != null) state = AsyncData(updated);
     }
-    final delta = newAmount - current.savingsAmount;
-    if (delta == 0) {
-      // Rien à faire : l'écran d'épargne affiche toujours l'état courant.
-      return;
-    }
+  }
 
-    final updated = delta > 0
-        ? await WalletRepository.instance.depositSavings(current.id, delta)
-        : await WalletRepository.instance.withdrawSavings(current.id, -delta);
-    await CacheService.instance.saveWallet(updated);
-    state = AsyncData(updated);
-    ref.invalidate(transactionsProvider);
-    ref.invalidate(dashboardControllerProvider);
+  bool _isNetworkish(DioException e) {
+    final status = e.response?.statusCode;
+    if (status == null) return true;
+    return status >= 500;
   }
 
   Future<void> updateInitialAmount(int newAmount) async {
@@ -116,10 +170,7 @@ class WalletController extends AsyncNotifier<Wallet?> {
     if (current == null) return;
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
-      final updated = await WalletRepository.instance.updateInitialAmount(
-        current.id,
-        newAmount,
-      );
+      final updated = await WalletRepository.instance.updateInitialAmount(current.id, newAmount);
       await CacheService.instance.saveWallet(updated);
       return updated;
     });
@@ -147,17 +198,10 @@ class WalletController extends AsyncNotifier<Wallet?> {
     state = AsyncData(wallet);
   }
 
-  /// Met à jour l'état visible pendant une mutation en cours sans écrire un
-  /// solde provisoire dans le cache persistant.
-  void setOptimisticWallet(Wallet wallet) {
-    state = AsyncData(wallet);
-  }
-
   static String messageFrom(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
-      if (data is Map<String, dynamic> &&
-          data['error'] is Map<String, dynamic>) {
+      if (data is Map<String, dynamic> && data['error'] is Map<String, dynamic>) {
         final err = data['error'] as Map<String, dynamic>;
         if (err['message'] is String) return err['message'] as String;
       }

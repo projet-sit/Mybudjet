@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,8 +18,7 @@ import '../../services/outbox.dart';
 /// - vrai champ numérique pour le montant
 /// - choix Dépense / Revenu
 /// - sélection de catégorie (avec champ obligatoire « Préciser » si « Autres »)
-/// - mode de paiement (pour les dépenses)
-/// - aucun champ Note ni sélecteur « Aujourd'hui » (date du jour par défaut).
+/// - aucun champ Note, aucun mode de paiement ni sélecteur « Aujourd'hui ».
 class QuickAddSheet extends ConsumerStatefulWidget {
   const QuickAddSheet({super.key, this.editing});
 
@@ -28,15 +29,12 @@ class QuickAddSheet extends ConsumerStatefulWidget {
 }
 
 class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
-  static const _paymentMethods = ['Espèces', 'Mobile Money', 'Carte', 'Virement'];
-
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _otherController = TextEditingController();
 
   String _mode = 'expense';
   String _category = 'Alimentation';
-  String _paymentMethod = 'Espèces';
   bool _saving = false;
 
   @override
@@ -47,9 +45,6 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       _mode = tx.type == 'income' ? 'income' : 'expense';
       _amountController.text = '${tx.amount}';
       _category = tx.category;
-      _paymentMethod = tx.paymentMethod != null && _paymentMethods.contains(tx.paymentMethod)
-          ? tx.paymentMethod!
-          : 'Espèces';
       if (tx.category == 'Autres' && tx.description != null) {
         _otherController.text = tx.description!;
       }
@@ -122,7 +117,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         description: description,
         date: _resolveDate(),
         time: widget.editing?.time ?? DateFormat('HH:mm').format(DateTime.now()),
-        paymentMethod: _mode == 'expense' ? _paymentMethod : null,
+        paymentMethod: null,
       );
       WriteResult result;
       if (widget.editing == null) {
@@ -131,12 +126,15 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         result = await Outbox.instance.updateTransaction(wallet.id, tx);
       }
       if (!result.queued) {
-        await ref.read(transactionsProvider.notifier).refreshAll();
+        // Ne bloque pas la fermeture du formulaire : rafraîchissement en parallèle.
+        unawaited(ref.read(transactionsProvider.notifier).refreshAll());
       } else {
         ref.invalidate(dashboardControllerProvider);
         ref.invalidate(walletControllerProvider);
+        ref.invalidate(budgetsControllerProvider);
+        ref.invalidate(statsControllerProvider);
         ref.invalidate(transactionsProvider);
-        await ref.read(syncInfoProvider.notifier).refresh();
+        unawaited(ref.read(syncInfoProvider.notifier).refresh());
       }
       if (!mounted) return;
       HapticFeedback.mediumImpact();
@@ -336,49 +334,6 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                             }
                             return null;
                           },
-                        ),
-                      ],
-
-                      // Mode de paiement pour les dépenses
-                      if (_mode == 'expense') ...[
-                        const SizedBox(height: 22),
-                        Text(
-                          'Mode de paiement',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final method in _paymentMethods)
-                              ChoiceChip(
-                                label: Text(
-                                  method,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: _paymentMethod == method
-                                        ? scheme.onPrimary
-                                        : scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                selected: _paymentMethod == method,
-                                selectedColor: scheme.primary,
-                                backgroundColor: scheme.surface,
-                                showCheckmark: false,
-                                side: BorderSide(
-                                  color: _paymentMethod == method
-                                      ? scheme.primary
-                                      : scheme.outline,
-                                ),
-                                onSelected: (_) => setState(() => _paymentMethod = method),
-                              ),
-                          ],
                         ),
                       ],
 

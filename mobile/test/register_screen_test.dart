@@ -22,9 +22,9 @@ void main() {
 
     expect(find.text('Create an account'), findsOneWidget);
     expect(find.text('Full name'), findsOneWidget);
-    expect(find.text('Email address'), findsOneWidget);
+    expect(find.text('Email or phone'), findsOneWidget);
     expect(find.text('Confirm password'), findsOneWidget);
-    expect(find.byIcon(Icons.person_add_alt_1_rounded), findsOneWidget);
+    expect(find.text('MyBudget'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
   });
 
@@ -40,7 +40,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('72 octets'), findsOneWidget);
+    expect(
+      find.text('Le mot de passe ne peut pas dépasser 72 octets'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

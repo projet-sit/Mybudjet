@@ -197,11 +197,13 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
 
   Widget _budgetCard(Budget b) {
     final scheme = Theme.of(context).colorScheme;
-    final percent = b.percent.clamp(0, 100);
+    final ratio = b.limitAmount > 0 ? b.spent / b.limitAmount : 0.0;
+    final percent = (ratio * 100).round();
+    final progress = ratio.clamp(0.0, 1.0);
     final isOver = b.spent > b.limitAmount;
-    final color = b.percent >= 100
+    final color = (isOver || percent >= 100)
         ? scheme.error
-        : b.percent >= 80
+        : percent >= 80
             ? AppColors.warning
             : scheme.primary;
 
@@ -272,7 +274,7 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: LinearProgressIndicator(
-              value: percent / 100,
+              value: progress,
               minHeight: 8,
               backgroundColor: scheme.outline,
               valueColor: AlwaysStoppedAnimation<Color>(color),

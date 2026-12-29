@@ -4,13 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/widgets/app_feedback.dart';
 import '../../l10n/ui_copy.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_repository.dart';
 
-/// Connexion par e-mail ou téléphone, afin de conserver l'accès aux comptes historiques.
+/// Écran de connexion (thème sombre bleu nuit fidèle à la maquette).
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
 
@@ -19,6 +18,14 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> {
+  static const _bg = Color(0xFF071A29);
+  static const _inputFill = Color(0xFF12283A);
+  static const _inputBorder = Color(0xFF2C465A);
+  static const _hintColor = Color(0xFF7D95A8);
+  static const _mutedText = Color(0xFF9FB2C2);
+  static const _brandBlue = Color(0xFF38BDF8);
+  static const _ctaBlue = Color(0xFF0672AA);
+
   final _identifier = TextEditingController();
   final _password = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -50,7 +57,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (!mounted) return;
     final result = ref.read(authControllerProvider);
     if (!result.hasError && result.hasValue) {
-      // The password is saved by the OS password manager, never by the app.
       TextInput.finishAutofillContext(shouldSave: true);
     }
   }
@@ -82,379 +88,300 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
+  InputDecoration _inputDecoration({
+    required String hint,
+    Widget? suffixIcon,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: _inputBorder, width: 1.1),
+    );
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: const TextStyle(color: _hintColor, fontSize: 15),
+      filled: true,
+      fillColor: _inputFill,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: _brandBlue, width: 1.4),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.4),
+      ),
+      errorStyle: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
+      suffixIcon: suffixIcon,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
     final state = ref.watch(authControllerProvider);
     final message = state.hasError
         ? AuthController.messageFrom(state.error!)
         : '';
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Form(
-                key: _formKey,
-                child: AutofillGroup(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // En-tête de marque dégradé
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppColors.deepGreenLight,
-                              AppColors.deepGreen,
-                              AppColors.deepGreenDark,
-                            ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: _bg,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Form(
+                  key: _formKey,
+                  child: AutofillGroup(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'MyBudget',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _brandBlue,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
                           ),
-                          borderRadius: BorderRadius.circular(26),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.deepGreen.withValues(alpha: 0.22),
-                              blurRadius: 22,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 46,
-                                  height: 46,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                    borderRadius: BorderRadius.circular(15),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(alpha: 0.35),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.account_balance_wallet_rounded,
-                                    color: Colors.white,
-                                    size: 24,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: const Text(
-                                    'MyBudget',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.2,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            Text(
-                              uiCopy(context, 'Bon retour !'),
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.4,
+                        const SizedBox(height: 18),
+                        Text(
+                          uiCopy(context, 'Connexion'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          uiCopy(context, 'Connecte-toi à ton compte'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: _mutedText,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+
+                        // E-mail ou téléphone
+                        Text(
+                          uiCopy(context, 'E-mail ou téléphone'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _identifier,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [
+                            AutofillHints.username,
+                            AutofillHints.email,
+                          ],
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          key: const ValueKey('auth_identifier_field'),
+                          style: const TextStyle(color: Colors.white, fontSize: 15),
+                          cursorColor: _brandBlue,
+                          decoration: _inputDecoration(hint: 'exemple@gmail.com'),
+                          validator: (value) => (value ?? '').trim().isEmpty
+                              ? uiCopy(context, 'Saisis ton e-mail ou ton téléphone')
+                              : null,
+                        ),
+                        const SizedBox(height: 18),
+
+                        // Mot de passe
+                        Text(
+                          uiCopy(context, 'Mot de passe'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _password,
+                          obscureText: _obscure,
+                          autofillHints: const [AutofillHints.password],
+                          key: const ValueKey('auth_password_field'),
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => state.isLoading ? null : _submit(),
+                          style: const TextStyle(color: Colors.white, fontSize: 15),
+                          cursorColor: _brandBlue,
+                          decoration: _inputDecoration(
+                            hint: uiCopy(context, 'Ton mot de passe'),
+                            suffixIcon: IconButton(
+                              tooltip: _obscure
+                                  ? uiCopy(context, 'Afficher le mot de passe')
+                                  : uiCopy(context, 'Masquer le mot de passe'),
+                              onPressed: () => setState(() => _obscure = !_obscure),
+                              icon: Icon(
+                                _obscure
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                color: _hintColor,
+                                size: 20,
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              uiCopy(
-                                context,
-                                'Connecte-toi pour retrouver ton budget.',
+                          ),
+                          validator: (value) => (value ?? '').isEmpty
+                              ? uiCopy(context, 'Saisis ton mot de passe')
+                              : null,
+                        ),
+                        const SizedBox(height: 8),
+
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: state.isLoading
+                                ? null
+                                : () => context.go('/forgot-password'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: _brandBlue,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 6,
                               ),
+                            ),
+                            child: Text(
+                              uiCopy(context, 'Mot de passe oublié ?'),
                               style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13.5,
-                                height: 1.35,
+                                color: _brandBlue,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(height: 18),
-
-                      // Carte de formulaire
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-                        decoration: BoxDecoration(
-                          color: scheme.surface,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: scheme.outline),
-                          boxShadow: isDark
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color: AppColors.textDark.withValues(alpha: 0.05),
-                                    blurRadius: 18,
-                                    offset: const Offset(0, 6),
-                                  ),
-                                ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextFormField(
-                              controller: _identifier,
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [
-                                AutofillHints.username,
-                                AutofillHints.email,
-                              ],
-                              textInputAction: TextInputAction.next,
-                              autocorrect: false,
-                              key: const ValueKey('auth_identifier_field'),
-                              decoration: InputDecoration(
-                                labelText: uiCopy(context, 'E-mail ou téléphone'),
-                                prefixIcon: Icon(
-                                  Icons.person_outline_rounded,
-                                  color: scheme.primary,
-                                ),
-                              ),
-                              validator: (value) => (value ?? '').trim().isEmpty
-                                  ? uiCopy(
-                                      context,
-                                      'Saisis ton e-mail ou ton téléphone',
-                                    )
-                                  : null,
+                        if (message.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
                             ),
-                            const SizedBox(height: 14),
-                            TextFormField(
-                              controller: _password,
-                              obscureText: _obscure,
-                              autofillHints: const [AutofillHints.password],
-                              key: const ValueKey('auth_password_field'),
-                              textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) =>
-                                  state.isLoading ? null : _submit(),
-                              decoration: InputDecoration(
-                                labelText: uiCopy(context, 'Mot de passe'),
-                                prefixIcon: Icon(
-                                  Icons.lock_outline_rounded,
-                                  color: scheme.primary,
-                                ),
-                                suffixIcon: IconButton(
-                                  tooltip: _obscure
-                                      ? uiCopy(context, 'Afficher le mot de passe')
-                                      : uiCopy(context, 'Masquer le mot de passe'),
-                                  onPressed: () =>
-                                      setState(() => _obscure = !_obscure),
-                                  icon: Icon(
-                                    _obscure
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                  ),
-                                ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF3F1D24),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFF87171).withValues(alpha: 0.45),
                               ),
-                              validator: (value) => (value ?? '').isEmpty
-                                  ? uiCopy(context, 'Saisis ton mot de passe')
-                                  : null,
                             ),
-                            const SizedBox(height: 4),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: state.isLoading
-                                    ? null
-                                    : () => context.go('/forgot-password'),
-                                child: Text(
-                                  uiCopy(context, 'Mot de passe oublié ?'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  uiCopy(context, message),
                                   style: const TextStyle(
+                                    color: Color(0xFFFCA5A5),
                                     fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              ),
-                            ),
-
-                            if (message.isNotEmpty) ...[
-                              const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.error.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: scheme.error.withValues(alpha: 0.3),
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.error_outline_rounded,
-                                          size: 18,
-                                          color: scheme.error,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            uiCopy(context, message),
-                                            style: TextStyle(
-                                              color: scheme.error,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                if (_emailNeedsVerification)
+                                  TextButton(
+                                    onPressed: state.isLoading
+                                        ? null
+                                        : _resendVerification,
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      foregroundColor: _brandBlue,
                                     ),
-                                    if (_emailNeedsVerification) ...[
-                                      const SizedBox(height: 4),
-                                      Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: TextButton.icon(
-                                          onPressed: state.isLoading
-                                              ? null
-                                              : _resendVerification,
-                                          icon: const Icon(
-                                            Icons.mark_email_read_outlined,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            uiCopy(
-                                              context,
-                                              'Renvoyer le code de vérification',
-                                            ),
-                                          ),
-                                        ),
+                                    child: Text(
+                                      uiCopy(
+                                        context,
+                                        'Renvoyer le code de vérification',
                                       ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
-
-                            const SizedBox(height: 14),
-
-                            // CTA principal dégradé
-                            Container(
-                              height: 54,
-                              decoration: BoxDecoration(
-                                gradient: state.isLoading
-                                    ? null
-                                    : const LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          AppColors.deepGreenLight,
-                                          AppColors.deepGreen,
-                                        ],
-                                      ),
-                                color: state.isLoading
-                                    ? scheme.primary.withValues(alpha: 0.5)
-                                    : null,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: state.isLoading
-                                    ? null
-                                    : [
-                                        BoxShadow(
-                                          color: AppColors.deepGreen
-                                              .withValues(alpha: 0.28),
-                                          blurRadius: 14,
-                                          offset: const Offset(0, 6),
-                                        ),
-                                      ],
-                              ),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: state.isLoading ? null : _submit,
-                                  child: Center(
-                                    child: state.isLoading
-                                        ? const SizedBox(
-                                            width: 22,
-                                            height: 22,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.4,
-                                              color: Colors.white,
-                                            ),
-                                          )
-                                        : Text(
-                                            uiCopy(context, 'Se connecter'),
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
+                                    ),
                                   ),
-                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+
+                        const SizedBox(height: 18),
+
+                        // Bouton principal
+                        SizedBox(
+                          height: 54,
+                          child: ElevatedButton(
+                            onPressed: state.isLoading ? null : _submit,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _ctaBlue,
+                              disabledBackgroundColor: _ctaBlue.withValues(alpha: 0.55),
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                          ],
+                            child: state.isLoading
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    uiCopy(context, 'Se connecter'),
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                          ),
                         ),
-                      ),
 
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 36),
 
-                      // Navigation vers l'inscription
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scheme.surface,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: scheme.outline),
-                        ),
-                        child: Column(
+                        // Lien bas vers création de compte
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              uiCopy(context, 'Nouveau sur MyBudget ?'),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: scheme.onSurfaceVariant,
+                              '${uiCopy(context, 'Pas encore de compte ?')} ',
+                              style: const TextStyle(
+                                color: _mutedText,
+                                fontSize: 14,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            TextButton.icon(
-                              onPressed: state.isLoading
+                            GestureDetector(
+                              onTap: state.isLoading
                                   ? null
                                   : () => context.go('/register'),
-                              icon: const Icon(
-                                Icons.person_add_alt_1_rounded,
-                                size: 18,
-                              ),
-                              label: Text(
+                              child: Text(
                                 uiCopy(context, 'Créer un compte'),
-                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                style: const TextStyle(
+                                  color: _brandBlue,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

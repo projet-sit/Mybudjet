@@ -505,10 +505,14 @@ class _BudgetCard extends ConsumerWidget {
     final savings = isCurrentMonth ? (wallet?.savingsAmount ?? 0) : 0;
     final base = dashboard.initialAmount + dashboard.totalIncomes - savings;
     final computedBase = base < 0 ? 0 : base;
-    final percent = computedBase > 0 ? ((dashboard.totalExpenses / computedBase) * 100).round().clamp(0, 100) : 0;
-    final remaining = (computedBase - dashboard.totalExpenses).clamp(0, computedBase);
-    final progress = computedBase > 0 ? (dashboard.totalExpenses / computedBase).clamp(0.0, 1.0) : 0.0;
-    final color = percent >= 80 ? scheme.error : scheme.primary;
+    final isOver = dashboard.totalExpenses > computedBase;
+    final rawRatio = computedBase > 0
+        ? dashboard.totalExpenses / computedBase
+        : (dashboard.totalExpenses > 0 ? 1.0 : 0.0);
+    final percent = (rawRatio * 100).round().clamp(0, 100);
+    final remaining = computedBase - dashboard.totalExpenses;
+    final progress = rawRatio.clamp(0.0, 1.0);
+    final color = (isOver || percent >= 80) ? scheme.error : scheme.primary;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -599,12 +603,18 @@ class _BudgetCard extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.1),
+                    color: (isOver ? scheme.error : scheme.primary).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    'Encore ${formatXof(remaining, withCurrency: false)} FCFA',
-                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: scheme.primary),
+                    isOver
+                        ? 'Dépassé de ${formatXof(remaining.abs(), withCurrency: false)} FCFA'
+                        : 'Encore ${formatXof(remaining, withCurrency: false)} FCFA',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: isOver ? scheme.error : scheme.primary,
+                    ),
                   ),
                 ),
               ],

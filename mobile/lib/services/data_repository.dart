@@ -58,7 +58,14 @@ class TransactionRepository {
     String walletId,
     Transaction tx,
   ) async {
-    final response = await _dio.post('/wallets/$walletId/transactions', data: tx.toRequest());
+    final response = await _dio.post(
+      '/wallets/$walletId/transactions',
+      data: tx.toRequest(),
+      options: Options(
+        sendTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 12),
+      ),
+    );
     return (
       transaction: Transaction.fromJson(response.data['data']['transaction'] as Map<String, dynamic>),
       newBalance: Transaction.asInt(response.data['data']['newBalance']),
@@ -70,7 +77,14 @@ class TransactionRepository {
     String txId,
     Transaction tx,
   ) async {
-    final response = await _dio.patch('/wallets/$walletId/transactions/$txId', data: tx.toRequest());
+    final response = await _dio.patch(
+      '/wallets/$walletId/transactions/$txId',
+      data: tx.toRequest(),
+      options: Options(
+        sendTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 12),
+      ),
+    );
     return (
       transaction: Transaction.fromJson(response.data['data']['transaction'] as Map<String, dynamic>),
       newBalance: Transaction.asInt(response.data['data']['newBalance']),

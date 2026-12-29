@@ -315,35 +315,36 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
     }
   }
 
-  /// Après création/modification/suppression : rejoue la file puis rafraîchit
-  /// liste + solde + dashboard, et attend réellement les rechargements.
-  /// Se termine toujours (jamais de chargement infini).
+  /// Après création/modification/suppression : rejoue la file si nécessaire
+  /// puis rafraîchit en parallèle liste + solde + dashboard + budgets + stats.
   Future<void> refreshAll() async {
-    final flushResult = await Outbox.instance.flush();
-    if (flushResult.hasFailures) {
-      ref.read(syncNoticeProvider.notifier).setFailed(
-            flushResult.failures.length,
-            flushResult.failures.first.message,
-          );
-    } else if (flushResult.replayed > 0) {
-      ref.read(syncNoticeProvider.notifier).clear();
+    if (await Outbox.instance.count() > 0) {
+      final flushResult = await Outbox.instance.flush();
+      if (flushResult.hasFailures) {
+        ref.read(syncNoticeProvider.notifier).setFailed(
+              flushResult.failures.length,
+              flushResult.failures.first.message,
+            );
+      } else if (flushResult.replayed > 0) {
+        ref.read(syncNoticeProvider.notifier).clear();
+      }
     }
     ref.invalidate(dashboardControllerProvider);
     ref.invalidate(walletControllerProvider);
     ref.invalidate(budgetsControllerProvider);
     ref.invalidate(statsControllerProvider);
-    try {
-      await ref.read(dashboardControllerProvider.future).timeout(const Duration(seconds: 30));
-    } catch (_) {
-      // Le repli cache du dashboard gère déjà l'erreur.
-    }
-    try {
-      await ref.read(walletControllerProvider.future).timeout(const Duration(seconds: 30));
-    } catch (_) {
-      // Idem : le contrôleur porte déjà son état de repli.
-    }
-    await refresh();
-    await ref.read(syncInfoProvider.notifier).refresh();
+    await Future.wait([
+      ref
+          .read(dashboardControllerProvider.future)
+          .timeout(const Duration(seconds: 15))
+          .catchError((_) => null),
+      ref
+          .read(walletControllerProvider.future)
+          .timeout(const Duration(seconds: 15))
+          .catchError((_) => null),
+      refresh().catchError((_) {}),
+      ref.read(syncInfoProvider.notifier).refresh().catchError((_) {}),
+    ]);
   }
 
   static String messageFrom(Object error) {

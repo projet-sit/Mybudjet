@@ -503,15 +503,28 @@ class Outbox {
       walletJson['savingsAmount'] = savings < 0 ? 0 : savings;
       await _writeCachedWalletJson(walletJson);
     }
-    final dashRaw = await _readCachedDashboard(walletId);
+    final monthKey = tx.date.length >= 7 ? tx.date.substring(0, 7) : '';
+    final dashKey = monthKey.isNotEmpty ? '${walletId}_$monthKey' : walletId;
+    final dashRaw = await _readCachedDashboard(dashKey) ??
+        (monthKey.isNotEmpty ? await _readCachedDashboard(walletId) : null);
     if (dashRaw != null) {
       dashRaw['balance'] = ((dashRaw['balance'] as num?)?.toInt() ?? 0) + delta;
+      var totalExpenses = (dashRaw['totalExpenses'] as num?)?.toInt() ?? 0;
+      var totalIncomes = (dashRaw['totalIncomes'] as num?)?.toInt() ?? 0;
       if (tx.type == 'expense') {
-        dashRaw['totalExpenses'] = ((dashRaw['totalExpenses'] as num?)?.toInt() ?? 0) + sign * tx.amount;
+        totalExpenses = (totalExpenses + sign * tx.amount).clamp(0, 1 << 62);
+        dashRaw['totalExpenses'] = totalExpenses;
       } else if (tx.type == 'income') {
-        dashRaw['totalIncomes'] = ((dashRaw['totalIncomes'] as num?)?.toInt() ?? 0) + sign * tx.amount;
+        totalIncomes = (totalIncomes + sign * tx.amount).clamp(0, 1 << 62);
+        dashRaw['totalIncomes'] = totalIncomes;
       }
-      dashRaw['transactionsCount'] = ((dashRaw['transactionsCount'] as num?)?.toInt() ?? 0) + sign;
+      final initialAmount = (dashRaw['initialAmount'] as num?)?.toInt() ?? 0;
+      final budgetBase = initialAmount + totalIncomes;
+      dashRaw['percentUsed'] = budgetBase > 0
+          ? ((totalExpenses / budgetBase) * 100).round()
+          : (totalExpenses > 0 ? 100 : 0);
+      dashRaw['transactionsCount'] =
+          (((dashRaw['transactionsCount'] as num?)?.toInt() ?? 0) + sign).clamp(0, 1 << 62);
       final latest = (dashRaw['latestTransactions'] as List?) ?? <Map<String, dynamic>>[];
       if (sign > 0) {
         dashRaw['latestTransactions'] = [tx.toJson(), ...latest].take(5).toList();
@@ -520,7 +533,7 @@ class Outbox {
             .where((t) => (t as Map)['id'] != tx.id)
             .toList();
       }
-      await _writeCachedDashboard(walletId, dashRaw);
+      await _writeCachedDashboard(dashKey, dashRaw);
     }
   }
 

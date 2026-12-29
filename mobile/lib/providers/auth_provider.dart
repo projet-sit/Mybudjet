@@ -12,7 +12,14 @@ import 'wallet_provider.dart';
 class AuthController extends AsyncNotifier<AuthSession?> {
   @override
   FutureOr<AuthSession?> build() async {
-    final session = await AuthRepository.instance.restoreSession();
+    AuthSession? session;
+    try {
+      session = await AuthRepository.instance
+          .restoreSession()
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      session = null;
+    }
     if (session != null) {
       // Validation en arrière-plan : l'app est déjà sur l'accueil avec les
       // données en cache ; on confirme juste que le token est toujours valide.

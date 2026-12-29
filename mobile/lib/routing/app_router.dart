@@ -7,13 +7,13 @@ import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
 import '../features/goals/goals_screen.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import '../features/onboarding/wallet_setup_screen.dart';
-import '../features/profile/privacy_policy_screen.dart';
 import '../features/periods/periods_history_screen.dart';
+import '../features/profile/privacy_policy_screen.dart';
 import '../features/recurring/recurring_screen.dart';
 import '../features/savings/savings_screen.dart';
 import '../features/shell/main_shell.dart';
-import '../features/onboarding/onboarding_screen.dart';
 import '../features/splash/splash_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
@@ -22,15 +22,20 @@ import '../services/auth_repository.dart';
 import 'app_redirect.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authControllerProvider);
+  // Notifier réutilisé pour rafraîchir les redirections SANS recréer GoRouter
+  // à chaque changement d'état d'auth (évite de renvoyer l'utilisateur sur
+  // /splash pendant la connexion ou l'inscription).
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authControllerProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/',
     debugLogDiagnostics: false,
+    refreshListenable: refresh,
     redirect: (context, state) {
-      // Lu à CHAQUE redirection : la valeur peut changer en cours de session
-      // (l'utilisateur vient de terminer l'onboarding).
       final onboardingSeen = ref.read(onboardingSeenProvider);
+      final authState = ref.read(authControllerProvider);
       return appRedirect(
         onboardingSeen: onboardingSeen,
         authLoading: authState.isLoading,
@@ -74,4 +79,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       body: Center(child: Text(state.error?.message ?? 'Page introuvable')),
     ),
   );
+
+  ref.onDispose(router.dispose);
+  return router;
 });

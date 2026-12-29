@@ -148,6 +148,16 @@ async function updateMe(req, res, next) {
   }
 }
 
+async function changePassword(req, res, next) {
+  try {
+    const { currentPassword, newPassword } = parseBody(req.body, ['currentPassword', 'newPassword']);
+    await authService.changePassword(req.uid, { currentPassword, newPassword });
+    return success(res, { passwordChanged: true });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function deleteMe(req, res, next) {
   try {
     await authService.deleteAccount(req.uid);
@@ -169,6 +179,7 @@ module.exports = {
   logout,
   forgotPassword,
   resetPassword,
+  changePassword,
   me,
   updateMe,
   deleteMe,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
@@ -349,6 +350,15 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                 onPressed: _busy || savings <= 0 ? null : _withdrawAll,
                 icon: const Icon(Icons.savings_outlined, size: 18),
                 label: const Text('Tout récupérer'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                onPressed: () => context.push('/goals'),
+                icon: const Icon(Icons.flag_outlined, size: 18),
+                label: const Text('Voir mes objectifs d’épargne'),
               ),
             ),
             const SizedBox(height: 22),

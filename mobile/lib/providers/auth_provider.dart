@@ -139,6 +139,28 @@ class AuthController extends AsyncNotifier<AuthSession?> {
     }
   }
 
+  Future<void> updateDisplayName(String displayName) async {
+    final current = state.value;
+    if (current == null) return;
+    final updatedUser = await AuthRepository.instance.updateDisplayName(displayName);
+    final updatedSession = AuthSession(
+      user: updatedUser,
+      accessToken: current.accessToken,
+      refreshToken: current.refreshToken,
+    );
+    await AuthRepository.instance.persistSession(updatedSession);
+    state = AsyncData(updatedSession);
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) =>
+      AuthRepository.instance.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
   Future<void> logout() async {
     await AuthRepository.instance.logout();
     ref.invalidate(walletControllerProvider);

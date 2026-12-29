@@ -190,6 +190,21 @@ class AuthRepository {
     });
   }
 
+  Future<User> updateDisplayName(String displayName) async {
+    final response = await _dio.patch('/auth/me', data: {'displayName': displayName});
+    return User.fromJson(response.data['data']['user'] as Map<String, dynamic>);
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _dio.post('/auth/change-password', data: {
+      'currentPassword': currentPassword,
+      'newPassword': newPassword,
+    });
+  }
+
   /// Restaure la session sauvegardée SANS appeler le serveur :
   /// l'app démarre instantanément (les données sont ensuite validées/rafraîchies
   /// en arrière-plan par le contrôleur). Si le serveur refuse le token (401),

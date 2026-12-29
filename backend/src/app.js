@@ -12,6 +12,7 @@ const statsRoutes = require('./routes/stats');
 const budgetRoutes = require('./routes/budgets');
 const periodRoutes = require('./routes/periods');
 const goalRoutes = require('./routes/goals');
+const recurringRoutes = require('./routes/recurring');
 const cielRoutes = require('./routes/cielRoutes');
 const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 
@@ -55,6 +56,7 @@ app.use('/api/v1/wallets', statsRoutes);
 app.use('/api/v1/wallets', budgetRoutes);
 app.use('/api/v1/wallets', periodRoutes);
 app.use('/api/v1/wallets', goalRoutes);
+app.use('/api/v1/wallets', recurringRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

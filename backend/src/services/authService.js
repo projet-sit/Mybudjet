@@ -478,6 +478,32 @@ async function updateProfile(uid, { displayName, photoUrl, currency }) {
   return userRepository.toPublicUser(updated);
 }
 
+async function changePassword(uid, { currentPassword, newPassword }) {
+  const current = String(currentPassword || '');
+  const next = String(newPassword || '');
+  if (!current) {
+    throw ApiError.validation('Mot de passe actuel requis', { field: 'currentPassword' });
+  }
+  validatePassword(next);
+
+  const user = await userRepository.findById(uid);
+  if (!user) throw ApiError.notFound('Utilisateur introuvable');
+
+  const ok = await bcrypt.compare(current, user.password_hash);
+  if (!ok) {
+    throw ApiError.unauthorized('Mot de passe actuel incorrect');
+  }
+  if (current === next) {
+    throw ApiError.validation('Le nouveau mot de passe doit être différent de l’ancien', {
+      field: 'newPassword',
+    });
+  }
+
+  const passwordHash = await bcrypt.hash(next, BCRYPT_ROUNDS);
+  await userRepository.updatePassword(uid, passwordHash);
+  return true;
+}
+
 async function deleteAccount(uid) {
   await userRepository.deleteById(uid);
   return true;
@@ -495,6 +521,7 @@ module.exports = {
   logout,
   forgotPassword,
   resetPassword,
+  changePassword,
   getProfile,
   updateProfile,
   deleteAccount,

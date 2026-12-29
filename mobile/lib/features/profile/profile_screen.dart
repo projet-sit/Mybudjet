@@ -110,6 +110,118 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _resetAll() => showResetAllFlow(context, ref);
 
+  Future<void> _editNameDialog() async {
+    final user = ref.read(authControllerProvider).value?.user;
+    final ctrl = TextEditingController(text: user?.displayName ?? '');
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Modifier le nom'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Nom affiché'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () {
+              final v = ctrl.text.trim();
+              if (v.length < 2) return;
+              Navigator.pop(ctx, v);
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (newName == null || !mounted) return;
+    try {
+      await ref.read(authControllerProvider.notifier).updateDisplayName(newName);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nom mis à jour')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthController.messageFrom(e))),
+      );
+    }
+  }
+
+  Future<void> _changePasswordDialog() async {
+    final currentCtrl = TextEditingController();
+    final nextCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    final result = await showDialog<({String current, String next})>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Changer le mot de passe'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: currentCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'Mot de passe actuel'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nextCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'Nouveau mot de passe'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: confirmCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(hintText: 'Confirmer le nouveau'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () {
+              final cur = currentCtrl.text;
+              final nxt = nextCtrl.text;
+              if (cur.isEmpty || nxt.length < 8 || nxt != confirmCtrl.text) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Vérifie les champs (8 car. min et confirmation identique).'),
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(ctx, (current: cur, next: nxt));
+            },
+            child: const Text('Mettre à jour'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    try {
+      await ref.read(authControllerProvider.notifier).changePassword(
+            currentPassword: result.current,
+            newPassword: result.next,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Mot de passe modifié avec succès')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AuthController.messageFrom(e))),
+      );
+    }
+  }
+
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -402,10 +514,47 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
 
             const SizedBox(height: 18),
+            _sectionLabel(context, 'Compte'),
+            const SizedBox(height: 8),
+            _SettingsCard(
+              children: [
+                _SettingsActionTile(
+                  icon: Icons.badge_outlined,
+                  title: 'Modifier le nom affiché',
+                  subtitle: user?.displayName ?? 'Utilisateur MYBUDGET',
+                  onTap: _editNameDialog,
+                ),
+                _divider(context),
+                _SettingsActionTile(
+                  icon: Icons.lock_outline_rounded,
+                  title: 'Changer le mot de passe',
+                  subtitle: 'Mettre à jour ton mot de passe de connexion',
+                  onTap: _changePasswordDialog,
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 18),
             _sectionLabel(context, 'Données & exports'),
             const SizedBox(height: 8),
             _SettingsCard(
               children: [
+                _SettingsActionTile(
+                  icon: Icons.flag_outlined,
+                  title: 'Objectifs d’épargne',
+                  subtitle: 'Projets et barre de progression',
+                  enabled: wallet != null,
+                  onTap: wallet == null ? null : () => context.push('/goals'),
+                ),
+                _divider(context),
+                _SettingsActionTile(
+                  icon: Icons.repeat_rounded,
+                  title: 'Opérations récurrentes',
+                  subtitle: 'Loyer, abonnements, revenus fixes',
+                  enabled: wallet != null,
+                  onTap: wallet == null ? null : () => context.push('/recurring'),
+                ),
+                _divider(context),
                 _SettingsActionTile(
                   icon: Icons.archive_outlined,
                   title: 'Historique des périodes',

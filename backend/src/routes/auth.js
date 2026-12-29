@@ -29,5 +29,6 @@ router.post('/reset-password', authLimiter, authController.resetPassword);
 // Routes protégées
 router.get('/me', authenticate, authController.me);
 router.patch('/me', authenticate, authController.updateMe);
+router.post('/change-password', authenticate, authController.changePassword);
 router.delete('/me', authenticate, authController.deleteMe);
 module.exports = router;

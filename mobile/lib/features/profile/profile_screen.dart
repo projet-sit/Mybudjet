@@ -62,7 +62,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        // Marge basse : barre de navigation flottante + zone système.
+        padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.paddingOf(context).bottom + 96),
         children: [
           Text(
             'Profil',

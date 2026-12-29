@@ -70,7 +70,8 @@ class HomeScreen extends ConsumerWidget {
         await ref.read(dashboardControllerProvider.notifier).refresh();
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+        // Marge basse : barre de navigation flottante + zone système.
+        padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.paddingOf(context).bottom + 96),
         children: [
           if (notice != null) ...[
             Container(
@@ -195,11 +196,14 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 18),
             Row(
               children: [
-                Text(
-                  'Dernières opérations',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                Expanded(
+                  child: Text(
+                    'Dernières opérations',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: scheme.onSurface),
+                  ),
                 ),
-                const Spacer(),
                 TextButton(
                   onPressed: () => ref.read(shellTabProvider.notifier).set(1),
                   child: const Text('Tout voir'),

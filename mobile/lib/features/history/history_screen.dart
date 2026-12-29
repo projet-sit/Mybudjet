@@ -361,7 +361,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         if (_isSearching) await _runSearch();
       },
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+        // Marge basse : barre de navigation flottante + zone système.
+        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.paddingOf(context).bottom + 96),
         children: [
           Text(
             '$footerCount opération${footerCount > 1 ? 's' : ''}',

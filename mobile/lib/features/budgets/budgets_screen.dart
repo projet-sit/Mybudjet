@@ -121,7 +121,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 return RefreshIndicator(
                   onRefresh: () => ref.read(budgetsControllerProvider.notifier).refresh(),
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                    // Marge basse : barre de navigation flottante + zone système.
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.paddingOf(context).bottom + 96),
                     children: [
                       for (final b in budgets) _budgetCard(b),
                     ],

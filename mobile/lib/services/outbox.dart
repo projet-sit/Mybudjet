@@ -630,6 +630,7 @@ class Outbox {
         final id = op.payload['id'] as String? ?? op.id;
         final category = (op.payload['category'] ?? '') as String;
         final limit = (op.payload['limitAmount'] as num?)?.toInt() ?? 0;
+        final month = (op.payload['month'] ?? '') as String;
         final idx = result.indexWhere((b) => b.id == id);
         if (idx >= 0) {
           final old = result[idx];
@@ -638,6 +639,7 @@ class Outbox {
             walletId: old.walletId,
             category: category.isNotEmpty ? category : old.category,
             limitAmount: limit > 0 ? limit : old.limitAmount,
+            month: month.isNotEmpty ? month : old.month,
             spent: old.spent,
             percent: limit > 0 ? ((old.spent / limit) * 100).round() : old.percent,
             alertLevel: old.alertLevel,
@@ -648,6 +650,7 @@ class Outbox {
             walletId: op.walletId,
             category: category,
             limitAmount: limit,
+            month: month,
           ));
         }
       }
@@ -768,12 +771,16 @@ class Outbox {
         break;
       case OutboxKind.budgetUpsert:
         if (op.id.startsWith('local_')) {
-          // Budget jamais créé côté serveur : le purger du cache local.
+          // Budget jamais créé côté serveur : le purger du cache local (mensuel ou global).
           try {
-            final budgets = await CacheService.instance.loadBudgets(op.walletId);
+            final month = op.payload['month'] as String?;
+            final key = (month != null && month.isNotEmpty)
+                ? '${op.walletId}_$month'
+                : op.walletId;
+            final budgets = await CacheService.instance.loadBudgets(key);
             if (budgets.any((b) => b.id == op.id)) {
               await CacheService.instance.saveBudgets(
-                op.walletId,
+                key,
                 budgets
                     .where((b) => b.id != op.id)
                     .map((b) => b.toJson())
@@ -861,9 +868,11 @@ class Outbox {
         final data = op.payload;
         final id = data['id'] as String?;
         if (id == null || id.startsWith('local_')) {
+          final month = data['month'] as String?;
           await dio.post('/wallets/${op.walletId}/budgets', data: {
             'category': data['category'],
             'limitAmount': data['limitAmount'],
+            if (month != null && month.isNotEmpty) 'month': month,
           });
         } else {
           await dio.patch('/wallets/${op.walletId}/budgets/$id',

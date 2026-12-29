@@ -140,6 +140,11 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
         query: _query(walletId, const TransactionsState(), firstPage: true),
       );
       unawaited(_refreshFullCache(walletId));
+      // Ne pas écraser si l'utilisateur a changé de filtre pendant la requête.
+      if (state.value?.typeFilter != 'all' ||
+          (state.value?.search?.trim().isNotEmpty ?? false)) {
+        return;
+      }
       final merged = await Outbox.instance.applyOverlay(page.transactions);
       state = AsyncData(TransactionsState(
         items: merged,

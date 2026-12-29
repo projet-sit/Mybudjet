@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/money.dart';
+import '../../core/utils/password_policy.dart';
 import '../../models/user.dart';
 import '../../models/wallet.dart';
 import '../../providers/app_prefs_provider.dart';
@@ -189,10 +190,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onPressed: () {
               final cur = currentCtrl.text;
               final nxt = nextCtrl.text;
-              if (cur.isEmpty || nxt.length < 8 || nxt != confirmCtrl.text) {
+              if (cur.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Saisis ton mot de passe actuel.')),
+                );
+                return;
+              }
+              final policyError = passwordValidationError(nxt);
+              if (policyError != null) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  SnackBar(content: Text(policyError)),
+                );
+                return;
+              }
+              if (nxt != confirmCtrl.text) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(
-                    content: Text('Vérifie les champs (8 car. min et confirmation identique).'),
+                    content: Text('Les nouveaux mots de passe ne correspondent pas.'),
                   ),
                 );
                 return;

@@ -13,6 +13,7 @@ class DashboardData {
     required this.percentUsed,
     required this.weeklySeries,
     required this.latestTransactions,
+    this.month = '',
   });
 
   final String walletId;
@@ -26,6 +27,7 @@ class DashboardData {
   final int percentUsed;
   final List<DailyPoint> weeklySeries;
   final List<Transaction> latestTransactions;
+  final String month;
 
   /// Copie avec la liste des dernières opérations remplacée (overlay local).
   DashboardData withLatest(List<Transaction> latest) => DashboardData(
@@ -40,6 +42,7 @@ class DashboardData {
         percentUsed: percentUsed,
         weeklySeries: weeklySeries,
         latestTransactions: latest,
+        month: month,
       );
 
   factory DashboardData.fromJson(Map<String, dynamic> json) {
@@ -61,6 +64,7 @@ class DashboardData {
       latestTransactions: (json['latestTransactions'] as List)
           .map((t) => Transaction.fromJson(t as Map<String, dynamic>))
           .toList(),
+      month: (json['month'] ?? '') as String,
     );
   }
 
@@ -73,16 +77,22 @@ class DashboardData {
 }
 
 class DailyPoint {
-  const DailyPoint({required this.date, required this.expenses});
+  const DailyPoint({
+    required this.date,
+    required this.expenses,
+    this.incomes = 0,
+  });
 
   final String date; // YYYY-MM-DD
   final int expenses;
+  final int incomes;
 
   factory DailyPoint.fromJson(Map<String, dynamic> json) {
     final raw = (json['date'] ?? '') as String;
     return DailyPoint(
       date: raw.trim().length >= 10 ? raw.trim().substring(0, 10) : raw.trim(),
       expenses: Transaction.asInt(json['expenses']),
+      incomes: Transaction.asInt(json['incomes']),
     );
   }
 }
@@ -98,6 +108,7 @@ class StatsData {
     required this.averageDaily,
     required this.dailySeries,
     required this.byCategory,
+    this.month = '',
   });
 
   final String period;
@@ -109,6 +120,7 @@ class StatsData {
   final int averageDaily;
   final List<DailyPoint> dailySeries;
   final List<CategoryShare> byCategory;
+  final String month;
 
   factory StatsData.fromJson(Map<String, dynamic> json) {
     final totals = json['totals'] as Map<String, dynamic>;
@@ -126,6 +138,7 @@ class StatsData {
       byCategory: (json['byCategory'] as List)
           .map((c) => CategoryShare.fromJson(c as Map<String, dynamic>))
           .toList(),
+      month: (json['month'] ?? '') as String,
     );
   }
 }

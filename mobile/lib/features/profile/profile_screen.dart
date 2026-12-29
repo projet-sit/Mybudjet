@@ -1,4 +1,3 @@
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,13 +14,10 @@ import '../../providers/sync_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/cache_service.dart';
-import '../../services/outbox.dart';
 import '../../services/transaction_pdf_export_service.dart';
-import '../reset/reset_flow.dart';
 
 /// Profil (maquette « MyBudget ») : identité, résumé du portefeuille,
-/// raccourcis rapides, préférences, exports PDF/CSV, confidentialité,
-/// session et zone sensible.
+/// raccourcis rapides, préférences, export PDF, confidentialité et session.
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
@@ -31,7 +27,6 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _exportingPdf = false;
-  bool _exportingCsv = false;
   bool _refreshing = false;
   String? _appVersion;
 
@@ -91,25 +86,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (mounted) setState(() => _exportingPdf = false);
     }
   }
-
-  Future<void> _exportCsv() async {
-    final wallet = ref.read(walletControllerProvider).value;
-    if (wallet == null || _exportingCsv) return;
-    setState(() => _exportingCsv = true);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final path = await CacheService.instance.exportCsv(wallet.id);
-      await CacheService.instance.shareFile(path);
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(TransactionsController.messageFrom(e))),
-      );
-    } finally {
-      if (mounted) setState(() => _exportingCsv = false);
-    }
-  }
-
-  Future<void> _resetAll() => showResetAllFlow(context, ref);
 
   Future<void> _editNameDialog() async {
     final user = ref.read(authControllerProvider).value?.user;
@@ -264,82 +240,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _deleteAccount() async {
-    final pending = await Outbox.instance.count();
-    if (!mounted) return;
-    if (pending > 0) {
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Opérations en attente'),
-          content: const Text(
-            'Des opérations ne sont pas encore synchronisées. Connectez-vous à internet avant de continuer.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Annuler'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Continuer quand même'),
-            ),
-          ],
-        ),
-      );
-      if (proceed != true) return;
-    }
-
-    final results = await Connectivity().checkConnectivity();
-    final offline = results.every((r) => r == ConnectivityResult.none);
-    if (offline) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Connectez-vous à internet pour supprimer votre compte.'),
-        ),
-      );
-      return;
-    }
-
-    if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Supprimer définitivement ?'),
-        content: const Text(
-          'TOUTES tes données seront effacées (compte, portefeuille, opérations, budgets, épargne). '
-          'Cette action est définitive et ne peut pas être annulée.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Supprimer définitivement'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      try {
-        await ref.read(authControllerProvider.notifier).deleteAccount();
-        if (mounted) context.go('/login');
-      } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthController.messageFrom(e))),
-        );
-      }
-    }
-  }
-
   void _showCurrencyInfo() {
     showModalBottomSheet<void>(
       context: context,
@@ -470,12 +370,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     label: 'Épargne',
                     onTap: () => context.push('/savings'),
                   ),
-                  const SizedBox(width: 10),
-                  _QuickShortcut(
-                    icon: Icons.archive_outlined,
-                    label: 'Périodes',
-                    onTap: () => context.push('/periods'),
-                  ),
                 ],
               ),
             ],
@@ -562,21 +456,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 _divider(context),
                 _SettingsActionTile(
-                  icon: Icons.repeat_rounded,
-                  title: 'Opérations récurrentes',
-                  subtitle: 'Loyer, abonnements, revenus fixes',
-                  enabled: wallet != null,
-                  onTap: wallet == null ? null : () => context.push('/recurring'),
-                ),
-                _divider(context),
-                _SettingsActionTile(
-                  icon: Icons.archive_outlined,
-                  title: 'Historique des périodes',
-                  subtitle: 'Mois archivés, totaux, restauration',
-                  onTap: () => context.push('/periods'),
-                ),
-                _divider(context),
-                _SettingsActionTile(
                   icon: Icons.savings_outlined,
                   title: 'Mon épargne',
                   subtitle: wallet == null
@@ -599,23 +478,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         )
                       : null,
                   onTap: wallet == null || _exportingPdf ? null : _exportPdf,
-                ),
-                _divider(context),
-                _SettingsActionTile(
-                  icon: Icons.table_chart_outlined,
-                  title: 'Exporter en CSV',
-                  subtitle: 'Tableur compatible Excel / Sheets',
-                  enabled: wallet != null && !_exportingCsv && !sync.isOffline,
-                  trailing: _exportingCsv
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : null,
-                  onTap: wallet == null || _exportingCsv || sync.isOffline
-                      ? null
-                      : _exportCsv,
                 ),
               ],
             ),
@@ -656,30 +518,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ],
             ),
-
-            const SizedBox(height: 18),
-            _sectionLabel(context, 'Zone sensible', isDanger: true),
-            const SizedBox(height: 8),
-            _SettingsCard(
-              borderColor: scheme.error.withValues(alpha: 0.28),
-              children: [
-                _SettingsActionTile(
-                  icon: Icons.restart_alt_rounded,
-                  title: 'Réinitialiser tout à 0',
-                  subtitle: 'Archive la période en cours et garde l’épargne',
-                  isDanger: true,
-                  onTap: _resetAll,
-                ),
-                Divider(height: 1, indent: 64, color: scheme.error.withValues(alpha: 0.14)),
-                _SettingsActionTile(
-                  icon: Icons.delete_forever_outlined,
-                  title: 'Supprimer mes données',
-                  subtitle: 'Efface définitivement le compte et l’historique',
-                  isDanger: true,
-                  onTap: _deleteAccount,
-                ),
-              ],
-            ),
             const SizedBox(height: 10),
           ],
         ),
@@ -687,7 +525,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _sectionLabel(BuildContext context, String label, {bool isDanger = false}) {
+  Widget _sectionLabel(BuildContext context, String label) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -696,7 +534,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w800,
-          color: isDanger ? scheme.error : scheme.onSurfaceVariant,
+          color: scheme.onSurfaceVariant,
         ),
       ),
     );
@@ -1037,10 +875,9 @@ class _QuickShortcut extends StatelessWidget {
 }
 
 class _SettingsCard extends StatelessWidget {
-  const _SettingsCard({required this.children, this.borderColor});
+  const _SettingsCard({required this.children});
 
   final List<Widget> children;
-  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1049,7 +886,7 @@ class _SettingsCard extends StatelessWidget {
       color: scheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: borderColor ?? scheme.outline),
+        side: BorderSide(color: scheme.outline),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: children),
@@ -1058,16 +895,15 @@ class _SettingsCard extends StatelessWidget {
 }
 
 class _IconBadge extends StatelessWidget {
-  const _IconBadge({required this.icon, this.isDanger = false, this.enabled = true});
+  const _IconBadge({required this.icon, this.enabled = true});
 
   final IconData icon;
-  final bool isDanger;
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = isDanger ? scheme.error : scheme.primary;
+    final color = scheme.primary;
     return Opacity(
       opacity: enabled ? 1 : 0.45,
       child: Container(
@@ -1125,7 +961,6 @@ class _SettingsActionTile extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.enabled = true,
-    this.isDanger = false,
     this.showChevron = true,
   });
 
@@ -1135,18 +970,17 @@ class _SettingsActionTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool enabled;
-  final bool isDanger;
   final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final titleColor = isDanger ? scheme.error : scheme.onSurface;
+    final titleColor = scheme.onSurface;
     return ListTile(
       enabled: enabled,
       onTap: enabled ? onTap : null,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      leading: _IconBadge(icon: icon, isDanger: isDanger, enabled: enabled),
+      leading: _IconBadge(icon: icon, enabled: enabled),
       title: Text(
         title,
         style: TextStyle(
@@ -1164,9 +998,7 @@ class _SettingsActionTile extends StatelessWidget {
               ? Icon(
                   Icons.chevron_right_rounded,
                   size: 20,
-                  color: isDanger
-                      ? scheme.error.withValues(alpha: 0.65)
-                      : scheme.onSurfaceVariant,
+                  color: scheme.onSurfaceVariant,
                 )
               : null),
     );

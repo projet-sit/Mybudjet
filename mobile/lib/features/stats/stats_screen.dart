@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,9 +8,10 @@ import '../../core/utils/money.dart';
 import '../../models/dashboard.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../widgets/month_selector_bar.dart';
 
-/// Statistiques (maquette « MyBudget ») : période, totaux, histogramme,
-/// répartition par catégorie, épargne du mois.
+/// Statistiques (maquette « MyBudget ») : mois isolé, période, totaux,
+/// courbes dépenses/revenus, histogramme, répartition par catégorie, épargne.
 class StatsScreen extends ConsumerWidget {
   const StatsScreen({super.key});
 
@@ -20,45 +22,18 @@ class StatsScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final state = ref.watch(statsControllerProvider);
     final wallet = ref.watch(walletControllerProvider).value;
+    final activePeriod = state.value?.period ?? ref.read(statsControllerProvider.notifier).period;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Statistiques')),
-      body: state.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(TransactionsController.messageFrom(error), textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () => ref.read(statsControllerProvider.notifier).setPeriod(
-                        ref.read(statsControllerProvider.notifier).period,
-                      ),
-                  child: const Text('Réessayer'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        data: (stats) {
-          if (stats == null) {
-            return const Center(child: Text('Aucune donnée'));
-          }
-          final buckets = _buckets(stats);
-          final maxBucket = buckets.fold<int>(1, (m, b) => b.value > m ? b.value : m);
-
-          return RefreshIndicator(
-            onRefresh: () async {
-              await ref
-                  .read(statsControllerProvider.notifier)
-                  .setPeriod(ref.read(statsControllerProvider.notifier).period);
-            },
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
+                const MonthSelectorBar(),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     for (final (label, value) in _periods)
@@ -67,64 +42,113 @@ class StatsScreen extends ConsumerWidget {
                         child: _chip(
                           context,
                           label,
-                          stats.period == value,
+                          activePeriod == value,
                           () => ref.read(statsControllerProvider.notifier).setPeriod(value),
                         ),
                       ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _summary(
-                        context,
-                        'Dépenses',
-                        stats.periodExpenses,
-                        scheme.error,
-                        Icons.arrow_upward_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _summary(
-                        context,
-                        'Revenus',
-                        stats.periodIncomes,
-                        AppColors.incomeGreen,
-                        Icons.arrow_downward_rounded,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
+              ],
+            ),
+          ),
+          Expanded(
+            child: state.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) => Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.calendar_today_rounded, size: 16, color: scheme.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Moyenne : ${formatXof(stats.averageDaily)} / jour',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.primary),
-                        ),
+                      Text(TransactionsController.messageFrom(error), textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: () => ref.read(statsControllerProvider.notifier).setPeriod(
+                              ref.read(statsControllerProvider.notifier).period,
+                            ),
+                        child: const Text('Réessayer'),
                       ),
-                      if (stats.previousPeriodExpenses > 0)
-                        Text(
-                          stats.periodExpenses <= stats.previousPeriodExpenses ? '↓ mieux' : '↑ plus',
-                          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-                        ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
-                _sectionTitle(context, 'Évolution'),
-                const SizedBox(height: 10),
+              ),
+              data: (stats) {
+                if (stats == null) {
+                  return const Center(child: Text('Aucune donnée'));
+                }
+                final buckets = _buckets(stats);
+                final maxBucket = buckets.fold<int>(1, (m, b) => b.value > m ? b.value : m);
+
+                return RefreshIndicator(
+                  onRefresh: () async {
+                    await ref
+                        .read(statsControllerProvider.notifier)
+                        .setPeriod(ref.read(statsControllerProvider.notifier).period);
+                  },
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _summary(
+                              context,
+                              'Dépenses',
+                              stats.periodExpenses,
+                              scheme.error,
+                              Icons.arrow_upward_rounded,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _summary(
+                              context,
+                              'Revenus',
+                              stats.periodIncomes,
+                              AppColors.incomeGreen,
+                              Icons.arrow_downward_rounded,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.calendar_today_rounded, size: 16, color: scheme.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Moyenne : ${formatXof(stats.averageDaily)} / jour',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ),
+                            if (stats.previousPeriodExpenses > 0)
+                              Text(
+                                stats.periodExpenses <= stats.previousPeriodExpenses
+                                    ? '↓ mieux'
+                                    : '↑ plus',
+                                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      _sectionTitle(context, 'Courbes dépenses & revenus'),
+                      const SizedBox(height: 10),
+                      _EvolutionCurvesCard(points: stats.dailySeries),
+                      const SizedBox(height: 20),
+                      _sectionTitle(context, 'Évolution'),
+                      const SizedBox(height: 10),
                 Container(
                   height: 190,
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
@@ -286,10 +310,13 @@ class StatsScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ],
+                    ],
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -407,6 +434,244 @@ class StatsScreen extends ConsumerWidget {
             minHeight: 7,
             backgroundColor: scheme.outline,
             valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EvolutionCurvesCard extends StatelessWidget {
+  const _EvolutionCurvesCard({required this.points});
+
+  final List<DailyPoint> points;
+
+  String _compactAmount(double value) {
+    if (value == 0) return '0';
+    if (value >= 1000000) {
+      return '${(value / 1000000).toStringAsFixed(value % 1000000 == 0 ? 0 : 1)}M';
+    }
+    if (value >= 1000) {
+      return '${(value / 1000).toStringAsFixed(value % 1000 == 0 ? 0 : 0)}k';
+    }
+    return value.round().toString();
+  }
+
+  String _shortDate(String iso) {
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return iso;
+    return DateFormatUtil.formatDayMonth(parsed.toLocal());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final expenseColor = scheme.error;
+    const incomeColor = AppColors.incomeGreen;
+
+    final maxVal = points.fold<int>(0, (m, p) {
+      final hi = p.expenses > p.incomes ? p.expenses : p.incomes;
+      return hi > m ? hi : m;
+    });
+    final hasAnyData = maxVal > 0;
+    final maxY = hasAnyData ? (maxVal * 1.18).ceilToDouble() : 1000.0;
+    final intervalY = maxY / 4;
+
+    final expenseSpots = <FlSpot>[
+      for (var i = 0; i < points.length; i++) FlSpot(i.toDouble(), points[i].expenses.toDouble()),
+    ];
+    final incomeSpots = <FlSpot>[
+      for (var i = 0; i < points.length; i++) FlSpot(i.toDouble(), points[i].incomes.toDouble()),
+    ];
+
+    final stepX = points.length <= 6 ? 1.0 : ((points.length - 1) / 5).ceilToDouble();
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 14, 16, 12),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 12),
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _legendItem(context, expenseColor, 'Dépenses'),
+                _legendItem(context, incomeColor, 'Revenus'),
+                if (!hasAnyData)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '0 FCFA ce mois',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 190,
+            child: points.isEmpty
+                ? Center(
+                    child: Text(
+                      'Aucune donnée (0 FCFA)',
+                      style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                    ),
+                  )
+                : LineChart(
+                    LineChartData(
+                      minX: 0,
+                      maxX: points.length > 1 ? (points.length - 1).toDouble() : 1,
+                      minY: 0,
+                      maxY: maxY,
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: intervalY,
+                        getDrawingHorizontalLine: (_) => FlLine(
+                          color: scheme.outline.withValues(alpha: 0.7),
+                          strokeWidth: 1,
+                          dashArray: const [4, 4],
+                        ),
+                      ),
+                      borderData: FlBorderData(show: false),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 40,
+                            interval: intervalY,
+                            getTitlesWidget: (value, meta) {
+                              if (value > maxY * 0.99 && value != 0) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: Text(
+                                  _compactAmount(value),
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 22,
+                            interval: stepX,
+                            getTitlesWidget: (value, meta) {
+                              final idx = value.round();
+                              if (idx < 0 || idx >= points.length) {
+                                return const SizedBox.shrink();
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  _shortDate(points[idx].date),
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      lineTouchData: LineTouchData(
+                        touchTooltipData: LineTouchTooltipData(
+                          getTooltipColor: (_) => scheme.inverseSurface,
+                          getTooltipItems: (touchedSpots) {
+                            return touchedSpots.map((spot) {
+                              final isExpense = spot.barIndex == 0;
+                              final idx = spot.x.round().clamp(0, points.length - 1);
+                              final prefix = isExpense ? 'Dépenses' : 'Revenus';
+                              return LineTooltipItem(
+                                '${_shortDate(points[idx].date)}\n$prefix : ${formatXof(spot.y.round())}',
+                                TextStyle(
+                                  color: scheme.onInverseSurface,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              );
+                            }).toList();
+                          },
+                        ),
+                      ),
+                      lineBarsData: [
+                        LineChartBarData(
+                          spots: expenseSpots,
+                          isCurved: true,
+                          preventCurveOverShooting: true,
+                          color: expenseColor,
+                          barWidth: 2.5,
+                          isStrokeCapRound: true,
+                          dotData: FlDotData(show: points.length <= 10),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            color: expenseColor.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        LineChartBarData(
+                          spots: incomeSpots,
+                          isCurved: true,
+                          preventCurveOverShooting: true,
+                          color: incomeColor,
+                          barWidth: 2.5,
+                          isStrokeCapRound: true,
+                          dotData: FlDotData(show: points.length <= 10),
+                          belowBarData: BarAreaData(
+                            show: true,
+                            color: incomeColor.withValues(alpha: 0.08),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legendItem(BuildContext context, Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
       ],

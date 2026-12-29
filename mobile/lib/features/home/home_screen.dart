@@ -12,6 +12,7 @@ import '../../providers/sync_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/cache_service.dart';
+import '../../widgets/month_selector_bar.dart';
 import '../../widgets/transaction_tile.dart';
 import '../reset/reset_flow.dart';
 import '../transactions/transaction_detail_sheet.dart';
@@ -54,6 +55,8 @@ class HomeScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final walletState = ref.watch(walletControllerProvider);
     final dashboardState = ref.watch(dashboardControllerProvider);
+    final selectedMonth = ref.watch(selectedBudgetMonthProvider);
+    final isCurrentMonth = selectedMonth == currentMonthKey();
     final sync = ref.watch(syncInfoProvider);
     final notice = ref.watch(syncNoticeProvider);
     final offline = sync.isOffline;
@@ -158,14 +161,18 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 12),
           ],
 
-          if (wallet != null)
+          if (wallet != null) ...[
+            const MonthSelectorBar(),
+            const SizedBox(height: 12),
             _HeroCard(
               wallet: wallet,
               dashboard: dashboardState.value,
+              selectedMonth: selectedMonth,
+              isCurrentMonth: isCurrentMonth,
               greeting: _greeting(),
               onAvatarTap: () => ref.read(shellTabProvider.notifier).set(3),
-            )
-          else if (walletState.hasError)
+            ),
+          ] else if (walletState.hasError)
             _ErrorCard(
               message: 'Pas de connexion — impossible de récupérer tes données. Réessaie quand internet sera disponible.',
               onRetry: () => ref.read(walletControllerProvider.notifier).refresh(),
@@ -175,7 +182,12 @@ class HomeScreen extends ConsumerWidget {
           if (wallet != null) ...[
             const SizedBox(height: 14),
             if (dashboardState.value != null)
-              _BudgetCard(dashboard: dashboardState.value!, wallet: wallet),
+              _BudgetCard(
+                dashboard: dashboardState.value!,
+                wallet: wallet,
+                selectedMonth: selectedMonth,
+                isCurrentMonth: isCurrentMonth,
+              ),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -281,19 +293,28 @@ class _HeroCard extends StatelessWidget {
   const _HeroCard({
     required this.wallet,
     required this.dashboard,
+    required this.selectedMonth,
+    required this.isCurrentMonth,
     required this.greeting,
     required this.onAvatarTap,
   });
 
   final Wallet wallet;
   final DashboardData? dashboard;
+  final String selectedMonth;
+  final bool isCurrentMonth;
   final String greeting;
   final VoidCallback onAvatarTap;
 
   @override
   Widget build(BuildContext context) {
     final initial = wallet.name.trim().isEmpty ? 'M' : wallet.name.trim()[0].toUpperCase();
-    final available = (wallet.balance - wallet.savingsAmount).clamp(0, wallet.balance);
+    final available = isCurrentMonth || dashboard == null
+        ? (wallet.balance - wallet.savingsAmount).clamp(0, wallet.balance)
+        : dashboard!.balance;
+    final restLabel = isCurrentMonth
+        ? 'Reste'
+        : 'Reste · ${formatMonthKeyLabel(selectedMonth)}';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
@@ -363,7 +384,7 @@ class _HeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          const Text('Reste', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          Text(restLabel, style: const TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -464,15 +485,22 @@ class _Pill extends StatelessWidget {
 }
 
 class _BudgetCard extends ConsumerWidget {
-  const _BudgetCard({required this.dashboard, this.wallet});
+  const _BudgetCard({
+    required this.dashboard,
+    this.wallet,
+    required this.selectedMonth,
+    required this.isCurrentMonth,
+  });
 
   final DashboardData dashboard;
   final Wallet? wallet;
+  final String selectedMonth;
+  final bool isCurrentMonth;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final savings = wallet?.savingsAmount ?? 0;
+    final savings = isCurrentMonth ? (wallet?.savingsAmount ?? 0) : 0;
     final base = dashboard.initialAmount + dashboard.totalIncomes - savings;
     final computedBase = base < 0 ? 0 : base;
     final percent = computedBase > 0 ? ((dashboard.totalExpenses / computedBase) * 100).round().clamp(0, 100) : 0;
@@ -522,7 +550,11 @@ class _BudgetCard extends ConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        'Budget du mois',
+                        isCurrentMonth
+                            ? 'Budget du mois'
+                            : 'Budget · ${formatMonthKeyLabel(selectedMonth)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: scheme.onSurface),
                       ),
                     ),

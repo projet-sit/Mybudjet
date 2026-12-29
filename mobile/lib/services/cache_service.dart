@@ -34,8 +34,10 @@ class CacheService {
         'totalIncomes': dashboard.totalIncomes,
         'transactionsCount': dashboard.transactionsCount,
         'percentUsed': dashboard.percentUsed,
+        'month': dashboard.month,
         'weeklySeries': [
-          for (final p in dashboard.weeklySeries) {'date': p.date, 'expenses': p.expenses},
+          for (final p in dashboard.weeklySeries)
+            {'date': p.date, 'expenses': p.expenses, 'incomes': p.incomes},
         ],
         'latestTransactions': [
           for (final t in dashboard.latestTransactions) t.toJson(),

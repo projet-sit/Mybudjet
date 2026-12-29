@@ -90,13 +90,24 @@ class DataRepository {
 
   final Dio _dio = ApiClient.instance.dio;
 
-  Future<DashboardData> dashboard(String walletId) async {
-    final response = await _dio.get('/wallets/$walletId/dashboard');
+  Future<DashboardData> dashboard(String walletId, {String? month}) async {
+    final response = await _dio.get(
+      '/wallets/$walletId/dashboard',
+      queryParameters: {
+        if (month != null && month.isNotEmpty) 'month': month,
+      },
+    );
     return DashboardData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  Future<StatsData> stats(String walletId, {String period = 'month'}) async {
-    final response = await _dio.get('/wallets/$walletId/stats', queryParameters: {'period': period});
+  Future<StatsData> stats(String walletId, {String period = 'month', String? month}) async {
+    final response = await _dio.get(
+      '/wallets/$walletId/stats',
+      queryParameters: {
+        'period': period,
+        if (month != null && month.isNotEmpty) 'month': month,
+      },
+    );
     return StatsData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 

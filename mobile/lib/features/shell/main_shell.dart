@@ -21,11 +21,11 @@ class MainShell extends ConsumerWidget {
   const MainShell({super.key});
 
   void _openQuickAdd(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => const QuickAddSheet(),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => const QuickAddSheet(),
+      ),
     );
   }
 

@@ -52,13 +52,12 @@ class TransactionDetailSheet extends ConsumerWidget {
 
   void _edit(BuildContext context) {
     final navigator = Navigator.of(context);
-    final parent = navigator.context;
     navigator.pop();
-    showModalBottomSheet<void>(
-      context: parent,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => QuickAddSheet(editing: transaction),
+    navigator.push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => QuickAddSheet(editing: transaction),
+      ),
     );
   }
 

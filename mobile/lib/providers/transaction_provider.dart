@@ -362,40 +362,52 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
 final transactionsProvider =
     AsyncNotifierProvider<TransactionsController, TransactionsState>(TransactionsController.new);
 
-/// Phase 6 — tableau de bord. En cas de coupure réseau :
-/// fallback sur le dernier cache réel + bandeau hors-ligne.
+/// Phase 6 — tableau de bord isolé par mois (YYYY-MM). En cas de coupure réseau :
+/// fallback sur le dernier cache réel du mois + bandeau hors-ligne.
 class DashboardController extends AsyncNotifier<DashboardData?> {
+  String _cacheKey(String walletId, String month) => '${walletId}_$month';
+
   @override
   Future<DashboardData?> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
+    final month = ref.watch(selectedBudgetMonthProvider);
     if (wallet == null) return null;
     // Rejoue en arrière-plan pour ne jamais bloquer le démarrage sur le réseau.
     unawaited(Outbox.instance.flush());
-    final cachedRaw = await CacheService.instance.loadDashboard(wallet.id);
+    final key = _cacheKey(wallet.id, month);
+    final cachedRaw = await CacheService.instance.loadDashboard(key);
     if (cachedRaw != null) {
-      // Cache affiché immédiatement ; revalidation en arrière-plan.
-      unawaited(_refreshFromNetwork(wallet.id, cachedRaw));
+      unawaited(_refreshFromNetwork(wallet.id, month, key, cachedRaw));
       final fromCache = _fromCache(wallet.id, cachedRaw);
-      return fromCache.withLatest(await Outbox.instance.applyOverlay(fromCache.latestTransactions));
+      final latest = await Outbox.instance.applyOverlay(fromCache.latestTransactions);
+      final monthLatest = latest.where((t) => t.date.startsWith(month)).toList();
+      return fromCache.withLatest(monthLatest);
     }
     try {
-      final data = await DataRepository.instance.dashboard(wallet.id);
-      await CacheService.instance.saveDashboard(wallet.id, data);
+      final data = await DataRepository.instance.dashboard(wallet.id, month: month);
+      await CacheService.instance.saveDashboard(key, data);
       return data;
     } catch (_) {
-      // Aucun cache et backend injoignable : l'écran affiche l'erreur + réessayer.
       rethrow;
     }
   }
 
-  Future<void> _refreshFromNetwork(String walletId, Map<String, dynamic> cachedRaw) async {
+  Future<void> _refreshFromNetwork(
+    String walletId,
+    String month,
+    String key,
+    Map<String, dynamic> cachedRaw,
+  ) async {
     try {
-      final data = await DataRepository.instance.dashboard(walletId);
-      await CacheService.instance.saveDashboard(walletId, data);
-      state = AsyncData(data);
+      final data = await DataRepository.instance.dashboard(walletId, month: month);
+      await CacheService.instance.saveDashboard(key, data);
+      if (ref.read(selectedBudgetMonthProvider) == month) {
+        state = AsyncData(data);
+      }
     } catch (_) {
-      // Backend injoignable : le cache déjà affiché reste la donnée de référence.
-      state = AsyncData(_fromCache(walletId, cachedRaw));
+      if (ref.read(selectedBudgetMonthProvider) == month) {
+        state = AsyncData(_fromCache(walletId, cachedRaw));
+      }
     }
   }
 
@@ -422,23 +434,24 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
       percentUsed: (cached['percentUsed'] as num?)?.toInt() ?? 0,
       weeklySeries: weekly,
       latestTransactions: latest,
+      month: (cached['month'] as String?) ?? '',
     );
   }
 
   Future<void> refresh() async {
-    // Pas d'AsyncLoading : les données en cache restent affichées pendant la
-    // revalidation (repli cache instantané). Se termine toujours.
     final wallet = ref.read(walletControllerProvider).value;
+    final month = ref.read(selectedBudgetMonthProvider);
     state = await AsyncValue.guard(() async {
       if (wallet == null) {
         return build();
       }
+      final key = _cacheKey(wallet.id, month);
       try {
-        final data = await DataRepository.instance.dashboard(wallet.id);
-        await CacheService.instance.saveDashboard(wallet.id, data);
+        final data = await DataRepository.instance.dashboard(wallet.id, month: month);
+        await CacheService.instance.saveDashboard(key, data);
         return data;
       } catch (_) {
-        final raw = await CacheService.instance.loadDashboard(wallet.id);
+        final raw = await CacheService.instance.loadDashboard(key);
         if (raw != null) return _fromCache(wallet.id, raw);
         rethrow;
       }
@@ -449,15 +462,16 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
 final dashboardControllerProvider =
     AsyncNotifierProvider<DashboardController, DashboardData?>(DashboardController.new);
 
-/// Phase 8 — statistiques.
+/// Phase 8 — statistiques isolées par mois (YYYY-MM).
 class StatsController extends AsyncNotifier<StatsData?> {
   String period = 'month';
 
   @override
   Future<StatsData?> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
+    final month = ref.watch(selectedBudgetMonthProvider);
     if (wallet == null) return null;
-    return DataRepository.instance.stats(wallet.id, period: period);
+    return DataRepository.instance.stats(wallet.id, period: period, month: month);
   }
 
   Future<void> setPeriod(String p) async {

@@ -1,11 +1,59 @@
 const walletService = require('./walletService');
 const statsRepository = require('../repositories/statsRepository');
 const periodRepository = require('../repositories/periodRepository');
-const { localMonthStartIso, localYearStartIso, localDaysAgoIso, todayIso } = require('../utils/dates');
+const {
+  localMonthStartIso,
+  localYearStartIso,
+  localDaysAgoIso,
+  todayIso,
+  monthEnd,
+} = require('../utils/dates');
 
-/** Phase 6 — tableau de bord. */
-async function dashboard(uid, walletId) {
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Phase 6 — tableau de bord (isolable par mois YYYY-MM). */
+async function dashboard(uid, walletId, { month } = {}) {
   const wallet = await walletService.getWallet(uid, walletId);
+
+  if (typeof month === 'string' && MONTH_RE.test(month.trim())) {
+    const targetMonth = month.trim();
+    const dateFrom = `${targetMonth}-01`;
+    const dateTo = monthEnd(dateFrom);
+    const currentMonth = todayIso().slice(0, 7);
+    const isCurrentMonth = targetMonth === currentMonth;
+
+    const [rangeTotals, rangeSeries, latest] = await Promise.all([
+      statsRepository.totalsBetween(wallet.id, dateFrom, dateTo),
+      statsRepository.dailySeriesBetween(wallet.id, dateFrom, dateTo),
+      statsRepository.latestBetween(wallet.id, dateFrom, dateTo, 5),
+    ]);
+
+    const initialAmount = isCurrentMonth ? wallet.initialAmount : 0;
+    const budget = initialAmount + rangeTotals.incomes;
+    const percentUsed = budget > 0 ? Math.round((rangeTotals.expenses / budget) * 100) : 0;
+
+    return {
+      month: targetMonth,
+      dateFrom,
+      dateTo,
+      wallet: {
+        id: wallet.id,
+        name: wallet.name,
+        currency: wallet.currency,
+        initialAmount,
+        balance: isCurrentMonth ? wallet.balance : rangeTotals.incomes - rangeTotals.expenses,
+      },
+      totals: {
+        expenses: rangeTotals.expenses,
+        incomes: rangeTotals.incomes,
+        transactions: rangeTotals.count,
+        percentUsed,
+      },
+      weeklySeries: rangeSeries,
+      latestTransactions: latest,
+    };
+  }
+
   const activePeriod = (await periodRepository.getInfo(wallet.id)).period;
 
   const [totals, series, latest] = await Promise.all([
@@ -19,6 +67,7 @@ async function dashboard(uid, walletId) {
   const percentUsed = budget > 0 ? Math.round((totals.expenses / budget) * 100) : 0;
 
   return {
+    month: todayIso().slice(0, 7),
     wallet: {
       id: wallet.id,
       name: wallet.name,
@@ -37,33 +86,49 @@ async function dashboard(uid, walletId) {
   };
 }
 
-/** Phase 8 — statistiques. */
+/** Phase 8 — statistiques (isolables par mois YYYY-MM, avec courbes dépenses + revenus). */
 async function stats(uid, walletId, query = {}) {
   const wallet = await walletService.getWallet(uid, walletId);
   const period = ['day', 'week', 'month', 'year', 'all'].includes(query.period) ? query.period : 'month';
+  const rawMonth = typeof query.month === 'string' && MONTH_RE.test(query.month.trim())
+    ? query.month.trim()
+    : null;
 
-  // Frontières de période à minuit heure locale (Bénin), pas en UTC.
-  // Les statistiques lisent TOUTES les périodes, y compris les archivées
-  // (les périodes archivées conservent leurs transactions).
   const iso = (d) => d.toISOString().slice(0, 10);
-  const dateTo = todayIso();
   let dateFrom;
-  if (period === 'day') dateFrom = dateTo;
-  else if (period === 'week') dateFrom = localDaysAgoIso(6);
-  else if (period === 'month') dateFrom = localMonthStartIso();
-  else if (period === 'year') dateFrom = localYearStartIso();
-  else dateFrom = '1970-01-01';
+  let dateTo = todayIso();
 
-  const days = ['day', 'week'].includes(period) ? 7 : period === 'month' ? 30 : 365;
+  if (period === 'month' && rawMonth) {
+    dateFrom = `${rawMonth}-01`;
+    dateTo = monthEnd(dateFrom);
+  } else if (period === 'day') {
+    dateFrom = dateTo;
+  } else if (period === 'week') {
+    dateFrom = localDaysAgoIso(6);
+  } else if (period === 'month') {
+    dateFrom = localMonthStartIso();
+    dateTo = monthEnd(dateFrom);
+  } else if (period === 'year') {
+    if (rawMonth) {
+      const year = rawMonth.slice(0, 4);
+      dateFrom = `${year}-01-01`;
+      dateTo = `${year}-12-31`;
+    } else {
+      dateFrom = localYearStartIso();
+    }
+  } else {
+    dateFrom = '1970-01-01';
+  }
+
+  const seriesStart = period === 'all' ? localDaysAgoIso(29) : dateFrom;
 
   const [totals, series, categories, periodTotals, prevTotals, monthlySeries] = await Promise.all([
     statsRepository.totals(wallet.id),
-    statsRepository.dailyExpensesSeries(wallet.id, days),
+    statsRepository.dailySeriesBetween(wallet.id, seriesStart, dateTo),
     statsRepository.byCategory(wallet.id, { dateFrom, dateTo, type: 'expense' }),
     statsRepository.totalsBetween(wallet.id, dateFrom, dateTo),
     (() => {
       if (period === 'month') {
-        // Mois civil précédent complet.
         const [year, month] = dateFrom.split('-').map(Number);
         const prev = new Date(Date.UTC(year, month - 2, 1));
         const prevFrom = iso(prev);
@@ -95,6 +160,7 @@ async function stats(uid, walletId, query = {}) {
   return {
     wallet: { id: wallet.id, name: wallet.name, currency: wallet.currency },
     period,
+    month: rawMonth || dateFrom.slice(0, 7),
     dateFrom,
     dateTo,
     totals: {

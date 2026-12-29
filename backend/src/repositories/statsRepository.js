@@ -21,6 +21,51 @@ async function totals(walletId, periodId) {
   };
 }
 
+/** Totaux strictement bornés entre deux dates (inclusives). */
+async function totalsBetween(walletId, dateFrom, dateTo) {
+  const { rows } = await query(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expenses,
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes,
+       COUNT(*) AS count
+     FROM transactions
+     WHERE wallet_id = $1 AND date >= $2 AND date <= $3`,
+    [walletId, dateFrom, dateTo]
+  );
+  return {
+    expenses: Number(rows[0].expenses),
+    incomes: Number(rows[0].incomes),
+    count: Number(rows[0].count),
+  };
+}
+
+/** Série journalière (dépenses et revenus) entre deux dates inclusives, jours vides à 0. */
+async function dailySeriesBetween(walletId, dateFrom, dateTo) {
+  const { rows } = await query(
+    `SELECT date AS day, type, amount
+     FROM transactions
+     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date`,
+    [walletId, dateFrom, dateTo]
+  );
+  const byDay = new Map();
+  for (const r of rows) {
+    const key = new Date(r.day).toISOString().slice(0, 10);
+    const bucket = byDay.get(key) || { expenses: 0, incomes: 0 };
+    if (r.type === 'expense') bucket.expenses += Number(r.amount);
+    else if (r.type === 'income') bucket.incomes += Number(r.amount);
+    byDay.set(key, bucket);
+  }
+  const result = [];
+  const startMs = Date.parse(`${dateFrom}T00:00:00Z`);
+  const endMs = Date.parse(`${dateTo}T00:00:00Z`);
+  for (let ms = startMs; ms <= endMs; ms += 86400000) {
+    const key = new Date(ms).toISOString().slice(0, 10);
+    const value = byDay.get(key) || { expenses: 0, incomes: 0 };
+    result.push({ date: key, expenses: value.expenses, incomes: value.incomes });
+  }
+  return result;
+}
+
 /** Série journalière (dépenses) sur N derniers jours (heure locale du Bénin), jours vides inclus. */
 async function dailyExpensesSeries(walletId, days = 7, periodId) {
   const { localDaysAgoIso, todayIso } = require('../utils/dates');
@@ -89,11 +134,21 @@ async function latest(walletId, limit = 5, periodId) {
   return rows.map(toTransaction);
 }
 
+/** Dernières transactions strictement bornées entre deux dates. */
+async function latestBetween(walletId, dateFrom, dateTo, limit = 5) {
+  const { rows } = await query(
+    `SELECT * FROM transactions
+     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date
+     ORDER BY date DESC, created_at DESC LIMIT $4`,
+    [walletId, dateFrom, dateTo, limit]
+  );
+  return rows.map(toTransaction);
+}
+
 /** Série mensuelle (dépenses et revenus) sur les N derniers mois (heure locale du Bénin). */
 async function monthlySeries(walletId, months = 6) {
   const { localIsoParts } = require('../utils/dates');
   const now = localIsoParts();
-  // Premier jour du mois il y a (months-1) mois, heure locale.
   let y = now.year;
   let m = now.month - (months - 1);
   while (m <= 0) {
@@ -130,27 +185,13 @@ async function monthlySeries(walletId, months = 6) {
   return result;
 }
 
-/** Période : totaux entre deux dates. */
-async function totalsBetween(walletId, dateFrom, dateTo) {
-  const { rows } = await query(
-    `SELECT
-       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expenses,
-       COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes
-     FROM transactions
-     WHERE wallet_id = $1 AND date >= $2 AND date <= $3`,
-    [walletId, dateFrom, dateTo]
-  );
-  return {
-    expenses: Number(rows[0].expenses),
-    incomes: Number(rows[0].incomes),
-  };
-}
-
 module.exports = {
   totals,
   dailyExpensesSeries,
+  dailySeriesBetween,
   byCategory,
   latest,
+  latestBetween,
   totalsBetween,
   monthlySeries,
 };

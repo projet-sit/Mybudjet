@@ -12,9 +12,12 @@ import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/outbox.dart';
 
-/// Saisie rapide (maquette) : Dépense/Revenu, montant, catégories, pavé numérique,
-/// plus options facultatives (note, date, mode de paiement).
-/// Sert aussi à modifier une opération existante.
+/// Formulaire plein écran d'ajout / modification d'une opération :
+/// - vrai champ numérique pour le montant
+/// - choix Dépense / Revenu
+/// - sélection de catégorie (avec champ obligatoire « Préciser » si « Autres »)
+/// - mode de paiement (pour les dépenses)
+/// - aucun champ Note ni sélecteur « Aujourd'hui » (date du jour par défaut).
 class QuickAddSheet extends ConsumerStatefulWidget {
   const QuickAddSheet({super.key, this.editing});
 
@@ -27,13 +30,13 @@ class QuickAddSheet extends ConsumerStatefulWidget {
 class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   static const _paymentMethods = ['Espèces', 'Mobile Money', 'Carte', 'Virement'];
 
+  final _formKey = GlobalKey<FormState>();
+  final _amountController = TextEditingController();
+  final _otherController = TextEditingController();
+
   String _mode = 'expense';
-  String _amount = '';
   String _category = 'Alimentation';
   String _paymentMethod = 'Espèces';
-  late DateTime _selectedDate;
-  late final TextEditingController _noteController;
-  bool _showDetails = false;
   bool _saving = false;
 
   @override
@@ -42,23 +45,21 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final tx = widget.editing;
     if (tx != null) {
       _mode = tx.type == 'income' ? 'income' : 'expense';
-      _amount = '${tx.amount}';
+      _amountController.text = '${tx.amount}';
       _category = tx.category;
       _paymentMethod = tx.paymentMethod != null && _paymentMethods.contains(tx.paymentMethod)
           ? tx.paymentMethod!
           : 'Espèces';
-      _selectedDate = DateTime.tryParse(tx.date) ?? DateTime.now();
-      _noteController = TextEditingController(text: tx.description ?? '');
-      _showDetails = (tx.description?.trim().isNotEmpty ?? false);
-    } else {
-      _selectedDate = DateTime.now();
-      _noteController = TextEditingController();
+      if (tx.category == 'Autres' && tx.description != null) {
+        _otherController.text = tx.description!;
+      }
     }
   }
 
   @override
   void dispose() {
-    _noteController.dispose();
+    _amountController.dispose();
+    _otherController.dispose();
     super.dispose();
   }
 
@@ -66,66 +67,49 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       ? ExpenseCategories.list.map((e) => e.$1).toList()
       : IncomeCategories.list;
 
+  bool get _isOtherCategory => _category == 'Autres';
+
   void _setMode(String mode) {
+    if (_mode == mode) return;
     setState(() {
       _mode = mode;
       _category = _categories.first;
+      if (!_isOtherCategory) _otherController.clear();
     });
   }
 
-  void _key(String key) {
-    HapticFeedback.selectionClick();
-    setState(() {
-      if (key == '⌫') {
-        if (_amount.isNotEmpty) {
-          _amount = _amount.substring(0, _amount.length - 1);
-        }
-      } else if (key == '000') {
-        if (_amount.isNotEmpty && _amount.length + 3 <= 9) {
-          _amount += '000';
-        }
-      } else {
-        if (_amount == '0') _amount = '';
-        if (_amount.length + 1 <= 9) _amount += key;
-      }
-      _amount = _amount.replaceFirst(RegExp(r'^0+'), '');
-    });
-  }
-
-  Future<void> _pickDate() async {
+  String _resolveDate() {
+    if (widget.editing != null) return widget.editing!.date;
+    final selectedMonth = ref.read(selectedBudgetMonthProvider);
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(now.year - 3, 1, 1),
-      lastDate: DateTime(now.year + 1, 12, 31),
-    );
-    if (picked != null && mounted) {
-      setState(() => _selectedDate = picked);
+    if (selectedMonth == currentMonthKey(now)) {
+      return DateFormat('yyyy-MM-dd').format(now);
     }
-  }
-
-  String _formatDateChip(DateTime d) {
-    final now = DateTime.now();
-    if (d.year == now.year && d.month == now.month && d.day == now.day) {
-      return 'Aujourd’hui';
-    }
-    return DateFormat('dd/MM/yyyy').format(d);
+    return '$selectedMonth-01';
   }
 
   Future<void> _save() async {
-    final amount = int.tryParse(_amount.isEmpty ? '0' : _amount) ?? 0;
+    FocusScope.of(context).unfocus();
+    if (!_formKey.currentState!.validate()) return;
+
+    final raw = _amountController.text.replaceAll(' ', '').trim();
+    final amount = int.tryParse(raw) ?? 0;
     if (amount <= 0) {
-      _snack('Entre un montant');
+      _snack('Entre un montant valide');
       return;
     }
+
     final wallet = ref.read(walletControllerProvider).value;
     if (wallet == null) {
       _snack("Aucun portefeuille — crée-le d'abord");
       return;
     }
 
-    final note = _noteController.text.trim();
+    final otherText = _otherController.text.trim();
+    final description = _isOtherCategory && otherText.isNotEmpty
+        ? otherText
+        : (widget.editing?.category == _category ? widget.editing?.description : null);
+
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -135,8 +119,8 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
         type: _mode,
         amount: amount,
         category: _category,
-        description: note.isEmpty ? null : note,
-        date: DateFormat('yyyy-MM-dd').format(_selectedDate),
+        description: description,
+        date: _resolveDate(),
         time: widget.editing?.time ?? DateFormat('HH:mm').format(DateTime.now()),
         paymentMethod: _mode == 'expense' ? _paymentMethod : null,
       );
@@ -180,243 +164,295 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final fieldBg = isDark ? AppColors.darkBg : AppColors.offWhite;
-    final label = _amount.isEmpty ? '0' : formatXof(int.parse(_amount), withCurrency: false);
+    final isEditing = widget.editing != null;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.close_rounded),
+        ),
+        title: Text(isEditing ? 'Modifier l’opération' : 'Nouvelle opération'),
+      ),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: fieldBg,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    _segment('Dépense', 'expense', scheme),
-                    _segment('Revenu', 'income', scheme),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: label,
-                      style: TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
-                        color: scheme.onSurface,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    TextSpan(
-                      text: ' FCFA',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _categories.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final name = _categories[i];
-                    final selected = name == _category;
-                    return GestureDetector(
-                      onTap: () => setState(() => _category = name),
-                      child: Container(
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Type : Dépense / Revenu
+                      Container(
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: selected ? scheme.primary : scheme.surface,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: selected ? scheme.primary : scheme.outline),
+                          color: fieldBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: scheme.outline),
                         ),
-                        child: Text(
-                          name,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
+                        child: Row(
+                          children: [
+                            _segment('Dépense', 'expense', scheme),
+                            _segment('Revenu', 'income', scheme),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Vrai champ de saisie du montant
+                      Text(
+                        'Montant',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _amountController,
+                        autofocus: !isEditing,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: false),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(9),
+                        ],
+                        onChanged: (_) => setState(() {}),
+                        textInputAction: _isOtherCategory
+                            ? TextInputAction.next
+                            : TextInputAction.done,
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          color: scheme.onSurface,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Ex : 5000',
+                          suffixText: 'FCFA',
+                          suffixStyle: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          filled: true,
+                          fillColor: scheme.surface,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 18,
                           ),
                         ),
+                        validator: (value) {
+                          final parsed = int.tryParse((value ?? '').replaceAll(' ', '').trim());
+                          if (parsed == null || parsed <= 0) {
+                            return 'Saisis un montant supérieur à 0';
+                          }
+                          return null;
+                        },
                       ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 10),
+                      const SizedBox(height: 22),
 
-              // Date + bouton Détails (note & mode de paiement)
-              Row(
-                children: [
-                  ActionChip(
-                    avatar: Icon(Icons.calendar_today_outlined, size: 14, color: scheme.primary),
-                    label: Text(
-                      _formatDateChip(_selectedDate),
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                    ),
-                    onPressed: _pickDate,
-                  ),
-                  const SizedBox(width: 8),
-                  ActionChip(
-                    avatar: Icon(
-                      _showDetails ? Icons.expand_less_rounded : Icons.edit_note_rounded,
-                      size: 16,
-                      color: scheme.primary,
-                    ),
-                    label: Text(
-                      _showDetails ? 'Masquer détails' : 'Note / paiement',
-                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                    ),
-                    onPressed: () => setState(() => _showDetails = !_showDetails),
-                  ),
-                ],
-              ),
-
-              if (_showDetails) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _noteController,
-                  maxLength: 120,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    hintText: 'Note facultative (ex : Déjeuner, taxi...)',
-                    counterText: '',
-                    filled: true,
-                    fillColor: fieldBg,
-                    prefixIcon: Icon(Icons.notes_rounded, size: 18, color: scheme.primary),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                ),
-                if (_mode == 'expense') ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _paymentMethods.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (context, i) {
-                        final method = _paymentMethods[i];
-                        final selected = method == _paymentMethod;
-                        return ChoiceChip(
-                          label: Text(method, style: const TextStyle(fontSize: 11)),
-                          selected: selected,
-                          visualDensity: VisualDensity.compact,
-                          onSelected: (_) => setState(() => _paymentMethod = method),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ],
-
-              const SizedBox(height: 10),
-              for (final row in const [
-                ['1', '2', '3'],
-                ['4', '5', '6'],
-                ['7', '8', '9'],
-                ['000', '0', '⌫'],
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      for (final key in row)
-                        Expanded(
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              right: key == row.last ? 0 : 6,
-                            ),
-                            child: Material(
-                              color: fieldBg,
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () => _key(key),
-                                onLongPress: key == '⌫'
-                                    ? () {
-                                        HapticFeedback.mediumImpact();
-                                        setState(() => _amount = '');
-                                      }
-                                    : null,
-                                child: SizedBox(
-                                  height: 46,
-                                  child: Center(
-                                    child: Text(
-                                      key,
-                                      style: TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w700,
-                                        color: scheme.onSurface,
-                                      ),
-                                    ),
-                                  ),
+                      // Catégorie
+                      Text(
+                        'Catégorie',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final name in _categories)
+                            ChoiceChip(
+                              label: Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _category == name
+                                      ? scheme.onPrimary
+                                      : scheme.onSurfaceVariant,
                                 ),
                               ),
+                              selected: _category == name,
+                              selectedColor: scheme.primary,
+                              backgroundColor: scheme.surface,
+                              showCheckmark: false,
+                              side: BorderSide(
+                                color: _category == name ? scheme.primary : scheme.outline,
+                              ),
+                              onSelected: (_) {
+                                setState(() {
+                                  _category = name;
+                                  if (name != 'Autres') _otherController.clear();
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+
+                      // Champ obligatoire quand « Autres » est sélectionné
+                      if (_isOtherCategory) ...[
+                        const SizedBox(height: 18),
+                        Text(
+                          _mode == 'expense'
+                              ? 'Préciser la dépense'
+                              : 'Préciser la source du revenu',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _otherController,
+                          textCapitalization: TextCapitalization.sentences,
+                          maxLength: 120,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: _mode == 'expense'
+                                ? 'Ex : Réparation téléphone, don, coiffeur…'
+                                : 'Ex : Remboursement, prime, vente…',
+                            counterText: '',
+                            prefixIcon: Icon(Icons.edit_outlined, color: scheme.primary),
+                          ),
+                          validator: (value) {
+                            if (!_isOtherCategory) return null;
+                            if ((value ?? '').trim().isEmpty) {
+                              return _mode == 'expense'
+                                  ? 'Précise dans quoi la dépense a été effectuée'
+                                  : 'Précise la catégorie du revenu';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
+
+                      // Mode de paiement pour les dépenses
+                      if (_mode == 'expense') ...[
+                        const SizedBox(height: 22),
+                        Text(
+                          'Mode de paiement',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final method in _paymentMethods)
+                              ChoiceChip(
+                                label: Text(
+                                  method,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: _paymentMethod == method
+                                        ? scheme.onPrimary
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                selected: _paymentMethod == method,
+                                selectedColor: scheme.primary,
+                                backgroundColor: scheme.surface,
+                                showCheckmark: false,
+                                side: BorderSide(
+                                  color: _paymentMethod == method
+                                      ? scheme.primary
+                                      : scheme.outline,
+                                ),
+                                onSelected: (_) => setState(() => _paymentMethod = method),
+                              ),
+                          ],
+                        ),
+                      ],
+
+                      // Aperçu discret
+                      if ((int.tryParse(_amountController.text.replaceAll(' ', '')) ?? 0) > 0) ...[
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            '${_mode == 'expense' ? 'Dépense' : 'Revenu'} : ${formatXof(int.parse(_amountController.text.replaceAll(' ', '')))} • ${_isOtherCategory && _otherController.text.trim().isNotEmpty ? _otherController.text.trim() : _category}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
                             ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppColors.deepGreenLight, AppColors.deepGreen],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
+              ),
+
+              // Bouton d'action fixé en bas du formulaire plein écran
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  8,
+                  20,
+                  MediaQuery.paddingOf(context).bottom + 16,
                 ),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
+                child: Container(
+                  width: double.infinity,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    gradient: _saving
+                        ? null
+                        : const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [AppColors.deepGreenLight, AppColors.deepGreen],
+                          ),
+                    color: _saving ? scheme.primary.withValues(alpha: 0.5) : null,
                     borderRadius: BorderRadius.circular(16),
-                    onTap: _saving ? null : _save,
-                    child: Center(
-                      child: _saving
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
-                            )
-                          : Text(
-                              widget.editing == null ? 'Enregistrer' : 'Mettre à jour',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: _saving ? null : _save,
+                      child: Center(
+                        child: _saving
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                isEditing ? 'Mettre à jour' : 'Enregistrer',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
-                            ),
+                      ),
                     ),
                   ),
                 ),
@@ -434,14 +470,14 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       child: GestureDetector(
         onTap: () => _setMode(mode),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9),
+          padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
             color: selected ? scheme.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
             boxShadow: selected
                 ? [
                     BoxShadow(
-                      color: scheme.primary.withValues(alpha: 0.15),
+                      color: scheme.primary.withValues(alpha: 0.14),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
@@ -452,7 +488,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 13.5,
               fontWeight: FontWeight.w700,
               color: selected ? scheme.primary : scheme.onSurfaceVariant,
             ),

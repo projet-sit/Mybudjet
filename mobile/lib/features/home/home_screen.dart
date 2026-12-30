@@ -11,7 +11,6 @@ import '../../providers/shell_provider.dart';
 import '../../providers/sync_provider.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
-import '../../services/cache_service.dart';
 import '../../widgets/month_selector_bar.dart';
 import '../../widgets/transaction_tile.dart';
 import '../reset/reset_flow.dart';
@@ -36,18 +35,6 @@ class HomeScreen extends ConsumerWidget {
       useSafeArea: true,
       builder: (_) => TransactionDetailSheet(transaction: tx),
     );
-  }
-
-  Future<void> _export(BuildContext context, WidgetRef ref) async {
-    final wallet = ref.read(walletControllerProvider).value;
-    if (wallet == null) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final path = await CacheService.instance.exportCsv(wallet.id);
-      await CacheService.instance.shareFile(path);
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(TransactionsController.messageFrom(e))));
-    }
   }
 
   @override
@@ -219,11 +206,6 @@ class HomeScreen extends ConsumerWidget {
                   icon: Icons.savings_outlined,
                   label: 'Épargne',
                   onTap: () => context.push('/savings'),
-                ),
-                _QuickAction(
-                  icon: Icons.ios_share_rounded,
-                  label: 'Export',
-                  onTap: sync.isOffline ? null : () => _export(context, ref),
                 ),
               ],
             ),

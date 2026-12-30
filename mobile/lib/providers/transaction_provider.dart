@@ -363,53 +363,128 @@ class TransactionsController extends AsyncNotifier<TransactionsState> {
 final transactionsProvider =
     AsyncNotifierProvider<TransactionsController, TransactionsState>(TransactionsController.new);
 
-/// Phase 6 — tableau de bord isolé par mois (YYYY-MM). En cas de coupure réseau :
-/// fallback sur le dernier cache réel du mois + bandeau hors-ligne.
+/// Phase 6 — tableau de bord isolé par mois (YYYY-MM).
+/// Affichage immédiat (cache ou calcul local à 0 si mois vierge),
+/// puis rafraîchissement rapide en arrière-plan sans jamais bloquer sur un spinner.
 class DashboardController extends AsyncNotifier<DashboardData?> {
   String _cacheKey(String walletId, String month) => '${walletId}_$month';
+
+  List<DailyPoint> _emptySeriesForMonth(String month) {
+    final parts = month.split('-');
+    if (parts.length != 2) return const [];
+    final year = int.tryParse(parts[0]) ?? DateTime.now().year;
+    final m = int.tryParse(parts[1]) ?? DateTime.now().month;
+    final days = DateTime(year, m + 1, 0).day;
+    return [
+      for (var d = 1; d <= days; d++)
+        DailyPoint(
+          date: '$month-${d.toString().padLeft(2, '0')}',
+          expenses: 0,
+          incomes: 0,
+        ),
+    ];
+  }
+
+  Future<DashboardData> _localMonthDashboard(
+    String walletId,
+    String walletName,
+    String currency,
+    int walletInitialAmount,
+    int walletBalance,
+    String month,
+  ) async {
+    final isCurrentMonth = month == currentMonthKey();
+    final cachedTxs = await CacheService.instance.loadTransactions(walletId);
+    final merged = await Outbox.instance.applyOverlay(cachedTxs);
+    final monthTxs = merged.where((t) => t.date.startsWith(month)).toList();
+
+    var expenses = 0;
+    var incomes = 0;
+    final byDay = <String, ({int expenses, int incomes})>{};
+    for (final tx in monthTxs) {
+      final prev = byDay[tx.date] ?? (expenses: 0, incomes: 0);
+      if (tx.isExpense) {
+        expenses += tx.amount;
+        byDay[tx.date] = (expenses: prev.expenses + tx.amount, incomes: prev.incomes);
+      } else if (tx.isIncome) {
+        incomes += tx.amount;
+        byDay[tx.date] = (expenses: prev.expenses, incomes: prev.incomes + tx.amount);
+      }
+    }
+
+    final initialAmount = isCurrentMonth ? walletInitialAmount : 0;
+    final budget = initialAmount + incomes;
+    final percentUsed = budget > 0 ? ((expenses / budget) * 100).round() : 0;
+    final series = _emptySeriesForMonth(month)
+        .map((p) {
+          final v = byDay[p.date];
+          return v == null ? p : DailyPoint(date: p.date, expenses: v.expenses, incomes: v.incomes);
+        })
+        .toList();
+
+    return DashboardData(
+      walletId: walletId,
+      walletName: walletName,
+      currency: currency,
+      initialAmount: initialAmount,
+      balance: isCurrentMonth ? walletBalance : (incomes - expenses),
+      totalExpenses: expenses,
+      totalIncomes: incomes,
+      transactionsCount: monthTxs.length,
+      percentUsed: percentUsed,
+      weeklySeries: series,
+      latestTransactions: monthTxs.take(5).toList(),
+      month: month,
+    );
+  }
 
   @override
   Future<DashboardData?> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
     final month = ref.watch(selectedBudgetMonthProvider);
     if (wallet == null) return null;
-    // Rejoue en arrière-plan pour ne jamais bloquer le démarrage sur le réseau.
     unawaited(Outbox.instance.flush());
     final key = _cacheKey(wallet.id, month);
     final cachedRaw = await CacheService.instance.loadDashboard(key);
-    final cacheMatchesMonth = cachedRaw != null &&
-        ((cachedRaw['month'] as String?) == month);
+    final cacheMatchesMonth =
+        cachedRaw != null && ((cachedRaw['month'] as String?) == month);
+
     if (cacheMatchesMonth) {
-      unawaited(_refreshFromNetwork(wallet.id, month, key, cachedRaw));
       final fromCache = _fromCache(wallet.id, cachedRaw);
       final latest = await Outbox.instance.applyOverlay(fromCache.latestTransactions);
       final monthLatest = latest.where((t) => t.date.startsWith(month)).toList();
-      return fromCache.withLatest(monthLatest);
+      final immediate = fromCache.withLatest(monthLatest);
+      unawaited(_refreshFromNetwork(wallet.id, month, key, fallback: immediate));
+      return immediate;
     }
-    try {
-      final data = await DataRepository.instance.dashboard(wallet.id, month: month);
-      final isolatedLatest = data.latestTransactions
-          .where((t) => t.date.startsWith(month))
-          .toList();
-      final isolated = data.withLatest(isolatedLatest);
-      await CacheService.instance.saveDashboard(key, isolated);
-      return isolated;
-    } catch (_) {
-      rethrow;
-    }
+
+    // Aucun cache pour ce mois : affichage immédiat (0 si mois vierge) + sync rapide.
+    final local = await _localMonthDashboard(
+      wallet.id,
+      wallet.name,
+      wallet.currency,
+      wallet.initialAmount,
+      wallet.balance,
+      month,
+    );
+    unawaited(_refreshFromNetwork(wallet.id, month, key, fallback: local));
+    return local;
   }
 
   Future<void> _refreshFromNetwork(
     String walletId,
     String month,
-    String key,
-    Map<String, dynamic> cachedRaw,
-  ) async {
+    String key, {
+    required DashboardData fallback,
+  }) async {
     try {
-      final data = await DataRepository.instance.dashboard(walletId, month: month);
-      final isolatedLatest = data.latestTransactions
-          .where((t) => t.date.startsWith(month))
-          .toList();
+      final data = await DataRepository.instance.dashboard(
+        walletId,
+        month: month,
+        fastFail: true,
+      );
+      final isolatedLatest =
+          data.latestTransactions.where((t) => t.date.startsWith(month)).toList();
       final isolated = data.withLatest(isolatedLatest);
       await CacheService.instance.saveDashboard(key, isolated);
       if (ref.read(selectedBudgetMonthProvider) == month) {
@@ -417,11 +492,7 @@ class DashboardController extends AsyncNotifier<DashboardData?> {
       }
     } catch (_) {
       if (ref.read(selectedBudgetMonthProvider) == month) {
-        final fromCache = _fromCache(walletId, cachedRaw);
-        final monthLatest = fromCache.latestTransactions
-            .where((t) => t.date.startsWith(month))
-            .toList();
-        state = AsyncData(fromCache.withLatest(monthLatest));
+        state = AsyncData(fallback);
       }
     }
   }
@@ -484,21 +555,131 @@ final dashboardControllerProvider =
     AsyncNotifierProvider<DashboardController, DashboardData?>(DashboardController.new);
 
 /// Phase 8 — statistiques isolées par mois (YYYY-MM).
+/// Rendu immédiat depuis les données locales (0 si mois vierge) + sync en arrière-plan.
 class StatsController extends AsyncNotifier<StatsData?> {
   String period = 'month';
+
+  String _isoDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<StatsData> _localStats(String walletId, String targetPeriod, String month) async {
+    final parts = month.split('-');
+    final year = parts.length == 2 ? (int.tryParse(parts[0]) ?? DateTime.now().year) : DateTime.now().year;
+    final m = parts.length == 2 ? (int.tryParse(parts[1]) ?? DateTime.now().month) : DateTime.now().month;
+
+    DateTime start;
+    DateTime end;
+    if (targetPeriod == 'week') {
+      final now = DateTime.now();
+      end = DateTime(now.year, now.month, now.day);
+      start = end.subtract(const Duration(days: 6));
+    } else if (targetPeriod == 'year') {
+      start = DateTime(year, 1, 1);
+      end = DateTime(year, 12, 31);
+    } else {
+      start = DateTime(year, m, 1);
+      end = DateTime(year, m + 1, 0);
+    }
+
+    final dateFrom = _isoDate(start);
+    final dateTo = _isoDate(end);
+
+    final cachedTxs = await CacheService.instance.loadTransactions(walletId);
+    final merged = await Outbox.instance.applyOverlay(cachedTxs);
+    final inRange = merged
+        .where((t) => t.date.compareTo(dateFrom) >= 0 && t.date.compareTo(dateTo) <= 0)
+        .toList();
+
+    var expenses = 0;
+    var incomes = 0;
+    final byDay = <String, ({int expenses, int incomes})>{};
+    final byCat = <String, ({int total, int count})>{};
+    for (final tx in inRange) {
+      final prevDay = byDay[tx.date] ?? (expenses: 0, incomes: 0);
+      if (tx.isExpense) {
+        expenses += tx.amount;
+        byDay[tx.date] = (expenses: prevDay.expenses + tx.amount, incomes: prevDay.incomes);
+        final prevCat = byCat[tx.category] ?? (total: 0, count: 0);
+        byCat[tx.category] = (total: prevCat.total + tx.amount, count: prevCat.count + 1);
+      } else if (tx.isIncome) {
+        incomes += tx.amount;
+        byDay[tx.date] = (expenses: prevDay.expenses, incomes: prevDay.incomes + tx.amount);
+      }
+    }
+
+    final daily = <DailyPoint>[];
+    for (var d = start; !d.isAfter(end); d = d.add(const Duration(days: 1))) {
+      final key = _isoDate(d);
+      final v = byDay[key];
+      daily.add(DailyPoint(date: key, expenses: v?.expenses ?? 0, incomes: v?.incomes ?? 0));
+    }
+
+    final dayCount = daily.isEmpty ? 1 : daily.length;
+    final categories = byCat.entries
+        .map(
+          (e) => CategoryShare(
+            category: e.key,
+            total: e.value.total,
+            count: e.value.count,
+            percent: expenses > 0 ? ((e.value.total / expenses) * 100).round() : 0,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.total.compareTo(a.total));
+
+    return StatsData(
+      period: targetPeriod,
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      periodExpenses: expenses,
+      periodIncomes: incomes,
+      previousPeriodExpenses: 0,
+      averageDaily: (expenses / dayCount).round(),
+      dailySeries: daily,
+      byCategory: categories,
+      month: month,
+    );
+  }
 
   @override
   Future<StatsData?> build() async {
     final wallet = await ref.watch(walletControllerProvider.future);
     final month = ref.watch(selectedBudgetMonthProvider);
     if (wallet == null) return null;
-    return DataRepository.instance.stats(wallet.id, period: period, month: month);
+    final activePeriod = period;
+    final local = await _localStats(wallet.id, activePeriod, month);
+    unawaited(_refreshStatsInBackground(wallet.id, activePeriod, month));
+    return local;
+  }
+
+  Future<void> _refreshStatsInBackground(
+    String walletId,
+    String targetPeriod,
+    String month,
+  ) async {
+    try {
+      final remote = await DataRepository.instance.stats(
+        walletId,
+        period: targetPeriod,
+        month: month,
+        fastFail: true,
+      );
+      if (ref.read(selectedBudgetMonthProvider) == month && period == targetPeriod) {
+        state = AsyncData(remote);
+      }
+    } catch (_) {
+      // Garde les données locales (0 si mois vierge) sans jamais spinner.
+    }
   }
 
   Future<void> setPeriod(String p) async {
     period = p;
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() => build());
+    final wallet = ref.read(walletControllerProvider).value;
+    final month = ref.read(selectedBudgetMonthProvider);
+    if (wallet == null) return;
+    final local = await _localStats(wallet.id, p, month);
+    state = AsyncData(local);
+    await _refreshStatsInBackground(wallet.id, p, month);
   }
 }
 
@@ -551,42 +732,33 @@ class BudgetsController extends AsyncNotifier<List<Budget>> {
     if (wallet == null) return const [];
     final key = _cacheKey(wallet.id, month);
     final cached = await CacheService.instance.loadBudgets(key);
-    if (cached.isNotEmpty) {
-      final merged = await Outbox.instance.applyBudgetOverlay(cached);
-      unawaited(_refreshBudgetsInBackground(wallet.id, month, key));
-      return _filterByMonth(merged, month);
-    }
-    try {
-      final budgets = await DataRepository.instance.budgets(wallet.id, month: month);
-      await CacheService.instance.saveBudgets(
-        key,
-        budgets.map((b) => b.toJson()).toList(),
-      );
-      final overlaid = await Outbox.instance.applyBudgetOverlay(budgets);
-      return _filterByMonth(overlaid, month);
-    } on DioException catch (_) {
-      if (month == currentMonthKey()) {
-        final legacy = await CacheService.instance.loadBudgets(wallet.id);
-        final legacyMerged = await Outbox.instance.applyBudgetOverlay(legacy);
-        if (legacyMerged.isNotEmpty || legacy.isNotEmpty) {
-          return _filterByMonth(legacyMerged, month);
-        }
-      }
-      return const [];
-    }
+    final baseList = cached.isNotEmpty
+        ? cached
+        : (month == currentMonthKey()
+            ? await CacheService.instance.loadBudgets(wallet.id)
+            : const <Budget>[]);
+    final merged = await Outbox.instance.applyBudgetOverlay(baseList);
+    // Retour immédiat (liste vide si mois jamais alloué) + sync rapide en arrière-plan.
+    unawaited(_refreshBudgetsInBackground(wallet.id, month, key));
+    return _filterByMonth(merged, month);
   }
 
   Future<void> _refreshBudgetsInBackground(String walletId, String month, String key) async {
     try {
-      final budgets = await DataRepository.instance.budgets(walletId, month: month);
+      final budgets = await DataRepository.instance.budgets(
+        walletId,
+        month: month,
+        fastFail: true,
+      );
       await CacheService.instance.saveBudgets(
         key,
         budgets.map((b) => b.toJson()).toList(),
       );
+      if (ref.read(selectedBudgetMonthProvider) != month) return;
       final overlaid = await Outbox.instance.applyBudgetOverlay(budgets);
       state = AsyncData(_filterByMonth(overlaid, month));
     } catch (_) {
-      // Cache déjà affiché.
+      // Garde l'état local (liste vide si mois vierge) sans bloquer l'utilisateur.
     }
   }
 

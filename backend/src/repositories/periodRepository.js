@@ -216,6 +216,12 @@ async function resetWithArchive({ walletId, userId, includeSavings = false, toda
     );
     const goalsSaved = Number(goals.rows[0].total);
 
+    const existingBudgetsRes = await client.query(
+      'SELECT user_id, wallet_id, category, limit_amount, period, month FROM budgets WHERE wallet_id = $1',
+      [walletId]
+    );
+    const previousBudgets = existingBudgetsRes.rows;
+
     const previousWallet = {
       initialAmount: Number(wallet.initial_amount),
       balance: Number(wallet.balance),
@@ -261,10 +267,14 @@ async function resetWithArchive({ walletId, userId, includeSavings = false, toda
           previousPeriodId: active.id,
           previousWallet,
           previousGoalsSaved: goalsSaved,
+          previousBudgets,
           includeSavings,
         }),
       ]
     );
+
+    // Remise à zéro complète : les anciens budgets ne restent plus actifs.
+    await client.query('DELETE FROM budgets WHERE wallet_id = $1', [walletId]);
 
     const updatedWallet = await client.query(
       `UPDATE wallets
@@ -504,6 +514,25 @@ async function undoPeriod({ walletId, userId, periodId }) {
         previousWallet.startDate,
       ]
     );
+
+    const previousBudgets = Array.isArray(newPeriod.snapshot.previousBudgets)
+      ? newPeriod.snapshot.previousBudgets
+      : [];
+    for (const b of previousBudgets) {
+      await client.query(
+        `INSERT INTO budgets (user_id, wallet_id, category, limit_amount, period, month)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT DO NOTHING`,
+        [
+          b.user_id,
+          b.wallet_id,
+          b.category,
+          b.limit_amount,
+          b.period || 'monthly',
+          b.month || todayIso().slice(0, 7),
+        ]
+      );
+    }
 
     return {
       period: toPeriod(restored.rows[0]),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/period.dart';
 import '../../providers/transaction_provider.dart';
 import '../../providers/wallet_provider.dart';
+import '../../services/cache_service.dart';
 import '../../services/outbox.dart';
 import '../../services/period_repository.dart';
 import '../../providers/sync_provider.dart';
@@ -40,7 +41,7 @@ Future<void> showResetAllFlow(BuildContext context, WidgetRef ref) async {
             const _Bullet('Tes opérations seront ARCHIVÉES dans l’historique (rien n’est supprimé)'),
             const _Bullet('Le budget du mois repart de zéro (dépenses et revenus archivés)'),
             const _Bullet('Ton solde actuel sera remis à zéro'),
-            const _Bullet('Tes budgets et objectifs sont conservés, mais leurs compteurs repartent à zéro'),
+            const _Bullet('Tes anciens budgets sont aussi remis à zéro (repartent de zéro)'),
             const SizedBox(height: 12),
             CheckboxListTile(
               value: includeSavings,
@@ -132,6 +133,8 @@ bool _isNetworkish(DioException e) {
 /// Après une remise à zéro confirmée par le serveur : la période archivée
 /// reste dans l'historique, on recharge tout proprement.
 Future<void> _applyServerReset(WidgetRef ref, PeriodTransition result) async {
+  await CacheService.instance.clearActiveData();
+  await Outbox.instance.clearOverlayIfAllSynced();
   ref.read(walletControllerProvider.notifier).setWallet(result.wallet);
   _invalidateAll(ref);
   await ref.read(syncInfoProvider.notifier).refresh();

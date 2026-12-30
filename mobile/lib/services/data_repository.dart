@@ -19,7 +19,7 @@ class TransactionRepository {
     return TransactionPage.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  /// TOUTES les opérations (toutes périodes), paginées côté client au besoin.
+  /// Opérations de la période active (exclut les périodes réinitialisées/archivées).
   /// Sauvegarde aussi dans le cache local (sert à la recherche hors-ligne).
   Future<List<Transaction>> fetchAll(String walletId) async {
     final out = <Transaction>[];
@@ -28,7 +28,6 @@ class TransactionRepository {
       final response = await _dio.get(
         '/wallets/$walletId/transactions',
         queryParameters: {
-          'all': '1',
           'page': '$page',
           'limit': '100',
           'sortBy': 'date',
@@ -104,34 +103,68 @@ class DataRepository {
 
   final Dio _dio = ApiClient.instance.dio;
 
-  Future<DashboardData> dashboard(String walletId, {String? month}) async {
+  Future<DashboardData> dashboard(
+    String walletId, {
+    String? month,
+    bool fastFail = false,
+  }) async {
     final response = await _dio.get(
       '/wallets/$walletId/dashboard',
       queryParameters: {
         if (month != null && month.isNotEmpty) 'month': month,
       },
+      options: fastFail
+          ? Options(
+              connectTimeout: const Duration(seconds: 6),
+              receiveTimeout: const Duration(seconds: 8),
+              extra: const {'no_retry': true},
+            )
+          : null,
     );
     return DashboardData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  Future<StatsData> stats(String walletId, {String period = 'month', String? month}) async {
+  Future<StatsData> stats(
+    String walletId, {
+    String period = 'month',
+    String? month,
+    bool fastFail = false,
+  }) async {
     final response = await _dio.get(
       '/wallets/$walletId/stats',
       queryParameters: {
         'period': period,
         if (month != null && month.isNotEmpty) 'month': month,
       },
+      options: fastFail
+          ? Options(
+              connectTimeout: const Duration(seconds: 6),
+              receiveTimeout: const Duration(seconds: 8),
+              extra: const {'no_retry': true},
+            )
+          : null,
     );
     return StatsData.fromJson(response.data['data'] as Map<String, dynamic>);
   }
 
-  Future<List<Budget>> budgets(String walletId, {String? month}) async {
+  Future<List<Budget>> budgets(
+    String walletId, {
+    String? month,
+    bool fastFail = false,
+  }) async {
     final response = await _dio.get(
       '/wallets/$walletId/budgets',
       queryParameters: {
         'progress': '1',
         if (month != null && month.isNotEmpty) 'month': month,
       },
+      options: fastFail
+          ? Options(
+              connectTimeout: const Duration(seconds: 6),
+              receiveTimeout: const Duration(seconds: 8),
+              extra: const {'no_retry': true},
+            )
+          : null,
     );
     return (response.data['data']['budgets'] as List)
         .map((b) => Budget.fromJson(b as Map<String, dynamic>))

@@ -21,16 +21,18 @@ async function totals(walletId, periodId) {
   };
 }
 
-/** Totaux strictement bornés entre deux dates (inclusives). */
-async function totalsBetween(walletId, dateFrom, dateTo) {
+/** Totaux strictement bornés entre deux dates (inclusives), isolés sur la période active si fournie. */
+async function totalsBetween(walletId, dateFrom, dateTo, periodId) {
+  const params = [walletId, dateFrom, dateTo];
+  const periodClause = periodId ? `AND period_id = $${params.push(periodId)}` : '';
   const { rows } = await query(
     `SELECT
        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expenses,
        COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS incomes,
        COUNT(*) AS count
      FROM transactions
-     WHERE wallet_id = $1 AND date >= $2 AND date <= $3`,
-    [walletId, dateFrom, dateTo]
+     WHERE wallet_id = $1 AND date >= $2 AND date <= $3 ${periodClause}`,
+    params
   );
   return {
     expenses: Number(rows[0].expenses),
@@ -40,12 +42,14 @@ async function totalsBetween(walletId, dateFrom, dateTo) {
 }
 
 /** Série journalière (dépenses et revenus) entre deux dates inclusives, jours vides à 0. */
-async function dailySeriesBetween(walletId, dateFrom, dateTo) {
+async function dailySeriesBetween(walletId, dateFrom, dateTo, periodId) {
+  const params = [walletId, dateFrom, dateTo];
+  const periodClause = periodId ? `AND period_id = $${params.push(periodId)}` : '';
   const { rows } = await query(
     `SELECT date AS day, type, amount
      FROM transactions
-     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date`,
-    [walletId, dateFrom, dateTo]
+     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date ${periodClause}`,
+    params
   );
   const byDay = new Map();
   for (const r of rows) {
@@ -98,9 +102,13 @@ async function dailyExpensesSeries(walletId, days = 7, periodId) {
 }
 
 /** Répartition par catégorie (dépenses) sur une période. */
-async function byCategory(walletId, { dateFrom, dateTo, type = 'expense' } = {}) {
+async function byCategory(walletId, { dateFrom, dateTo, type = 'expense', periodId } = {}) {
   const conditions = ['wallet_id = $1', 'type = $2'];
   const params = [walletId, type];
+  if (periodId) {
+    params.push(periodId);
+    conditions.push(`period_id = $${params.length}`);
+  }
   if (dateFrom) {
     params.push(dateFrom);
     conditions.push(`date >= $${params.length}`);
@@ -135,18 +143,20 @@ async function latest(walletId, limit = 5, periodId) {
 }
 
 /** Dernières transactions strictement bornées entre deux dates. */
-async function latestBetween(walletId, dateFrom, dateTo, limit = 5) {
+async function latestBetween(walletId, dateFrom, dateTo, limit = 5, periodId) {
+  const params = [walletId, dateFrom, dateTo, limit];
+  const periodClause = periodId ? `AND period_id = $${params.push(periodId)}` : '';
   const { rows } = await query(
     `SELECT * FROM transactions
-     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date
+     WHERE wallet_id = $1 AND date >= $2::date AND date <= $3::date ${periodClause}
      ORDER BY date DESC, created_at DESC LIMIT $4`,
-    [walletId, dateFrom, dateTo, limit]
+    params
   );
   return rows.map(toTransaction);
 }
 
 /** Série mensuelle (dépenses et revenus) sur les N derniers mois (heure locale du Bénin). */
-async function monthlySeries(walletId, months = 6) {
+async function monthlySeries(walletId, months = 6, periodId) {
   const { localIsoParts } = require('../utils/dates');
   const now = localIsoParts();
   let y = now.year;
@@ -156,11 +166,13 @@ async function monthlySeries(walletId, months = 6) {
     y -= 1;
   }
   const startIso = `${y}-${String(m).padStart(2, '0')}-01`;
+  const params = [walletId, startIso];
+  const periodClause = periodId ? `AND period_id = $${params.push(periodId)}` : '';
   const { rows } = await query(
     `SELECT date AS day, type, amount
      FROM transactions
-     WHERE wallet_id = $1 AND date >= $2::date`,
-    [walletId, startIso]
+     WHERE wallet_id = $1 AND date >= $2::date ${periodClause}`,
+    params
   );
   const byMonth = new Map();
   for (const r of rows) {

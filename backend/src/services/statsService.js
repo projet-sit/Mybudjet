@@ -11,9 +11,10 @@ const {
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-/** Phase 6 — tableau de bord (isolable par mois YYYY-MM). */
+/** Phase 6 — tableau de bord (isolable par mois YYYY-MM, strictement sur la période active). */
 async function dashboard(uid, walletId, { month } = {}) {
   const wallet = await walletService.getWallet(uid, walletId);
+  const activePeriod = (await periodRepository.getInfo(wallet.id)).period;
 
   if (typeof month === 'string' && MONTH_RE.test(month.trim())) {
     const targetMonth = month.trim();
@@ -23,9 +24,9 @@ async function dashboard(uid, walletId, { month } = {}) {
     const isCurrentMonth = targetMonth === currentMonth;
 
     const [rangeTotals, rangeSeries, latest] = await Promise.all([
-      statsRepository.totalsBetween(wallet.id, dateFrom, dateTo),
-      statsRepository.dailySeriesBetween(wallet.id, dateFrom, dateTo),
-      statsRepository.latestBetween(wallet.id, dateFrom, dateTo, 5),
+      statsRepository.totalsBetween(wallet.id, dateFrom, dateTo, activePeriod.id),
+      statsRepository.dailySeriesBetween(wallet.id, dateFrom, dateTo, activePeriod.id),
+      statsRepository.latestBetween(wallet.id, dateFrom, dateTo, 5, activePeriod.id),
     ]);
 
     const initialAmount = isCurrentMonth ? wallet.initialAmount : 0;
@@ -53,8 +54,6 @@ async function dashboard(uid, walletId, { month } = {}) {
       latestTransactions: latest,
     };
   }
-
-  const activePeriod = (await periodRepository.getInfo(wallet.id)).period;
 
   const [totals, series, latest] = await Promise.all([
     statsRepository.totals(wallet.id, activePeriod.id),
@@ -86,9 +85,10 @@ async function dashboard(uid, walletId, { month } = {}) {
   };
 }
 
-/** Phase 8 — statistiques (isolables par mois YYYY-MM, avec courbes dépenses + revenus). */
+/** Phase 8 — statistiques (isolables par mois YYYY-MM, période active uniquement). */
 async function stats(uid, walletId, query = {}) {
   const wallet = await walletService.getWallet(uid, walletId);
+  const activePeriod = (await periodRepository.getInfo(wallet.id)).period;
   const period = ['day', 'week', 'month', 'year', 'all'].includes(query.period) ? query.period : 'month';
   const rawMonth = typeof query.month === 'string' && MONTH_RE.test(query.month.trim())
     ? query.month.trim()
@@ -123,29 +123,29 @@ async function stats(uid, walletId, query = {}) {
   const seriesStart = period === 'all' ? localDaysAgoIso(29) : dateFrom;
 
   const [totals, series, categories, periodTotals, prevTotals, monthlySeries] = await Promise.all([
-    statsRepository.totals(wallet.id),
-    statsRepository.dailySeriesBetween(wallet.id, seriesStart, dateTo),
-    statsRepository.byCategory(wallet.id, { dateFrom, dateTo, type: 'expense' }),
-    statsRepository.totalsBetween(wallet.id, dateFrom, dateTo),
+    statsRepository.totals(wallet.id, activePeriod.id),
+    statsRepository.dailySeriesBetween(wallet.id, seriesStart, dateTo, activePeriod.id),
+    statsRepository.byCategory(wallet.id, { dateFrom, dateTo, type: 'expense', periodId: activePeriod.id }),
+    statsRepository.totalsBetween(wallet.id, dateFrom, dateTo, activePeriod.id),
     (() => {
       if (period === 'month') {
         const [year, month] = dateFrom.split('-').map(Number);
         const prev = new Date(Date.UTC(year, month - 2, 1));
         const prevFrom = iso(prev);
         const prevEnd = new Date(Date.UTC(year, month - 1, 0));
-        return statsRepository.totalsBetween(wallet.id, prevFrom, iso(prevEnd));
+        return statsRepository.totalsBetween(wallet.id, prevFrom, iso(prevEnd), activePeriod.id);
       }
       if (period === 'year') {
         const year = Number(dateFrom.slice(0, 4));
-        return statsRepository.totalsBetween(wallet.id, `${year - 1}-01-01`, `${year - 1}-12-31`);
+        return statsRepository.totalsBetween(wallet.id, `${year - 1}-01-01`, `${year - 1}-12-31`, activePeriod.id);
       }
       const from = new Date(dateFrom);
       const span = Math.max(1, Math.round((new Date(dateTo) - from) / 86400000) + 1);
       const prevFrom = iso(new Date(from.getTime() - span * 86400000));
       const prevTo = iso(new Date(from.getTime() - 86400000));
-      return statsRepository.totalsBetween(wallet.id, prevFrom, prevTo);
+      return statsRepository.totalsBetween(wallet.id, prevFrom, prevTo, activePeriod.id);
     })(),
-    statsRepository.monthlySeries(wallet.id, 6),
+    statsRepository.monthlySeries(wallet.id, 6, activePeriod.id),
   ]);
 
   const dayCount = Math.max(1, Math.round((new Date(dateTo) - new Date(dateFrom)) / 86400000) + 1);

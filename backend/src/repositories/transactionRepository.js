@@ -373,12 +373,14 @@ async function listTransactions({
   };
 }
 
-/** Phase 10 — export : toutes les transactions, du plus ancien au plus récent. */
-async function exportAll(walletId) {
+/** Phase 10 — export : transactions de la période active uniquement (ou toutes si periodId absent). */
+async function exportAll(walletId, periodId) {
+  const params = [walletId];
+  const periodClause = periodId ? `AND period_id = $${params.push(periodId)}` : '';
   const { rows } = await query(
-    `SELECT * FROM transactions WHERE wallet_id = $1
+    `SELECT * FROM transactions WHERE wallet_id = $1 ${periodClause}
      ORDER BY date ASC, created_at ASC`,
-    [walletId]
+    params
   );
   return rows.map(toTransaction);
 }

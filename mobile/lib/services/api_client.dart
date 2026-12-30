@@ -60,8 +60,10 @@ class ApiClient {
       onError: (error, handler) async {
         final options = error.requestOptions;
         final isGet = options.method.toUpperCase() == 'GET';
+        final noRetry = options.extra['no_retry'] == true;
         final attempt = (options.extra['retry_attempt'] as int?) ?? 0;
         final retriable = isGet &&
+            !noRetry &&
             attempt < 2 &&
             (error.type == DioExceptionType.connectionTimeout ||
                 error.type == DioExceptionType.receiveTimeout ||

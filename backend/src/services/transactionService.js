@@ -87,7 +87,8 @@ function csvEscape(value) {
 
 async function exportCsv(uid, walletId) {
   const wallet = await walletService.getWallet(uid, walletId);
-  const transactions = await transactionRepository.exportAll(wallet.id);
+  const activePeriod = (await periodRepository.getInfo(wallet.id)).period;
+  const transactions = await transactionRepository.exportAll(wallet.id, activePeriod.id);
 
   const header = 'Date;Heure;Type;Categorie;Description;Mode de paiement;Montant;Solde apres';
   let running = Number(wallet.initialAmount);

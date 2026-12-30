@@ -1,6 +1,7 @@
 const { query } = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const walletService = require('../services/walletService');
+const periodRepository = require('./periodRepository');
 const { todayIso, monthEnd } = require('../utils/dates');
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -76,12 +77,13 @@ async function list(uid, walletId, { withProgress = false, month, dateFrom, date
     ? dateTo
     : monthEnd(start);
 
+  const activePeriod = (await periodRepository.getInfo(walletId)).period;
   const spentRows = await query(
     `SELECT category, SUM(amount) AS spent
      FROM transactions
-     WHERE wallet_id = $1 AND type = 'expense' AND date >= $2 AND date <= $3
+     WHERE wallet_id = $1 AND period_id = $2 AND type = 'expense' AND date >= $3 AND date <= $4
      GROUP BY category`,
-    [walletId, start, end]
+    [walletId, activePeriod.id, start, end]
   );
   const spentMap = new Map(spentRows.rows.map((r) => [r.category, Number(r.spent)]));
 

@@ -116,13 +116,25 @@ class CacheService {
     }
   }
 
-  Future<void> clearWallet() async {
+  /// Efface tous les caches actifs (après une réinitialisation à 0) en gardant le portefeuille.
+  Future<void> clearActiveData() async {
     final prefs = await _prefs;
-    await prefs.remove('cache_wallet');
-    final keys = prefs.getKeys().where((k) => k.startsWith('cache_dashboard_') || k.startsWith('cache_txs_') || k.startsWith('cache_budgets_')).toList();
+    final keys = prefs
+        .getKeys()
+        .where((k) =>
+            k.startsWith('cache_dashboard_') ||
+            k.startsWith('cache_txs_') ||
+            k.startsWith('cache_budgets_'))
+        .toList();
     for (final k in keys) {
       await prefs.remove(k);
     }
+  }
+
+  Future<void> clearWallet() async {
+    final prefs = await _prefs;
+    await prefs.remove('cache_wallet');
+    await clearActiveData();
   }
 
   /// Phase 10 — export CSV : téléchargé puis partagé via la feuille de partage.

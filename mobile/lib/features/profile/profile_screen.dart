@@ -234,8 +234,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       try {
         await ref.read(authControllerProvider.notifier).logout();
       } catch (_) {
-        // La déconnexion locale prime : on continue vers le login.
-        ref.invalidate(authControllerProvider);
+        // La déconnexion locale prime : on continue vers le login sans réutiliser initialSession.
+        await ref.read(authControllerProvider.notifier).clearLocalSession();
       }
     }
   }

@@ -197,6 +197,12 @@ class AuthController extends AsyncNotifier<AuthSession?> {
     state = const AsyncData(null);
   }
 
+  Future<void> clearLocalSession() async {
+    await AuthRepository.instance.clearSession();
+    ref.invalidate(walletControllerProvider);
+    state = const AsyncData(null);
+  }
+
   Future<void> deleteAccount() async {
     await AuthRepository.instance.deleteAccount();
     ref.invalidate(walletControllerProvider);

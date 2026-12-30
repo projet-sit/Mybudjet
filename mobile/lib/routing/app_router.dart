@@ -14,7 +14,6 @@ import '../features/profile/privacy_policy_screen.dart';
 import '../features/recurring/recurring_screen.dart';
 import '../features/savings/savings_screen.dart';
 import '../features/shell/main_shell.dart';
-import '../features/splash/splash_screen.dart';
 import '../features/stats/stats_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/onboarding_provider.dart';
@@ -46,7 +45,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: '/', redirect: (_, _) => '/home'),
       GoRoute(path: '/onboarding', builder: (context, state) => const OnboardingScreen()),
-      GoRoute(path: '/splash', builder: (context, state) => const SplashScreen()),
+      GoRoute(path: '/splash', redirect: (_, _) => '/'),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register',

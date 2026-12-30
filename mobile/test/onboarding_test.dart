@@ -109,14 +109,18 @@ void main() {
       );
     });
 
-    test('restauration de session : /splash, puis décision', () {
+    test('jamais de /splash bloquant : redirection directe accueil ou connexion', () {
       expect(
         appRedirect(onboardingSeen: true, authLoading: true, loggedIn: false, location: '/'),
-        '/splash',
+        '/login',
+      );
+      expect(
+        appRedirect(onboardingSeen: true, authLoading: true, loggedIn: true, location: '/'),
+        '/home',
       );
       expect(
         appRedirect(onboardingSeen: true, authLoading: true, loggedIn: false, location: '/splash'),
-        isNull,
+        '/login',
       );
       expect(
         appRedirect(onboardingSeen: true, authLoading: false, loggedIn: true, location: '/splash'),

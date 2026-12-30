@@ -1,12 +1,8 @@
 /// Redirection initiale de l'app (onboarding → connexion → accueil).
 /// Fonction pure : testée unitairement dans test/onboarding_test.dart.
 ///
-/// Règles :
-/// - onboarding jamais vu : toujours l'onboarding (avant la connexion) ;
-/// - déjà vu : jamais l'onboarding (déconnexion → connexion directe) ;
-/// - restauration de la session : écran d'attente /splash, puis décision ;
-/// - état décidé : accueil si connecté, connexion sinon, écrans d'auth bloqués
-///   quand connecté.
+/// Aucun écran `/splash` bloquant : l'ouverture va directement vers
+/// l'accueil (si connecté) ou la connexion (sinon).
 String? appRedirect({
   required bool onboardingSeen,
   required bool authLoading,
@@ -29,15 +25,14 @@ String? appRedirect({
   if (isOnboarding) {
     return loggedIn ? '/home' : '/login';
   }
-  // Fin de la restauration : on sort du splash vers la bonne destination.
+  // L'ancien chemin /splash redirige immédiatement vers l'écran cible.
   if (isSplash) {
-    if (authLoading) return null;
     return loggedIn ? '/home' : '/login';
   }
-  // Restauration en cours : écran d'attente, sauf pour l'onboarding et
-  // les écrans d'authentification qui, eux, peuvent s'afficher directement.
+  // Pendant une opération d'auth (connexion / inscription), ne jamais quitter
+  // l'écran d'auth ni afficher de splash.
   if (authLoading) {
-    return (isAuthScreen || isPrivacy) ? null : '/splash';
+    return (isAuthScreen || isPrivacy) ? null : (loggedIn ? '/home' : '/login');
   }
   // Connecté : les écrans d'authentification sont interdits.
   if (loggedIn && isAuthScreen) return '/home';
